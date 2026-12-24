@@ -1,0 +1,56 @@
+{
+  "name": "founder-security",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "npm run db:local && cf dev",
+    "build": "cf build",
+    "deploy": "npm run launch-check && cf deploy",
+    "types": "cf workers types",
+    "typecheck": "npm run types && tsc -p tsconfig.worker.json && tsc -p tsconfig.web.json",
+    "lint": "oxlint --deny-warnings",
+    "test": "vitest run",
+    "test:e2e": "playwright test --trace off",
+    "check": "npm run typecheck && npm run lint && npm test",
+    "db:generate": "drizzle-kit generate",
+    "db:local": "node scripts/db-local.mjs",
+    "check-links": "node scripts/check-links.mjs",
+    "launch-check": "node scripts/launch-check.mjs"
+  },
+  "engines": {
+    "node": "^22.19.0 || ^24.11.0 || >=26.0.0"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
+    "@cantoo/pdf-lib": "^2.11.1",
+    "@pdf-lib/fontkit": "^1.1.1",
+    "@simplewebauthn/browser": "^14.2.0",
+    "@simplewebauthn/server": "^14.2.1",
+    "@tanstack/react-query": "^5.108.9",
+    "drizzle-orm": "^0.45.4",
+    "hono": "^5.0.5",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router": "^8.5.5",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@cloudflare/vite-plugin": "^2.2.3",
+    "@cloudflare/vitest-plugin": "^1.13.2",
+    "@fontsource-variable/besley": "^5.3.1",
+    "@fontsource-variable/public-sans": "^5.3.1",
+    "@playwright/test": "^1.63.0",
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "cf": "^1.4.0",
+    "drizzle-kit": "^0.31.11",
+    "oxlint": "^1.99.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

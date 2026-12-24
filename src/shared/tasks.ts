@@ -1,0 +1,384 @@
+import { gapFor, gapStatement } from './assessment/engine.ts';
+import { QUESTIONS, question, type QuestionId } from './assessment/questions.ts';
+import { AREA_IDS, type Answer, type AreaId, type Effort, type Status } from './assessment/types.ts';
+import type { CategoryId } from './catalogue/categories.ts';
+import { serviceById } from './catalogue/services.ts';
+import { addDays, daysBetween, formatDay, listOf, plural } from './dates.ts';
+import {
+  CREDENTIAL_ACTIONS, type Access, type Asset, type Backup, type Credential, type CredentialStage, type Person, type Task, type Workspace,
+} from './model.ts';
+
+/** What "mark as done" changes. Tasks follow the facts, so completing one updates the record behind it. */
+export type Resolve =
+  | { set: 'asset'; id: string; patch: Partial<Pick<Asset, 'owner' | 'ownerPersonId' | 'twoStep' | 'recovery' | 'storage'>> }
+  | { set: 'fact'; id: QuestionId; answer: Answer }
+  | { set: 'access'; id: string }
+  | { set: 'person_review'; id: string }
+  | { set: 'backup'; id: string; field: 'lastBackupOn' | 'lastRestoreOn' };
+
+export type Derived = {
+  key: string;
+  title: string;
+  why: string;
+  steps: string[];
+  area: AreaId;
+  effort: Effort | null;
+  priority: number;
+  assetId: string | null;
+  personId: string | null;
+  dueOn: string | null;
+  link: string | null;
+  resolve: Resolve | null;
+};
+
+export const URGENT = 80;
+export const REVIEW_EVERY_DAYS = 90;
+const WEIGHT = { essential: 1, important: 0.86, useful: 0.62 } as const;
+
+const MAIL = new Set(['google-workspace', 'gmail', 'microsoft-365', 'outlook']);
+const isMailbox = (a: Asset) => a.category === 'email' && (!a.serviceId || MAIL.has(a.serviceId));
+const inCategories = (...ids: CategoryId[]) => (a: Asset) => ids.includes(a.category);
+
+/** Once an account is in the register, what is recorded there replaces the earlier yes or no answer. */
+const REGISTER: Partial<Record<QuestionId, { match: (a: Asset) => boolean; read: (a: Asset) => Answer }>> = {
+  'domain-control': { match: inCategories('domain'), read: ownership },
+  'hosting-control': { match: inCategories('hosting', 'builder'), read: ownership },
+  'code-control': { match: inCategories('code', 'builder'), read: ownership },
+  'database-access': { match: inCategories('database'), read: ownership },
+  'payments-name': { match: inCategories('payments'), read: ownership },
+  'stores-name': { match: inCategories('stores'), read: ownership },
+  'email-business': { match: isMailbox, read: ownership },
+  'mfa-email': { match: isMailbox, read: twoStep },
+  'mfa-hosting': { match: inCategories('hosting', 'builder', 'domain'), read: twoStep },
+  'mfa-payments': { match: inCategories('payments'), read: twoStep },
+  'recovery-setup': { match: (a) => a.criticality === 'essential', read: (a) => (a.recovery === 'ready' ? 'yes' : a.recovery === 'not_ready' ? 'no' : 'unsure') },
+  'password-manager': { match: inCategories('vault'), read: () => 'yes' },
+};
+function ownership(a: Asset): Answer {
+  return a.owner === 'other' ? 'no' : a.owner === 'unknown' ? 'unsure' : 'yes';
+}
+function twoStep(a: Asset): Answer {
+  return a.twoStep === 'off' ? 'no' : a.twoStep === 'unknown' ? 'unsure' : 'yes';
+}
+
+export type Known = { answer: Answer; from: 'register' | 'answer'; at: string | null };
+
+/** The best current answer to a question: from the register if it can tell us, otherwise what the founder said. */
+export function known(ws: Pick<Workspace, 'assets' | 'facts' | 'backups' | 'access' | 'credentials'>, id: QuestionId, today: string): Known | null {
+  const rule = REGISTER[id];
+  const assets = rule ? ws.assets.filter(rule.match) : [];
+  if (rule && assets.length) {
+    const answers = assets.map(rule.read);
+    return { answer: answers.includes('no') ? 'no' : answers.includes('unsure') ? 'unsure' : 'yes', from: 'register', at: null };
+  }
+  if (ws.backups.length && (id === 'backups' || id === 'tested-restore')) {
+    const ok = id === 'backups'
+      ? ws.backups.every((b) => b.lastBackupOn && daysBetween(b.lastBackupOn, today) <= BACKUP_STALE_DAYS)
+      : ws.backups.every((b) => b.lastRestoreOn && daysBetween(b.lastRestoreOn, today) <= b.everyDays);
+    return { answer: ok ? 'yes' : 'no', from: 'register', at: null };
+  }
+  const fact = ws.facts[id];
+  return fact ? { answer: fact.answer, from: 'answer', at: fact.confirmedAt } : null;
+}
+
+const BACKUP_STALE_DAYS = 35;
+const CREDENTIAL_PATH: Record<Credential['action'], CredentialStage[]> = {
+  transfer: ['stored', 'verified', 'cleaned'],
+  confirm: ['verified'],
+  replace: ['replaced', 'stored', 'verified', 'revoked', 'cleaned'],
+  revoke: ['revoked', 'cleaned'],
+  review: ['verified'],
+  leave: [],
+};
+export const STAGE_LABEL: Record<CredentialStage, string> = {
+  stored: 'Stored in your password or secret manager',
+  replaced: 'New one created at the provider',
+  verified: 'Checked that everything still works',
+  revoked: 'Old one cancelled at the provider',
+  cleaned: 'Old copies removed by you',
+};
+export const stagesFor = (c: Pick<Credential, 'action'>) => CREDENTIAL_PATH[c.action];
+export const credentialDone = (c: Credential) => stagesFor(c).every((s) => c.stages[s]);
+
+export type ReviewState = 'none' | 'current' | 'due' | 'outstanding';
+export function reviewState(person: Person, access: Access[], today: string): ReviewState {
+  const active = access.filter((a) => a.personId === person.id && a.status === 'active');
+  if (!active.length || person.status === 'left') return 'none';
+  if (active.some((a) => a.endsOn && a.endsOn < today) || (person.endsOn && person.endsOn < today)) return 'outstanding';
+  if (!person.reviewedAt) return 'due';
+  const age = daysBetween(person.reviewedAt, today);
+  return age > REVIEW_EVERY_DAYS + 30 ? 'outstanding' : age >= REVIEW_EVERY_DAYS ? 'due' : 'current';
+}
+
+export type AssetState = 'action' | 'confirm' | 'ok';
+export const ASSET_STATE: Record<AssetState, string> = { action: 'Action needed', confirm: 'Details to confirm', ok: 'In order' };
+export function assetState(a: Asset, today: string): AssetState {
+  if (a.owner === 'other' || a.twoStep === 'off' || a.storage === 'elsewhere' || a.recovery === 'not_ready' || (a.renewsOn && a.renewsOn <= addDays(today, 14))) return 'action';
+  return unknowns(a).length ? 'confirm' : 'ok';
+}
+export function unknowns(a: Asset): string[] {
+  return [
+    a.owner === 'unknown' && 'who the account belongs to',
+    a.twoStep === 'unknown' && 'whether two-step sign-in is on',
+    a.recovery === 'unknown' && 'whether you could get back in if you were locked out',
+    a.storage === 'unknown' && 'where the sign-in is kept',
+  ].filter((x): x is string => Boolean(x));
+}
+
+/* ---------- The rules ---------- */
+
+function assetTasks(a: Asset, ws: Workspace, today: string): Derived[] {
+  const out: Derived[] = [];
+  const service = serviceById(a.serviceId);
+  const scale = (n: number) => Math.round(n * WEIGHT[a.criticality]);
+  const add = (rule: string, t: Partial<Derived> & Pick<Derived, 'title' | 'why' | 'steps' | 'area' | 'priority'>) =>
+    out.push({ key: `asset:${a.id}:${rule}`, effort: null, assetId: a.id, personId: null, dueOn: null, link: `/app/accounts/${a.id}`, resolve: null, ...t });
+
+  if (a.owner === 'other') {
+    const holder = ws.people.find((p) => p.id === a.ownerPersonId);
+    add('owner', {
+      title: `Move ${a.name} into an account the business controls`,
+      why: `${holder ? holder.name : 'Someone else'} holds this account. They could change it, close it or become unreachable.`,
+      steps: [
+        `Agree with ${holder ? holder.name : 'the current holder'} when the transfer will happen.`,
+        service?.transfer ? `Follow ${service.name}’s own transfer steps.${service.transfer.note ? ` ${service.transfer.note}` : ''}` : 'Ask the provider how to transfer the account or change its owner.',
+        'Sign in yourself, then change the password and the recovery details.',
+      ],
+      area: 'ownership', effort: 'days', priority: scale(94), resolve: { set: 'asset', id: a.id, patch: { owner: 'business', ownerPersonId: null } },
+    });
+  }
+  if (a.twoStep === 'off') {
+    add('two-step', {
+      title: `Turn on two-step sign-in for ${a.name}`,
+      why: 'Without it, a guessed or leaked password is all somebody needs.',
+      steps: [
+        service?.passkey ? 'Add a passkey if you can. It is quicker than a code and cannot be tricked out of you.' : 'Use an authenticator app rather than text messages where there is a choice.',
+        service?.recovery?.note ?? 'Save the recovery codes somewhere that is not your phone.',
+        'Ask everyone else with access to do the same.',
+      ],
+      area: 'authentication', effort: 'minutes', priority: scale(isMailbox(a) ? 99 : 92), resolve: { set: 'asset', id: a.id, patch: { twoStep: 'on' } },
+    });
+  }
+  if (a.storage === 'elsewhere') {
+    add('storage', {
+      title: `Move the ${a.name} password into your password manager`,
+      why: 'Notes, browsers and messages are easy to copy and hard to take back.',
+      steps: [
+        'Save it in your password manager and check you can sign in with the saved copy.',
+        'If it was ever sent to anyone or written in a shared document, change the password as well.',
+        'Then remove the old copies yourself.',
+      ],
+      area: 'credentials', effort: 'minutes', priority: scale(72), resolve: { set: 'asset', id: a.id, patch: { storage: 'vault' } },
+    });
+  }
+  if (a.recovery === 'not_ready') {
+    add('recovery', {
+      title: `Set up a way back into ${a.name}`,
+      why: 'If you lose your phone or forget the password, you could be locked out for weeks.',
+      steps: [
+        service?.recovery?.note ?? 'Create recovery codes in the account’s security settings and save them away from your phone.',
+        'Check the recovery email and phone number are current and belong to the business.',
+        'Add a second person as an owner or administrator if the service allows it.',
+      ],
+      area: 'continuity', effort: 'minutes', priority: scale(76), resolve: { set: 'asset', id: a.id, patch: { recovery: 'ready' } },
+    });
+  }
+  const missing = unknowns(a);
+  if (missing.length) {
+    add('confirm', {
+      title: `Check the details for ${a.name}`,
+      why: `You have not recorded ${listOf(missing)}.`,
+      steps: ['Sign in to the account and look at its security and team settings.', 'Record what you find. “No” is a useful answer.'],
+      area: a.owner === 'unknown' ? 'ownership' : 'authentication', effort: 'minutes',
+      priority: scale(a.owner === 'unknown' ? 79 : a.twoStep === 'unknown' ? 74 : 56),
+    });
+  }
+  if (a.renewsOn && a.renewsOn <= addDays(today, 30)) {
+    const left = daysBetween(today, a.renewsOn);
+    add('renewal', {
+      title: left < 0 ? `Check whether ${a.name} was renewed` : `Renew ${a.name} before ${formatDay(a.renewsOn)}`,
+      why: a.category === 'domain' ? 'If a domain lapses, your website and email stop, and someone else can buy it.' : 'If it lapses, the service can stop without warning.',
+      steps: ['Check automatic renewal is on and the payment card is valid.', 'Check the renewal emails go to an address you read.', 'Record the new renewal date here.'],
+      area: 'ownership', effort: 'minutes', priority: scale(left <= 7 ? 98 : left <= 14 ? 88 : 70), dueOn: a.renewsOn,
+    });
+  }
+  return out;
+}
+
+/** General advice stops once the specific records it asks for exist. */
+function covered(ws: Workspace, id: QuestionId, today: string): boolean {
+  if (known(ws, id, today)?.from === 'register') return true;
+  const seen = (place: 'chat' | 'notes' | 'ai') => ws.credentials.some((c) => c.seenIn.includes(place));
+  if (id === 'shared-in-chat') return seen('chat');
+  if (id === 'stored-in-notes') return seen('notes');
+  if (id === 'pasted-into-ai') return seen('ai');
+  if (id === 'outside-admin' || id === 'remove-access') return ws.access.some((a) => a.status === 'active');
+  return false;
+}
+
+const FACT_LINK: Partial<Record<QuestionId, string>> = {
+  'domain-control': '/app/accounts', 'hosting-control': '/app/accounts', 'code-control': '/app/accounts', 'database-access': '/app/accounts',
+  'payments-name': '/app/accounts', 'stores-name': '/app/accounts', 'email-business': '/app/accounts', 'mfa-email': '/app/protection',
+  'mfa-hosting': '/app/protection', 'mfa-payments': '/app/protection', 'password-manager': '/app/credentials/vault',
+  'shared-in-chat': '/app/credentials', 'stored-in-notes': '/app/credentials', 'pasted-into-ai': '/app/credentials', 'api-inventory': '/app/credentials',
+  'shared-logins': '/app/people', 'outside-admin': '/app/people', 'remove-access': '/app/people',
+  backups: '/app/recovery', 'tested-restore': '/app/recovery', 'recovery-plan': '/app/recovery', 'second-person': '/app/recovery', 'cofounder-leaves': '/app/recovery',
+  'handover-doc': '/app/reports/handover', 'review-before-release': '/app/help', 'data-isolation': '/app/help', 'keys-in-code': '/app/help',
+};
+
+function factTasks(ws: Workspace, today: string): Derived[] {
+  return QUESTIONS.flatMap(({ id }) => {
+    const fact = ws.facts[id];
+    const q = question(id);
+    if (!fact || covered(ws, id, today)) return [];
+    const gap = gapFor(q, fact.answer);
+    if (!gap) return [];
+    return [{
+      key: `fact:${id}`, title: q.gap.title, why: `${gapStatement(gap)} ${q.gap.why}`, steps: q.gap.steps, area: q.area, effort: q.gap.effort,
+      priority: gap.priority, assetId: null, personId: null, dueOn: null, link: FACT_LINK[id] ?? null, resolve: { set: 'fact' as const, id, answer: q.good },
+    }];
+  });
+}
+
+function peopleTasks(ws: Workspace, today: string): Derived[] {
+  const out: Derived[] = [];
+  const leaving = new Set(ws.offboardings.filter((o) => o.status === 'open').map((o) => o.personId));
+  for (const p of ws.people) {
+    if (p.status === 'left' || leaving.has(p.id)) continue;
+    const link = `/app/people/${p.id}`;
+    const active = ws.access.filter((a) => a.personId === p.id && a.status === 'active');
+    if (p.endsOn && p.endsOn <= addDays(today, 14)) {
+      const past = p.endsOn < today;
+      out.push({
+        key: `person:${p.id}:leaving`, title: `Plan ${p.name}’s departure`,
+        why: past ? `Their end date was ${formatDay(p.endsOn)} and nobody has recorded that their access was removed.` : `They are due to finish on ${formatDay(p.endsOn)}.`,
+        steps: ['Start the offboarding checklist. It lists every service they can reach.', 'Work through it with them if you can, before their last day.'],
+        area: 'developer', effort: 'hours', priority: past ? 95 : 84, assetId: null, personId: p.id, dueOn: p.endsOn, link, resolve: null,
+      });
+      continue;
+    }
+    for (const a of active) {
+      if (!a.endsOn || a.endsOn >= today) continue;
+      const asset = ws.assets.find((x) => x.id === a.assetId);
+      if (!asset) continue;
+      const service = serviceById(asset.serviceId);
+      out.push({
+        key: `access:${a.id}:expired`, title: `Remove ${p.name}’s access to ${asset.name}`,
+        why: `It was meant to be temporary and ended on ${formatDay(a.endsOn)}.`,
+        steps: [`Open the team settings in ${service?.name ?? asset.name} and remove ${p.name}.`, 'Replace any shared password or key they used there.', 'If they still need it, set a new end date instead.'],
+        area: 'developer', effort: 'minutes', priority: 91, assetId: asset.id, personId: p.id, dueOn: a.endsOn, link, resolve: { set: 'access', id: a.id },
+      });
+    }
+    const state = reviewState(p, ws.access, today);
+    if (p.kind !== 'founder' && (state === 'due' || state === 'outstanding') && !active.some((a) => a.endsOn && a.endsOn < today)) {
+      out.push({
+        key: `person:${p.id}:review`, title: `Review what ${p.name} can reach`,
+        why: p.reviewedAt ? `You last reviewed it on ${formatDay(p.reviewedAt)}.` : `They have access to ${plural(active.length, 'service')} and it has never been reviewed.`,
+        steps: ['For each service, decide whether they still need it and at what level.', 'Remove what they do not need, and record the decision.'],
+        area: 'developer', effort: 'minutes', priority: state === 'outstanding' ? 81 : p.kind === 'developer' || p.kind === 'agency' ? 68 : 60,
+        assetId: null, personId: p.id, dueOn: null, link: `/app/people/reviews`, resolve: null,
+      });
+    }
+  }
+  for (const o of ws.offboardings) {
+    if (o.status !== 'open') continue;
+    const person = ws.people.find((p) => p.id === o.personId);
+    const todo = o.steps.filter((s) => s.status === 'todo').length;
+    const awaiting = o.steps.filter((s) => s.status === 'awaiting').length;
+    if (!person || todo + awaiting === 0) continue;
+    out.push({
+      key: `offboarding:${o.id}`, title: `Finish offboarding ${person.name}`,
+      why: [todo && `${plural(todo, 'step')} still to do`, awaiting && `${awaiting} waiting for you to confirm`].filter(Boolean).join(', ').concat('.'),
+      steps: ['Open the checklist and work down it.', 'Confirm each step only when you have seen for yourself that it is done.'],
+      area: 'developer', effort: 'hours', priority: o.endsOn <= today ? 96 : 82, assetId: null, personId: person.id, dueOn: o.endsOn, link: `/app/people/${person.id}/offboarding`, resolve: null,
+    });
+  }
+  return out;
+}
+
+const CREDENTIAL_PRIORITY: Record<Credential['action'], number> = { replace: 85, revoke: 75, confirm: 70, transfer: 66, review: 60, leave: 0 };
+const CREDENTIAL_TITLE: Record<Credential['action'], (l: string) => string> = {
+  replace: (l) => `Replace ${l}`, revoke: (l) => `Cancel ${l}`, confirm: (l) => `Find out who owns ${l}`,
+  transfer: (l) => `Move ${l} into your password or secret manager`, review: (l) => `Review ${l} before changing it`, leave: (l) => l,
+};
+function credentialTasks(ws: Workspace): Derived[] {
+  return ws.credentials.filter((c) => c.action !== 'leave' && !credentialDone(c)).map((c) => {
+    const exposed = c.seenIn.some((s) => s !== 'browser');
+    return {
+      key: `credential:${c.id}`, title: CREDENTIAL_TITLE[c.action](c.label),
+      why: c.action === 'replace' && exposed ? 'Copies of it exist where you cannot control them. Storing it safely does not cancel those copies.' : `${CREDENTIAL_ACTIONS[c.action].meaning}.`,
+      steps: stagesFor(c).filter((s) => !c.stages[s]).map((s) => `${STAGE_LABEL[s]}.`),
+      area: 'credentials' as const, effort: 'minutes' as const, priority: CREDENTIAL_PRIORITY[c.action] + (c.action === 'replace' && exposed ? 5 : 0),
+      assetId: c.assetId, personId: null, dueOn: null, link: `/app/credentials/${c.id}`, resolve: null,
+    };
+  });
+}
+
+function backupTasks(b: Backup, today: string): Derived[] {
+  const out: Derived[] = [];
+  const base = { area: 'continuity' as const, assetId: b.assetId, personId: null, link: '/app/recovery', dueOn: null };
+  if (!b.lastBackupOn || daysBetween(b.lastBackupOn, today) > BACKUP_STALE_DAYS) {
+    out.push({ ...base, key: `backup:${b.id}:running`, title: `Check the backup of ${b.what} is still running`,
+      why: b.lastBackupOn ? `The last one you recorded was on ${formatDay(b.lastBackupOn)}.` : 'You have not recorded a successful backup yet.',
+      steps: ['Open the backup and look at the date of the newest copy.', 'Check its size looks right. An empty backup is a common surprise.'],
+      effort: 'minutes', priority: 83, resolve: { set: 'backup', id: b.id, field: 'lastBackupOn' } });
+  }
+  if (!b.lastRestoreOn || daysBetween(b.lastRestoreOn, today) > b.everyDays) {
+    out.push({ ...base, key: `backup:${b.id}:restore`, title: `Test restoring ${b.what}`,
+      why: b.lastRestoreOn ? `You last tested it on ${formatDay(b.lastRestoreOn)}.` : 'You have not recorded a restore test yet, so you cannot be sure the backup works.',
+      steps: question('tested-restore').gap.steps, effort: 'hours', priority: 64, resolve: { set: 'backup', id: b.id, field: 'lastRestoreOn' } });
+  }
+  return out;
+}
+
+const SEVERITY_PRIORITY = { critical: 97, high: 89, medium: 67, low: 45 } as const;
+function reviewTasks(ws: Workspace): Derived[] {
+  const base = { area: 'application' as const, effort: null, assetId: null, personId: null, dueOn: null, resolve: null };
+  return [
+    ...ws.findings.filter((f) => f.publishedAt && (f.status === 'confirmed' || f.status === 'proposed')).map((f) => ({
+      ...base, key: `finding:${f.id}`, title: f.status === 'proposed' ? `Decide on the fix for: ${f.title}` : `Plan a fix for: ${f.title}`,
+      why: f.impact, steps: f.status === 'proposed' ? ['Read the proposed correction.', 'Approve it, or accept the risk and record why.'] : ['Read the finding and its evidence.', 'Decide who will fix it.'],
+      priority: SEVERITY_PRIORITY[f.severity], link: `/app/help/findings/${f.id}`,
+    })),
+    ...ws.requests.filter((r) => r.status === 'quoted').map((r) => ({
+      ...base, key: `request:${r.id}:quote`, title: 'Read and approve your quote', why: 'We have agreed a scope and price. Nothing starts until you approve it.',
+      steps: ['Check the scope says what you expect, and what it leaves out.', 'Approve it, or send us a message.'], priority: 71, link: `/app/help/${r.id}`,
+    })),
+  ];
+}
+
+export function deriveTasks(ws: Workspace, today: string): Derived[] {
+  return [
+    ...ws.assets.flatMap((a) => assetTasks(a, ws, today)),
+    ...factTasks(ws, today),
+    ...peopleTasks(ws, today),
+    ...credentialTasks(ws),
+    ...ws.backups.flatMap((b) => backupTasks(b, today)),
+    ...reviewTasks(ws),
+  ].sort((a, b) => b.priority - a.priority || a.key.localeCompare(b.key));
+}
+
+/* ---------- Reading the plan ---------- */
+
+export const isOpen = (t: Task) => t.status === 'open' || t.status === 'waiting';
+export const byPriority = (a: Task, b: Task) => b.priority - a.priority || (a.dueOn ?? '9').localeCompare(b.dueOn ?? '9') || a.title.localeCompare(b.title);
+export const openTasks = (ws: Pick<Workspace, 'tasks'>) => ws.tasks.filter(isOpen).sort(byPriority);
+
+export type AreaState = { area: AreaId; status: Status; open: number; urgent: number; note: string };
+
+export function areaStates(ws: Workspace, today: string): AreaState[] {
+  const open = openTasks(ws);
+  const answered = new Set(QUESTIONS.filter((q) => known(ws, q.id, today)).map((q) => q.area));
+  const reviewed = ws.requests.filter((r) => r.kind === 'review' && (r.status === 'delivered' || r.status === 'closed')).map((r) => r.createdAt).sort().at(-1);
+  return AREA_IDS.map((area) => {
+    const mine = open.filter((t) => t.area === area);
+    const urgent = mine.filter((t) => t.priority >= URGENT).length;
+    const state = { area, open: mine.length, urgent };
+    if (area === 'application' && !reviewed) {
+      return { ...state, status: 'unverified', note: mine.length ? `${plural(mine.length, 'open task')}. Not independently reviewed.` : 'Not independently reviewed.' };
+    }
+    if (!answered.has(area) && !mine.length) return { ...state, status: 'not_asked', note: 'Nothing recorded yet.' };
+    const status: Status = urgent ? 'attention' : mine.length ? 'improve' : 'good';
+    return { ...state, status, note: mine.length ? plural(mine.length, 'open task') + '.' : 'Nothing recorded here needs action.' };
+  });
+}

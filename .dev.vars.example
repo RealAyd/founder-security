@@ -1,0 +1,20 @@
+# Copy to .dev.vars for local work. Never commit the copy.
+# In production set each one with: cf workers secrets update
+
+# Required. Any long random string: openssl rand -base64 48
+SESSION_SECRET=
+
+# Email sign-in codes and invitations (https://resend.com). Without it, local
+# development prints emails to the terminal and production refuses to send.
+# RESEND_API_KEY=
+
+# Card payments. Without both, "Buy" becomes "Request an invoice".
+# STRIPE_SECRET_KEY=
+# STRIPE_WEBHOOK_SECRET=
+
+# Free-text assistant answers. Without it (or without ASSISTANT_MODEL in
+# cloudflare.config.ts) the assistant only gives its built-in answers.
+# ANTHROPIC_API_KEY=
+
+# Comma-separated emails that become staff administrators at first sign-in.
+# STAFF_EMAILS=

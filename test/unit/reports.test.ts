@@ -1,0 +1,93 @@
+import { describe, expect, it } from 'vitest';
+import { mainCheck } from '../../src/shared/assessment/checks.ts';
+import { answerIntent, assistantView, INTENTS } from '../../src/shared/assistant.ts';
+import { buildReport, checkReport, REGISTER_COLUMNS, registerRows, REPORTS, toCsv, type ReportId } from '../../src/shared/reports.ts';
+import { findSecrets } from '../../src/shared/secret-guard.ts';
+import { emptyWorkspace, sampleWorkspace, today } from './helpers.ts';
+
+const ids = Object.keys(REPORTS) as ReportId[];
+
+describe('reports', () => {
+  it.each(ids)('%s works with nothing recorded and with a full register', (id) => {
+    for (const ws of [emptyWorkspace(), sampleWorkspace()]) {
+      const report = buildReport(id, ws, today);
+      expect(report.sections.length).toBeGreaterThan(0);
+      const text = JSON.stringify(report);
+      expect(text).not.toMatch(/undefined|\[object|NaN|Invalid Date/);
+      for (const s of report.sections) for (const b of s.blocks) {
+        if (b.type === 'table') for (const row of b.rows) expect(row, `${id}: ${s.title}`).toHaveLength(b.columns.length);
+        if (b.type === 'table') expect(b.columns.reduce((n, c) => n + c.width, 0), `${id}: ${s.title}`).toBe(100);
+      }
+    }
+  });
+  it('says plainly that it is not a technical assessment', () => {
+    expect(buildReport('action-plan', sampleWorkspace(), today).footer).toContain('not a technical security assessment');
+    expect(checkReport(mainCheck, { 'domain-control': 'no' }, sampleWorkspace().business.context, today).footer).toContain('not a technical security assessment');
+  });
+  it('never claims an attack was prevented', () => {
+    for (const id of ids) expect(JSON.stringify(buildReport(id, sampleWorkspace(), today)).toLowerCase()).not.toMatch(/attacks? (prevented|blocked|stopped)|fully protected|completely secure|100%/);
+  });
+  it('stops a name from running as a formula in a spreadsheet', () => {
+    const ws = sampleWorkspace();
+    ws.assets[0]!.name = '=HYPERLINK("https://bad.example","Open")';
+    const csv = toCsv([REGISTER_COLUMNS, ...registerRows(ws, today)]);
+    expect(csv).toContain(`"'=HYPERLINK(""https://bad.example"",""Open"")"`);
+    for (const row of registerRows(ws, today)) expect(row).toHaveLength(REGISTER_COLUMNS.length);
+  });
+});
+
+describe('the assistant’s built-in answers', () => {
+  it.each(INTENTS.map((i) => [i.ask, i.id] as const))('%s', (_ask, id) => {
+    for (const ws of [emptyWorkspace(), sampleWorkspace()]) {
+      const a = answerIntent(id, ws, today);
+      expect(a.text.join(' ').length).toBeGreaterThan(20);
+      expect(JSON.stringify(a)).not.toMatch(/undefined|NaN/);
+      for (const t of a.taskIds) expect(ws.tasks.some((x) => x.id === t)).toBe(true);
+    }
+  });
+  it('names the account someone else holds', () => {
+    expect(answerIntent('control', sampleWorkspace(), today).text[0]).toBe('No. Vercel hosting is held by someone else.');
+  });
+});
+
+describe('what an AI model may see', () => {
+  /** Put a marker in every place a person can type, then check none of them come out. */
+  const marked = () => {
+    const ws = sampleWorkspace();
+    const seen: string[] = [];
+    let n = 0;
+    const keep = /^(id|.*Id|userId|ruleKey|key|area|status|kind|action|category|owner|twoStep|recovery|storage|criticality|verification|level|severity|answer|effort|plan|role|builtBy|link|service.*|.*At|.*On|stages|seenIn|people|scopes|decision|confirmedAt)$/;
+    const walk = (value: unknown): void => {
+      if (Array.isArray(value)) return value.forEach(walk);
+      if (!value || typeof value !== 'object') return;
+      for (const [k, v] of Object.entries(value)) {
+        if (typeof v === 'string' && !keep.test(k)) { const m = `MARK${++n}X`; (value as Record<string, unknown>)[k] = m; seen.push(m); }
+        else if (k !== 'context') walk(v);
+      }
+    };
+    walk(ws);
+    ws.findings[0]!.service = 'MARKSERVICE';
+    return { ws, seen: [...seen, 'MARKSERVICE'] };
+  };
+  it('contains nothing that anybody typed', () => {
+    const { ws, seen } = marked();
+    expect(seen.length).toBeGreaterThan(80);
+    const text = assistantView(ws, today, true).lines.join('\n');
+    expect(seen.filter((m) => text.includes(m))).toEqual([]);
+    expect(text).not.toMatch(/MARK|@|https?:/);
+  });
+  it('keeps the names in the browser, behind references', () => {
+    const view = assistantView(sampleWorkspace(), today, true);
+    expect(view.refs.P3!.label).toBe('Alex Example');
+    expect(view.lines.join('\n')).not.toContain('Alex');
+    expect(view.lines.join('\n')).toContain('[P3] Developer');
+  });
+  it('can leave out which services are used', () => {
+    const ws = sampleWorkspace();
+    expect(assistantView(ws, today, true).lines.join('\n')).toContain('Supabase');
+    expect(assistantView(ws, today, false).lines.join('\n')).not.toMatch(/Supabase|Stripe|GitHub|Vercel|Google Workspace account/);
+  });
+  it('contains nothing the secret guard would stop', () => {
+    expect(findSecrets(assistantView(sampleWorkspace(), today, true).lines.join('\n'))).toEqual([]);
+  });
+});
