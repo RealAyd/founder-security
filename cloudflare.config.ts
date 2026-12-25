@@ -58,14 +58,15 @@ export default defineConfig(({ mode }) => {
       triggers: [
         // Every hour from 6:10 to 10:10 (UTC): dates, reminders and tidying up. Each run picks up where the last one stopped.
         triggers.scheduled({ schedule: '10 6-10 * * *' }),
-        // Every minute: the daily watch looks at one thing on one website. Most runs find nothing due and stop at once.
+        // Every minute: one look at one website, or at a few email addresses. Most runs find nothing due and stop at once.
         triggers.scheduled({ schedule: '* * * * *' }),
       ],
       observability: {
         enabled: true,
         redactQueryString: true,
         logs: { enabled: true, invocationLogs: false },
-        traces: { enabled: true, headSamplingRate: 0.05 },
+        // Off on purpose. A trace keeps the whole address of everything we ask for, and looking somebody up puts their email address in it.
+        traces: { enabled: false },
         issues: { enabled: true },
       },
     },

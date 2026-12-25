@@ -19,7 +19,7 @@ const answers: Answers = {
 
 const asset = (n: number, a: Partial<Asset> & Pick<Asset, 'name' | 'category'>): Asset => ({
   id: id('ast', n), serviceId: null, projectId: id('prj', 1), owner: 'business', ownerPersonId: null, responsiblePersonId: null, recoveryContact: '', twoStep: 'on', recovery: 'ready',
-  storage: 'vault', criticality: 'essential', renewsOn: null, notes: '', verification: 'stated', reviewedAt: null, createdAt: '2026-11-03T09:00:00.000Z', ...a,
+  storage: 'vault', criticality: 'essential', renewsOn: null, notes: '', verification: 'stated', reviewedAt: null, hacked: null, createdAt: '2026-11-03T09:00:00.000Z', ...a,
 });
 const person = (n: number, p: Partial<Person> & Pick<Person, 'name' | 'kind'>): Person => ({ id: id('per', n), email: '', endsOn: null, notes: '', status: 'active', reviewedAt: null, ...p });
 

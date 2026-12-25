@@ -4,6 +4,7 @@ import { AREA_IDS, type Answer, type AreaId, type Effort, type Status } from './
 import type { CategoryId } from './catalogue/categories.ts';
 import { serviceById } from './catalogue/services.ts';
 import { addDays, daysBetween, formatDay, listOf, plural } from './dates.ts';
+import { passwordsTaken, taken, when } from './personal/breaches.ts';
 import { wordsFor } from './watch/rules.ts';
 import { needsDoing } from './watch/types.ts';
 import {
@@ -12,7 +13,7 @@ import {
 
 /** What "mark as done" changes. Tasks follow the facts, so completing one updates the record behind it. */
 export type Resolve =
-  | { set: 'asset'; id: string; patch: Partial<Pick<Asset, 'owner' | 'ownerPersonId' | 'twoStep' | 'recovery' | 'storage'>> }
+  | { set: 'asset'; id: string; patch: Partial<Pick<Asset, 'owner' | 'ownerPersonId' | 'twoStep' | 'recovery' | 'storage' | 'hacked'>> }
   | { set: 'fact'; id: QuestionId; answer: Answer }
   | { set: 'access'; id: string }
   | { set: 'person_review'; id: string }
@@ -167,6 +168,20 @@ function assetTasks(a: Asset, ws: Workspace, today: string): Derived[] {
         'Sign in yourself, then change the password and the recovery details.',
       ],
       area: 'ownership', effort: 'days', priority: scale(94), resolve: { set: 'asset', id: a.id, patch: { owner: 'business', ownerPersonId: null } },
+    });
+  }
+  if (a.hacked) {
+    const { title, domain, sure } = a.hacked;
+    add('hacked', {
+      title: sure ? `Act on the break-in at ${title}` : `Check whether ${a.name} is with the company that was hacked`,
+      why: `${title} (${domain}) was hacked in or around ${when(a.hacked)}. What was taken: ${taken(a.hacked) || 'they don’t say'}.`,
+      steps: [
+        ...(sure ? [] : [`Look at ${domain}. If that isn’t the company you use, there’s nothing to do. Mark this as done.`]),
+        `Go to ${domain} yourself, not through a link in an email, and change the password. If it’s been used anywhere else, change it there too.`,
+        'Look at who can get in, and sign out anybody and anything you don’t know. If it’s given you keys, make new ones and cancel the old ones.',
+        `If it holds your customers’ details, ask ${title} whether they were taken. If they were, you may have 72 hours to tell the Information Commission (ICO).`,
+      ],
+      area: 'credentials', effort: 'minutes', priority: scale(!sure ? 82 : passwordsTaken(a.hacked) ? 97 : 86), resolve: { set: 'asset', id: a.id, patch: { hacked: null } },
     });
   }
   if (a.twoStep === 'off') {

@@ -1,13 +1,14 @@
 import { generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse, type AuthenticationResponseJSON, type RegistrationResponseJSON } from '@simplewebauthn/server';
 import { isoBase64URL } from '@simplewebauthn/server/helpers';
-import { and, eq, gt, isNull, lt, ne, sql } from 'drizzle-orm';
+import { and, eq, gt, isNull, ne, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
 import { brand } from '../../shared/brand.ts';
 import { email, STAFF_ROLES } from '../../shared/model.ts';
 import * as t from '../db/schema.ts';
-import { fingerprint, newId, newLoginCode, newRecoveryCode, newToken, sameText } from '../lib/crypto.ts';
+import { code, currentFlow, sendCode, startFlow, useCode } from '../lib/codes.ts';
+import { fingerprint, newId, newRecoveryCode, newToken } from '../lib/crypto.ts';
 import {
   type App, body, callerIp, cookieName, cookieOptions, type Ctx, currentSession, DAY, iso, MINUTE, notFound, Problem, refuseSecrets, requireRecent, signedIn, turnedDown, type User,
 } from '../lib/http.ts';
@@ -16,21 +17,6 @@ import { sendMail, tryMail } from '../lib/mail.ts';
 import { actorName, audit, auditMe, run, type Statement } from '../lib/write.ts';
 
 const SESSION_DAYS = 30;
-const CODE_MINUTES = 10;
-const CODE_TRIES = 5;
-
-/* ---------- A short-lived cookie that ties a code or passkey challenge to the browser that asked for it ---------- */
-
-async function startFlow(c: Ctx): Promise<string> {
-  const token = newToken();
-  setCookie(c, cookieName(c.env, 'flow'), token, cookieOptions(c.env, CODE_MINUTES * 60));
-  return fingerprint(c.env, 'flow', token);
-}
-async function currentFlow(c: Ctx): Promise<string> {
-  const token = getCookie(c, cookieName(c.env, 'flow'));
-  if (!token || token.length > 100) throw new Problem(400, 'start_again', 'That took too long. Start again.');
-  return fingerprint(c.env, 'flow', token);
-}
 
 /** "Chrome on Windows" is enough to recognise a session. The full browser string is not kept. */
 function describeDevice(agent = ''): string {
@@ -68,38 +54,6 @@ async function startSession(c: Ctx, user: User, method: 'code' | 'passkey' | 're
   deleteCookie(c, cookieName(c.env, 'flow'), cookieOptions(c.env, 0));
   setCookie(c, cookieName(c.env, 'session'), token, cookieOptions(c.env, SESSION_DAYS * 86_400));
 }
-
-/* ---------- Emailed codes ---------- */
-
-type Purpose = 'sign_in' | 'confirm' | 'change_email';
-const codeHash = (c: Ctx, purpose: Purpose, flow: string, code: string, userId = '') => fingerprint(c.env, `code:${purpose}:${userId}`, `${flow}:${code}`);
-
-async function sendCode(c: Ctx, to: string, purpose: Purpose, userId = '') {
-  const flowHash = await startFlow(c);
-  const code = newLoginCode();
-  await c.get('db').insert(t.loginCodes).values({ flowHash, email: to, codeHash: await codeHash(c, purpose, flowHash, code, userId), expiresAt: iso(Date.now() + CODE_MINUTES * MINUTE) });
-  const wording = {
-    sign_in: ['Your sign-in code', 'Use this code to sign in. It works once, for 10 minutes, in the browser where you asked for it.'],
-    confirm: ['Your confirmation code', 'Use this code to confirm it’s you. It works once, for 10 minutes.'],
-    change_email: ['Confirm your new email address', 'Use this code to finish changing your email address. It works once, for 10 minutes.'],
-  }[purpose];
-  await sendMail(c.env, { to, subject: wording[0]!, lines: [wording[1]!], code: `${code.slice(0, 4)} ${code.slice(4)}`, footer: `Never read this code out or send it to anyone, including us. If you didn’t ask for it, you can ignore this email.` });
-}
-
-/** Checks a code and uses it up. A wrong code, an expired one and one for another purpose all look the same. */
-async function useCode(c: Ctx, code: string, purpose: Purpose, userId = ''): Promise<string> {
-  const db = c.get('db');
-  const flowHash = await currentFlow(c);
-  // Counted before it is compared, so tries sent at the same moment cannot slip past the limit.
-  const [row] = await db.update(t.loginCodes).set({ attempts: sql`${t.loginCodes.attempts} + 1` })
-    .where(and(eq(t.loginCodes.flowHash, flowHash), lt(t.loginCodes.attempts, CODE_TRIES), gt(t.loginCodes.expiresAt, iso()))).returning();
-  const expected = await codeHash(c, purpose, flowHash, code, userId);
-  if (!row || !sameText(row.codeHash, expected)) throw new Problem(400, 'wrong_code', 'That code isn’t right, or it has expired. Check it, or ask for a new one.');
-  const used = await db.delete(t.loginCodes).where(eq(t.loginCodes.flowHash, flowHash)).returning({ email: t.loginCodes.email });
-  if (!used.length) throw new Problem(400, 'wrong_code', 'That code has already been used. Ask for a new one.');
-  return row.email;
-}
-const code = z.string().transform((s) => s.replace(/\D/g, '')).pipe(z.string().regex(/^\d{8}$/, 'Enter the 8 digits from the email.'));
 
 /* ---------- Passkeys ---------- */
 

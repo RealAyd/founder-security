@@ -29,6 +29,13 @@
       "when": 1798197950608,
       "tag": "0003_websites",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1798201670923,
+      "tag": "0004_personal",
+      "breakpoints": true
     }
   ]
 }

@@ -15,6 +15,7 @@ import { limit } from '../lib/limits.ts';
 import { tryMail } from '../lib/mail.ts';
 import { audit, auditMe, actorName, commit, entry, load, openWorkspace, recordPage, run, type Statement, view } from '../lib/write.ts';
 import { orderName, tellStaff } from './billing.ts';
+import { leaksToSortOut } from './personal.ts';
 import { cancelInvites, onlyOwner, ownerBesides } from './team.ts';
 
 /** Only answers to questions we ask are kept, before anything else looks at them. */
@@ -39,7 +40,7 @@ export const account = new Hono<App>()
     ]);
     return c.json({
       user: { id: user.id, email: user.email, name: user.name, passkeyOnly: user.passkeyOnly, passkeys: keys[0]?.n ?? 0 },
-      businesses: mine, staffRole: staffRows[0]?.role ?? null, features: features(c.env),
+      businesses: mine, staffRole: staffRows[0]?.role ?? null, features: features(c.env), leaks: await leaksToSortOut(db, user.id),
     });
   })
   .patch('/', async (c) => {

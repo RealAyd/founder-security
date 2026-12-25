@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { CATEGORY_IDS } from './catalogue/categories.ts';
 import type { Answer, AreaId, Context, Effort } from './assessment/types.ts';
+import type { Hacked } from './personal/breaches.ts';
 import type { PlanId } from './plans.ts';
 import type { SiteProblem, Website } from './watch/types.ts';
 
@@ -458,7 +459,11 @@ export const incidentInput = z.object({
 
 export type Project = z.output<typeof projectInput> & { id: string };
 export type Person = z.output<typeof personInput> & { id: string; status: 'active' | 'leaving' | 'left'; reviewedAt: string | null };
-export type Asset = z.output<typeof assetInput> & { id: string; verification: keyof typeof VERIFICATION; reviewedAt: string | null; createdAt: string };
+export type Asset = z.output<typeof assetInput> & {
+  id: string; verification: keyof typeof VERIFICATION; reviewedAt: string | null; createdAt: string;
+  /** The company behind it was hacked, and nobody here has dealt with it yet. We fill this in, not the customer. */
+  hacked: Hacked | null;
+};
 export type Access = z.output<typeof accessInput> & { id: string; status: 'active' | 'removed'; reviewedAt: string | null };
 export type Credential = z.output<typeof credentialInput> & { id: string; stages: Partial<Record<CredentialStage, string>>; createdAt: string };
 export type Backup = z.output<typeof backupInput> & { id: string };

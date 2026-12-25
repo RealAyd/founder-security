@@ -3,6 +3,8 @@
  * services we ask (name records, registries, lists of weaknesses) and a few websites with known problems.
  * The same one answers the quick tests and the browser tests. The names are ones nobody can own.
  */
+import { createHash } from 'node:crypto';
+
 export type Page = { status?: number; type?: string; body?: string; headers?: Record<string, string>; cookies?: string[] };
 export type Visit = { url: URL; method: string; headers: Headers; body: string };
 type Answer = Page | ((visit: Visit) => Page);
@@ -11,7 +13,22 @@ export type Internet = {
   names: Record<string, string[]>;
   /** By address without the https://, or with http:// in front for the unprotected copy. */
   pages: Record<string, Answer>;
+  /** Have I Been Pwned: every company on its list, and which of them had an address. */
+  hacked: Hacked[];
+  had: Record<string, string[]>;
+  /** Gravatar: what an address's public profile says. */
+  profiles: Record<string, Record<string, unknown>>;
 };
+/** The way they send it, with a few things we have no use for. */
+export type Hacked = {
+  Name: string; Title: string; Domain: string; BreachDate: string; AddedDate: string; ModifiedDate: string; PwnCount: number; Description: string; LogoPath: string; DataClasses: string[];
+  IsVerified: boolean; IsFabricated: boolean; IsSensitive: boolean; IsRetired: boolean; IsSpamList: boolean; IsMalware: boolean; IsStealerLog: boolean;
+};
+export const hackedCompany = (Title: string, Domain: string, day: string, DataClasses: string[], rest: Partial<Hacked> = {}): Hacked => ({
+  Name: Title.replace(/[^A-Za-z0-9]/g, ''), Title, Domain, BreachDate: day, AddedDate: `${day.slice(0, 4)}-12-20T08:00:00Z`, ModifiedDate: `${day.slice(0, 4)}-12-20T08:00:00Z`, PwnCount: 120_000,
+  Description: `In ${day.slice(0, 4)}, <a href="https://${Domain || 'example.com'}">${Title}</a> was hacked.<script>alert(1)</script>`, LogoPath: 'https://logos.example/one.png', DataClasses,
+  IsVerified: true, IsFabricated: false, IsSensitive: false, IsRetired: false, IsSpamList: false, IsMalware: false, IsStealerLog: false, ...rest,
+});
 
 const html = (head: string, body = '<p>Hello</p>', rest: Omit<Page, 'body'> = {}): Page => ({ type: 'text/html; charset=utf-8', body: `<!doctype html><html lang="en"><head>${head}</head><body>${body}</body></html>`, ...rest });
 const json = (value: unknown, rest: Omit<Page, 'body'> = {}): Page => ({ type: 'application/json', body: JSON.stringify(value), ...rest });
@@ -145,6 +162,21 @@ export function pretendInternet(): Internet {
       'private.example.edu/': html('<title>Leave us alone</title>'),
       ...Object.fromEntries(['', '.env', 'backup.sql', 'about'].map((p) => [`spa.example.edu/${p}`, html('<title>One page for everything</title>', '<a href="/about">About</a>', { headers: FULL_PROTECTION })])),
     },
+    hacked: [
+      hackedCompany('Adobe', 'adobe.com', '2013-10-04', ['Email addresses', 'Password hints', 'Passwords', 'Usernames'], { PwnCount: 152_445_165 }),
+      hackedCompany('Dropbox', 'dropbox.com', '2012-07-01', ['Email addresses', 'Passwords'], { PwnCount: 68_648_009 }),
+      hackedCompany('Petal and Post', 'petal-and-post.example', '2024-03-11', ['Dates of birth', 'Email addresses', 'Names', 'Partial credit card data', 'Phone numbers', 'Physical addresses']),
+      hackedCompany('Quillmart', 'quillmart.example', '2021-05-02', ['Bank account numbers', 'Email addresses', 'Passport numbers'], { PwnCount: 40 }),
+      hackedCompany('MyFitness Diary', 'myfitnessdiary.example', '2019-02-14', ['Email addresses', 'Usernames'], { PwnCount: 9_000_000 }),
+      hackedCompany('Big Pile of Passwords', '', '2019-01-07', ['Email addresses', 'Passwords'], { IsVerified: false }),
+      hackedCompany('Stolen by a virus', '', '2025-01-13', ['Email addresses', 'Passwords'], { IsStealerLog: true }),
+      hackedCompany('Junk Mail List', '', '2017-08-28', ['Email addresses'], { IsSpamList: true }),
+      hackedCompany('Quiet Corner', 'quiet-corner.example', '2015-07-19', ['Email addresses', 'Private messages'], { IsSensitive: true }),
+      hackedCompany('Never Happened', 'never-happened.example', '2016-01-01', ['Passwords'], { IsFabricated: true }),
+      hackedCompany('Taken Back', 'taken-back.example', '2016-02-01', ['Passwords'], { IsRetired: true }),
+    ],
+    had: {},
+    profiles: {},
   };
 }
 
@@ -165,6 +197,26 @@ function lookUp({ names }: Internet, name: string, type: string): Page {
   return json({ Status: exists ? 0 : 3, Answer: answers.length ? answers : undefined }, { type: 'application/dns-json' });
 }
 
+/** They want to know who's asking, and only the part about a person needs a key. The ones that say something private are never given away. */
+function haveIBeenPwned({ hacked, had }: Internet, { url, headers }: Visit): Page {
+  if (!headers.get('user-agent')?.startsWith('FounderSecurity')) return { status: 403, body: 'Say who you are' };
+  const path = url.pathname.replace('/api/v3/', '');
+  if (path === 'breaches') return json(hacked);
+  if (path === 'latestbreach') return json(hacked.toSorted((a, b) => b.AddedDate.localeCompare(a.AddedDate))[0]);
+  if (!path.startsWith('breachedAccount/')) return missing;
+  if (headers.get('hibp-api-key') !== '0'.repeat(32)) return json({ statusCode: 401, message: 'Access denied due to improperly formed hibp-api-key.' }, { status: 401 });
+  const names = had[decodeURIComponent(path.slice('breachedAccount/'.length))] ?? [];
+  const found = hacked.filter((h) => names.includes(h.Name) && !h.IsSensitive && !h.IsRetired);
+  return found.length ? json(url.searchParams.get('truncateResponse') === 'false' ? found : found.map(({ Name }) => ({ Name }))) : { status: 404 };
+}
+
+/** Profiles are found by a scrambled address, so that's all it ever hears. */
+function gravatar({ profiles }: Internet, url: URL): Page {
+  const profile = Object.entries(profiles).find(([email]) => url.pathname.endsWith(`/${createHash('sha256').update(email).digest('hex')}`))?.[1];
+  if (url.hostname === 'gravatar.com') return profile?.photo ? { type: 'image/png' } : { status: 404 };
+  return profile ? json({ display_name: '', profile_url: 'https://gravatar.com/someone', avatar_url: 'https://0.gravatar.com/avatar/0', location: '', description: '', job_title: '', company: '', verified_accounts: [], ...profile }) : json({ error: 'Profile not found' }, { status: 404 });
+}
+
 export type Asked = { method: string; url: string };
 
 /** Answers one request. Everything that was asked for is written down, so tests can say what must never be. */
@@ -175,6 +227,8 @@ export function answer(internet: Internet, visit: Visit, asked: Asked[] = []): P
   const at = `${url.hostname}${url.pathname}`;
   const page = internet.pages[url.protocol === 'http:' ? `http://${at}` : at];
   if (page) return typeof page === 'function' ? page(visit) : page;
+  if (url.hostname === 'haveibeenpwned.com') return haveIBeenPwned(internet, visit);
+  if (url.hostname === 'gravatar.com' || url.hostname === 'api.gravatar.com') return gravatar(internet, url);
   const site = Object.keys(internet.pages).some((p) => p.startsWith(url.protocol === 'http:' ? `http://${url.hostname}/` : `${url.hostname}/`));
   if (site) return url.hostname === 'spa.example.edu' ? internet.pages['spa.example.edu/'] as Page : missing;
   const known = ['A', 'CNAME'].some((t) => internet.names[`${t} ${url.hostname}`]);

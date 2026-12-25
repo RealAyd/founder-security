@@ -70,7 +70,7 @@ export function forContributor(ws: Workspace): Workspace {
     people: [],
     assets: ws.assets.filter((a) => wanted.has(a.id)).map((a) => ({
       id: a.id, serviceId: a.serviceId, name: a.name, category: a.category, projectId: null, owner: 'unknown', ownerPersonId: null, responsiblePersonId: null, recoveryContact: '',
-      twoStep: 'unknown', recovery: 'unknown', storage: 'unknown', criticality: a.criticality, renewsOn: null, notes: '', verification: a.verification, reviewedAt: null, createdAt: a.createdAt,
+      twoStep: 'unknown', recovery: 'unknown', storage: 'unknown', criticality: a.criticality, renewsOn: null, notes: '', verification: a.verification, reviewedAt: null, hacked: null, createdAt: a.createdAt,
     })),
     access: [], facts: {}, credentials: [],
     evidence: ws.evidence.filter((e) => tasks.some((x) => x.id === e.taskId)),
@@ -139,8 +139,8 @@ export async function syncTasks(db: Db, ws: Workspace, by: string | null, notes:
   return { created, closed };
 }
 
-/** Tasks that appear because time passed, not because somebody changed something. */
-const BY_DATE = /:(renewal|expired|leaving|review|running|restore)$/;
+/** Tasks that turn up without anybody here changing something: a date has come round, or a company they use has been hacked. */
+const BY_ITSELF = /:(renewal|expired|leaving|review|running|restore|hacked)$/;
 
 /**
  * Marks businesses as done for the day before the work starts, and says which ones this call may do. So two people
@@ -150,13 +150,13 @@ export const claimDay = (db: Db, ids: string[], today = dayOf()) =>
   db.update(t.businesses).set({ syncedOn: today }).where(and(inArray(t.businesses.id, ids), lt(t.businesses.syncedOn, today))).returning({ id: t.businesses.id });
 
 /**
- * Works out what the calendar has changed: renewals, end dates, overdue reviews.
+ * Works out what's changed by itself: renewals, end dates, overdue reviews, and news about a company they use.
  * Runs each morning, and whenever someone opens a business that has not been
  * done yet that day. Returns the emails that should go out.
  */
 export async function refreshForToday(db: Db, business: Business, ws: Workspace, today = dayOf()): Promise<Mail[]> {
   const { created } = await syncTasks(db, ws, null, {}, today);
-  const due = created.filter((x) => BY_DATE.test(x.ruleKey ?? ''));
+  const due = created.filter((x) => BY_ITSELF.test(x.ruleKey ?? ''));
   if (!due.length) return [];
 
   const recipients = await db.select({ userId: t.users.id, email: t.users.email, reminders: t.memberships.emailReminders }).from(t.memberships)
@@ -168,8 +168,8 @@ export async function refreshForToday(db: Db, business: Business, ws: Workspace,
   if (first) await db.batch([first, ...rest]);
 
   return recipients.filter((r) => r.reminders).map((r) => ({
-    to: r.email, subject: due.length === 1 ? 'A date in your security plan needs attention' : `${due.length} dates in your security plan need attention`,
-    lines: ['Something you recorded has a date coming up or just passed, such as a renewal, a review or someone’s last day.', 'We leave the details out of emails. Sign in to see what it is.'],
+    to: r.email, subject: due.length === 1 ? 'Something in your security plan needs attention' : `${due.length} things in your security plan need attention`,
+    lines: ['Something’s come up since you last looked, such as a renewal, a review, someone’s last day, or news about a company you use.', 'We leave the details out of emails. Sign in to see what it is.'],
     button: { label: 'Open your action plan', path: '/app/plan' }, footer: 'You can turn these reminders off in Settings.', key: `due:${business.id}:${r.userId}:${today}`,
   }));
 }

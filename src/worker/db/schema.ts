@@ -3,6 +3,8 @@ import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'driz
 import type { AreaId, Answer, Context, Effort } from '../../shared/assessment/types.ts';
 import type { CategoryId } from '../../shared/catalogue/categories.ts';
 import type * as M from '../../shared/model.ts';
+import type { Hacked, Source } from '../../shared/personal/breaches.ts';
+import type { LookResult, Profile } from '../../shared/personal/types.ts';
 import type { PlanId } from '../../shared/plans.ts';
 import type { RuleId } from '../../shared/watch/rules.ts';
 import type { Address, Facts, Found, Leads, Severity, StepId, StepRecord } from '../../shared/watch/types.ts';
@@ -27,6 +29,8 @@ export const users = sqliteTable('users', {
   email: text().notNull().unique(),
   name: text().notNull().default(''),
   passkeyOnly: flag('passkey_only'),
+  /** They've asked for an email when something new comes up in their personal check. */
+  personalNews: flag('personal_news'),
   createdAt: createdAt(),
   lastSeenAt: text('last_seen_at'),
 });
@@ -162,6 +166,8 @@ export const assets = sqliteTable('assets', {
   notes: text().notNull().default(''),
   verification: text().$type<keyof typeof M.VERIFICATION>().notNull().default('stated'),
   reviewedAt: text('reviewed_at'),
+  /** The company behind it has turned up on the list of those that have been hacked, and nobody's dealt with it yet. */
+  hacked: text({ mode: 'json' }).$type<Hacked>(),
   createdAt: createdAt(),
 }, (t) => [index('assets_business').on(t.businessId)]);
 
@@ -410,6 +416,53 @@ export const siteProblems = sqliteTable('site_problems', {
   acceptedBy: text('accepted_by'),
   acceptedNote: text('accepted_note').notNull().default(''),
 }, (t) => [uniqueIndex('site_problems_once').on(t.websiteId, t.rule, t.key), index('site_problems_business').on(t.businessId)]);
+
+/* ---------- The personal check ---------- */
+/* These belong to one person, not to a business. Nobody they work with can reach them, and nor can our staff. */
+
+/** Only addresses somebody has shown are theirs, with a code we emailed there. */
+export const personalEmails = sqliteTable('personal_emails', {
+  id: id(),
+  userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  email: text().notNull(),
+  checkedAt: text('checked_at'),
+  dueAt: text('due_at').notNull(),
+  result: text().$type<LookResult>(),
+  profile: text({ mode: 'json' }).$type<Profile>(),
+  createdAt: createdAt(),
+}, (t) => [uniqueIndex('personal_emails_once').on(t.userId, t.email), index('personal_emails_due').on(t.dueAt)]);
+
+/** Which hacked companies had an address. What was taken from the company is in `breaches`. We never see what was taken from the person. */
+export const personalLeaks = sqliteTable('personal_leaks', {
+  id: id(),
+  emailId: text('email_id').notNull().references(() => personalEmails.id, { onDelete: 'cascade' }),
+  breach: text().notNull(),
+  foundAt: text('found_at').notNull(),
+  doneAt: text('done_at'),
+}, (t) => [uniqueIndex('personal_leaks_once').on(t.emailId, t.breach)]);
+
+/** The steps they've finished. What they found stays with them. */
+export const personalSteps = sqliteTable('personal_steps', {
+  userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  step: text().notNull(),
+  doneAt: text('done_at').notNull(),
+}, (t) => [primaryKey({ columns: [t.userId, t.step] })]);
+
+/** The public list of companies that have been hacked. It's the same for everybody, and says nothing about any person. */
+export const breaches = sqliteTable('breaches', {
+  name: text().primaryKey(),
+  title: text().notNull(),
+  domain: text().notNull().default(''),
+  on: text('happened_on').notNull(),
+  added: text('added_at').notNull(),
+  people: integer().notNull().default(0),
+  kinds: list<string>('kinds'),
+  source: text().$type<Source>().notNull(),
+  sure: flag('sure'),
+  quiet: flag('quiet'),
+  /** Whether the accounts people keep with us have been compared with it. */
+  compared: flag('compared'),
+});
 
 export const orders = sqliteTable('orders', {
   id: id(), businessId: business(),

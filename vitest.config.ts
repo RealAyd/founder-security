@@ -14,6 +14,7 @@ export default defineConfig({
                 TEST_MIGRATIONS: await readD1Migrations('./migrations'),
                 SESSION_SECRET: 'test-only-session-secret-with-enough-length',
                 STAFF_EMAILS: 'staff@example.test',
+                HIBP_API_KEY: '0'.repeat(32),
               },
             },
           })),

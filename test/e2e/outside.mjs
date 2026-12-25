@@ -19,7 +19,7 @@ export function pretendOutside(port) {
     }
     if (req.url === '/set') {
       const changes = JSON.parse(body);
-      for (const kind of ['names', 'pages']) for (const [at, value] of Object.entries(changes[kind] ?? {})) { if (value) internet[kind][at] = value; else delete internet[kind][at]; }
+      for (const kind of ['names', 'pages', 'had', 'profiles']) for (const [at, value] of Object.entries(changes[kind] ?? {})) { if (value) internet[kind][at] = value; else delete internet[kind][at]; }
       return res.end();
     }
     const reply = toResponse(answer(internet, { url: new URL(decodeURIComponent(req.url.slice(1))), method: req.method, headers: new Headers(req.headers), body }, []), req.method);

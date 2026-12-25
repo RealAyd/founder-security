@@ -30,7 +30,7 @@ const tidy = () => { rmSync('.cloudflare/output', { recursive: true, force: true
 
 rmSync(FOLDER, { recursive: true, force: true });
 mkdirSync(FOLDER, { recursive: true });
-writeFileSync(SECRETS, `SESSION_SECRET=${randomBytes(32).toString('hex')}\nSTAFF_EMAILS=staff@example.test\nOUTSIDE=http://127.0.0.1:${OUTSIDE}\n`, { mode: 0o600 });
+writeFileSync(SECRETS, `SESSION_SECRET=${randomBytes(32).toString('hex')}\nSTAFF_EMAILS=staff@example.test\nOUTSIDE=http://127.0.0.1:${OUTSIDE}\nHIBP_API_KEY=${'0'.repeat(32)}\n`, { mode: 0o600 });
 
 try {
   await Promise.all([

@@ -3,17 +3,18 @@ import { bodyLimit } from 'hono/body-limit';
 import { routePath } from 'hono/route';
 import { PAGE_HEADERS } from '../shared/headers.ts';
 import { everyMorning } from './daily.ts';
-import { doRounds } from './watch/rounds.ts';
 import type { AppEnv } from './env.ts';
 import { frontDoor } from './lib/door.ts';
 import { type App, encrypted, member, openDatabase, Problem, sameOriginOnly, securityHeaders, signedIn } from './lib/http.ts';
 import { steady } from './lib/limits.ts';
+import { everyMinute } from './minute.ts';
 import { account, business, invitations, newBusiness } from './routes/account.ts';
 import { approvals } from './routes/approvals.ts';
 import { assistant } from './routes/assistant.ts';
 import { auth, identity } from './routes/auth.ts';
 import { billing, stripeWebhook } from './routes/billing.ts';
 import { findings, requests } from './routes/help.ts';
+import { personal } from './routes/personal.ts';
 import { publicRoutes } from './routes/public.ts';
 import { register } from './routes/register.ts';
 import { staffRoutes } from './routes/staff.ts';
@@ -54,6 +55,7 @@ const api = new Hono<App>()
   .route('/website-check', websiteCheck)
   .route('/auth', auth)
   .route('/me/security', identity)
+  .route('/me/personal', personal)
   .route('/me', account)
   .route('/invitations', invitations)
   .route('/businesses', newBusiness)
@@ -94,8 +96,8 @@ app.get('/app', serveApp).get('/app/*', serveApp);
 
 export default {
   fetch: app.fetch,
-  /** Two timetables: the daily watch runs every minute, and everything else each morning. */
+  /** Two timetables: anything that looks outside takes its turn every minute, and everything else happens each morning. */
   async scheduled(event, env) {
-    await (event.cron === '* * * * *' ? doRounds(env) : everyMorning(env));
+    await (event.cron === '* * * * *' ? everyMinute(env, event.scheduledTime) : everyMorning(env));
   },
 } satisfies ExportedHandler<AppEnv>;
