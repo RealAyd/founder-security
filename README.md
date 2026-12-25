@@ -10,10 +10,10 @@ It never asks for, sees or stores a password, key or recovery code. [SECURITY.md
 
 - **Website:** home, services for founders and agencies, moving credentials, pricing, sample report, how we protect you, the team, guides, contact, reporting a problem, privacy and terms.
 - **Five free checks**, with no sign-up. The answers stay in the visitor's browser.
-- **The app:** register of accounts and projects, action plan, account protection, credential list, people and access reviews, a checklist for when somebody leaves, recovery planning, professional help and findings, six reports as PDFs, an assistant, billing, and a copy or deletion of everything.
+- **The app:** register of accounts and projects, action plan, account protection, credential list, people and access reviews, a checklist for when somebody leaves, asking a co-founder to approve a big change, recovery planning, professional help and findings, six reports as PDFs, an assistant, billing, and a copy or deletion of everything.
 - **The staff console:** requests and quotes, findings that a second person checks, customers, enquiries, orders, incidents, staff and the record of who did what.
 
-Left for later on purpose: GitHub and provider connections, the agency dashboard, continuous monitoring, approval by more than one person, and moving credentials automatically. The site says "coming" where it mentions them.
+Left for later on purpose: GitHub and provider connections, the agency dashboard, continuous monitoring, changes that need several people to approve them, and moving credentials automatically. The site says "coming" where it mentions them.
 
 ## See it on your own computer
 

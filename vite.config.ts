@@ -25,7 +25,8 @@ const state = process.env.LOCAL_STATE;
 export default defineConfig({
   plugins: [staticPages(entries), react(), cloudflare(state ? { persistState: { path: state } } : {})],
   server: { port: 5173, strictPort: true },
-  build: { target: 'es2023' },
+  // The biggest file writes PDFs. It's only fetched when somebody makes one.
+  build: { target: 'es2023', chunkSizeWarningLimit: 1000 },
   environments: {
     client: { build: { rollupOptions: { input: entries } }, optimizeDeps: { include: browserPackages } },
     ssr: { optimizeDeps: { include: serverPackages } },

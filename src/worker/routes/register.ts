@@ -141,6 +141,7 @@ export const register = new Hono<App>().use(managers)
       db.update(t.credentials).set({ assetId: null }).where(and(eq(t.credentials.businessId, bid), eq(t.credentials.assetId, row.id))),
       db.update(t.backups).set({ assetId: null }).where(and(eq(t.backups.businessId, bid), eq(t.backups.assetId, row.id))),
       db.update(t.tasks).set({ assetId: null }).where(and(eq(t.tasks.businessId, bid), eq(t.tasks.assetId, row.id))),
+      db.update(t.approvals).set({ assetId: null }).where(and(eq(t.approvals.businessId, bid), eq(t.approvals.assetId, row.id))),
       db.delete(t.assets).where(mine(c, t.assets, row.id)), audit(c, 'asset.delete', row.name),
     ]);
   })

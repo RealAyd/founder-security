@@ -46,6 +46,8 @@ The secret guard recognises common kinds of key and password. It will miss some,
 
 Every business always has an owner. Only an owner can invite an administrator, and has to confirm it's them first. When somebody is removed, or given a smaller role, any invitations they could no longer send stop working. Rules like these are checked at the moment of saving, so two people acting at once can't get round them.
 
+Before a change that's hard to undo, an owner or administrator can ask another one to approve it. Only the person who was asked can answer, after confirming it's them. The app has no way to edit the question or the answer afterwards. It's a record of who agreed, not a lock, because nothing here can stop somebody making the change on the provider's own site. `test/api/approvals.test.ts`
+
 ## Keeping customers apart
 
 Everything about a business sits behind one check in `src/worker/lib/http.ts` that the caller belongs to it. A business you don't belong to answers exactly like one that doesn't exist. `test/api/tenants.test.ts` tries every route as a stranger and as a visitor who isn't signed in, and fails if a new route is missing from its list.
@@ -63,4 +65,4 @@ Every change is written down with who made it. The database itself refuses to ed
 - Nobody independent has tested it yet.
 - Whoever controls the Cloudflare account, this repository or the email provider can get round all of this. Protect those three first, with passkeys and more than one trusted person.
 - Someone who can read a customer's inbox can sign in as them until they switch to passkeys only.
-- Approval by more than one person isn't built yet.
+- A change can be approved by one other person. Rules that need several people to agree aren't built yet.

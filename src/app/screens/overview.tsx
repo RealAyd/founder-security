@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { AREAS, STATUS } from '../../shared/assessment/types.ts';
 import { formatDay, plural, relativeDay } from '../../shared/dates.ts';
-import { comingUp, rackKeys, rackSummary } from '../../shared/overview.ts';
+import { approvalTitle } from '../../shared/model.ts';
+import { comingUp, rackKeys, rackSummary, waitingForYou } from '../../shared/overview.ts';
 import { areaStates, openTasks, unknowns } from '../../shared/tasks.ts';
 import { StatusLabel } from '../../ui/icons.tsx';
 import { Rack } from '../../ui/rack.tsx';
@@ -22,6 +23,7 @@ export function Overview() {
   const open = openTasks(ws);
   const areas = areaStates(ws, today);
   const coming = comingUp(ws, today).slice(0, 6);
+  const { asked } = waitingForYou(ws);
   const unclear = ws.assets.filter((a) => unknowns(a).length).length;
 
   return (
@@ -45,6 +47,11 @@ export function Overview() {
       </section>
 
       <div className="page">
+        {asked.length > 0 && (
+          <Sect title="Waiting for your answer">
+            <ul className="lines">{asked.map((a) => <li key={a.id}><Link to="/app/approvals">{approvalTitle(a)}</Link><span className="quiet">Asked by {a.askedBy}</span></li>)}</ul>
+          </Sect>
+        )}
         <Sect title="Do these first" action={open.length > 3 && <Go look="plain" small to="/app/plan">See all {open.length} tasks</Go>}>
           {open.length ? <TaskLines ordered tasks={open.slice(0, 3)} ws={ws} today={today} /> : ws.assets.length ? (
             <Empty title="Nothing to do right now">That’s based on what’s recorded here. If you start using something new, add it and this list will tell you what it needs.</Empty>

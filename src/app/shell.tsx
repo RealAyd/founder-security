@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Fragment, type ReactNode } from 'react';
 import { Link, Navigate, Outlet, ScrollRestoration, useLocation } from 'react-router';
 import type { Workspace } from '../shared/model.ts';
+import { waitingForYou } from '../shared/overview.ts';
 import { openTasks, URGENT } from '../shared/tasks.ts';
 import { Icon } from '../ui/icons.tsx';
 import { ApiError, get } from './api.ts';
@@ -50,7 +51,7 @@ function Frame({ children }: { children: ReactNode }) {
   const unread = data?.notifications.filter((n) => !n.readAt).length ?? 0;
   const open = openTasks(ws);
   const pages: NavItem[][] = can.read ? [
-    [['/app', 'Overview'], ['/app/plan', 'Action plan', open.filter((t) => t.priority >= URGENT).length, 'to do soon']],
+    [['/app', 'Overview'], ['/app/plan', 'Action plan', open.filter((t) => t.priority >= URGENT).length, 'to do soon'], ['/app/approvals', 'Approvals', waitingForYou(ws).count, 'waiting for you']],
     [['/app/accounts', 'Accounts and services'], ['/app/protection', 'Account protection'], ['/app/credentials', 'Credentials'], ['/app/people', 'People and access'], ['/app/recovery', 'Recovery']],
     [['/app/help', 'Professional help'], ['/app/reports', 'Reports'], ['/app/assistant', 'Assistant']],
   ] : [[['/app/plan', 'Your tasks', open.length, 'to do']]];

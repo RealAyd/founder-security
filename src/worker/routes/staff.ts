@@ -252,7 +252,8 @@ export const staffRoutes = new Hono<App>().use(signedIn, staffOnly)
     if (!row) throw new Problem(403, 'no_permission', 'This customer hasn’t given us permission to look, or it has run out. They can allow it in Settings, under Privacy and data.');
     // Written before anything is read, so there is no way to look without leaving a trace.
     await run(c, [audit(c, 'support.view', '', forCustomer(row.business.id))]);
-    return c.json({ workspace: await loadWorkspace(db, row.business, { userId: c.get('user').id, role: 'viewer' }), until: row.until });
+    // What the team ask each other isn't something we need, so it isn't sent.
+    return c.json({ workspace: { ...await loadWorkspace(db, row.business, { userId: c.get('user').id, role: 'viewer' }), approvals: [] }, until: row.until });
   })
 
   /* ---------- Enquiries and orders ---------- */

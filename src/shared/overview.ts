@@ -42,6 +42,20 @@ export function rackSummary(keys: HeldKey[]): string {
   ].filter(Boolean).join(' ');
 }
 
+/* ---------- What can't go ahead without this person's yes ---------- */
+
+export function waitingForYou(ws: Pick<Workspace, 'me' | 'approvals' | 'requests' | 'findings'>) {
+  const { userId, role } = ws.me;
+  const manages = role === 'owner' || role === 'admin';
+  const asked = manages ? ws.approvals.filter((a) => a.status === 'waiting' && a.approverId === userId) : [];
+  // Only an owner can agree to a price.
+  const quotes = role === 'owner' ? ws.requests.filter((r) => r.status === 'quoted') : [];
+  const fixes = manages ? ws.findings.filter((f) => f.status === 'proposed') : [];
+  return { asked, quotes, fixes, count: asked.length + quotes.length + fixes.length };
+}
+/** Who else could agree to something: the other owners and administrators. */
+export const approversFor = (ws: Pick<Workspace, 'me' | 'members'>) => ws.members.filter((m) => (m.role === 'owner' || m.role === 'admin') && m.userId !== ws.me.userId);
+
 /* ---------- What the calendar has in store ---------- */
 
 export type Coming = { on: string; text: string; to: string };

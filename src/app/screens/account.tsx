@@ -4,6 +4,7 @@ import { CATEGORIES, CATEGORY_IDS } from '../../shared/catalogue/categories.ts';
 import { type Service, serviceById } from '../../shared/catalogue/services.ts';
 import { formatDay } from '../../shared/dates.ts';
 import { type Asset, CREDENTIAL_ACTIONS, CRITICALITY, evidenceInput, OWNERS, RECOVERY, STORAGE, TWO_STEP, VERIFICATION } from '../../shared/model.ts';
+import { approversFor } from '../../shared/overview.ts';
 import { ASSET_STATE, assetState, credentialDone, holder, isOpen, openTasks } from '../../shared/tasks.ts';
 import { StatusLabel } from '../../ui/icons.tsx';
 import { ASSET_TONE, RECOVERY_TONE, TWO_STEP_TONE } from '../../ui/tones.ts';
@@ -99,6 +100,12 @@ export function Account() {
           ))}</ul>
         ) : <p className="quiet">None yet. A short note is enough, such as “Signed in on 3 March and saw the company listed as the account holder”.</p>}
       </Sect>
+      {can.manage && approversFor(ws).length > 0 && (
+        <Sect title="Planning a big change?">
+          <p>Before you transfer it, change who owns it or switch it off, ask somebody else to agree. Their answer goes on record.</p>
+          <div className="row"><Go look="plain" small to={`/app/approvals/new?for=${a.id}`}>Ask for approval</Go></div>
+        </Sect>
+      )}
       {can.manage && (
         <Sect title="Stopped using it?">
           <p>Close the account at the provider first, then take it off your register.</p>

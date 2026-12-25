@@ -6,7 +6,8 @@ import { PLANS, ROOM_FOR } from '../../shared/plans.ts';
 import * as t from '../db/schema.ts';
 import { newId } from './crypto.ts';
 import { type Ctx, type Db, Problem, turnedDown } from './http.ts';
-import { tryMail } from './mail.ts';
+import { within } from './limits.ts';
+import { type Mail, tryMail } from './mail.ts';
 import { claimDay, forContributor, loadWorkspace, refreshForToday, syncTasks } from './workspace.ts';
 
 export type Statement = BatchItem<'sqlite'>;
@@ -29,11 +30,11 @@ export const audit = (c: Ctx, action: AuditAction, subject = '', options: { busi
   entry(c.get('db'), options.businessId === undefined ? (c.get('business')?.id ?? null) : options.businessId, { actorId: c.get('user').id, actor: actorName(c), staff: options.staff ?? false }, action, subject, options.onlyIf);
 
 /** For `onlyIf`: the row is still there, and still at the step it was at when somebody decided what to do with it. */
-export const still = (table: typeof t.requests | typeof t.findings | typeof t.orders | typeof t.enquiries | typeof t.incidents, id: string, status?: string) =>
+export const still = (table: typeof t.requests | typeof t.findings | typeof t.orders | typeof t.enquiries | typeof t.incidents | typeof t.approvals, id: string, status?: string) =>
   sql`exists (select 1 from ${table} where ${table.id} = ${id}${status === undefined ? sql`` : sql` and ${table.status} = ${status}`})`;
 export const changedSince = () => new Problem(409, 'changed', 'This changed while you had it open. Reload the page, then try again.');
 
-const ROOM = { assets: 'accounts', people: 'people', projects: 'projects', credentials: 'credentials', backups: 'backups', emergency_contacts: 'emergency contacts', service_requests: 'requests' };
+const ROOM = { assets: 'accounts', people: 'people', projects: 'projects', credentials: 'credentials', backups: 'backups', emergency_contacts: 'emergency contacts', service_requests: 'requests', approvals: 'requests for approval' };
 /**
  * Whether one more fits, counted as it is saved, so that several sent at the same moment can't slip past.
  * The entry that carries `onlyIf` goes after whatever is being added.
@@ -148,8 +149,9 @@ async function withNames<E extends { subject: string }>(db: Db, entries: E[]): P
 }
 const OURS = /^(?:biz|fnd)_[0-9a-z]{20}$/;
 
+type Note = { title: string; body?: string; link: string };
 /** People who can be told about something, other than the one who did it. */
-export async function notify(c: Ctx, who: { userId?: string; managers?: boolean }, note: { title: string; body?: string; link: string }): Promise<{ statements: Statement[]; emails: string[] }> {
+export async function notify(c: Ctx, who: { userId?: string; managers?: boolean }, note: Note): Promise<{ statements: Statement[]; emails: string[] }> {
   const db = c.get('db');
   const bid = c.get('business').id;
   const where: (SQL | undefined)[] = [eq(t.memberships.businessId, bid)];
@@ -161,4 +163,14 @@ export async function notify(c: Ctx, who: { userId?: string; managers?: boolean 
     statements: people.map((p) => db.insert(t.notifications).values({ id: newId('ntf'), businessId: bid, userId: p.userId, title: note.title, body: note.body ?? '', link: note.link })),
     emails: people.map((p) => p.email),
   };
+}
+
+/**
+ * Tells one person in the app, and by email once everything has been saved.
+ * Somebody handing out a long list doesn't need to fill an inbox. All of it is in the app.
+ */
+export async function tell(c: Ctx, userId: string, note: Note, mail: Omit<Mail, 'to'>) {
+  const { statements, emails } = await notify(c, { userId }, note);
+  const quiet = emails.length > 0 && !(await within(c, 'tell-team', c.get('user').id, 40, 60));
+  return { statements, send: () => { if (!quiet) c.executionCtx.waitUntil(tryMail(c.env, emails.map((to) => ({ to, ...mail })))); } };
 }

@@ -13,7 +13,7 @@ export async function loadWorkspace(db: Db, business: Business, me: { userId: st
   const { writtenBy: _w, publishedBy: _p, createdAt: _c, businessId: _b, ...finding } = getTableColumns(t.findings);
   const { assignedTo: _a, authorisedBy: _u, businessId: _d, ...request } = getTableColumns(t.requests);
 
-  const [members, invites, projects, people, assets, access, facts, credentials, evidence, backups, contacts, tasks, offboardings, steps, decisions, findings, requests, messages] = await db.batch([
+  const [members, invites, projects, people, assets, access, facts, credentials, evidence, backups, contacts, tasks, offboardings, steps, decisions, approvals, findings, requests, messages] = await db.batch([
     db.select({ userId: t.users.id, name: t.users.name, email: t.users.email, role: t.memberships.role, personId: t.memberships.personId, joinedAt: t.memberships.createdAt })
       .from(t.memberships).innerJoin(t.users, eq(t.users.id, t.memberships.userId)).where(eq(t.memberships.businessId, bid)).orderBy(asc(t.memberships.createdAt)),
     db.select({ id: t.invites.id, email: t.invites.email, role: t.invites.role, personId: t.invites.personId, expiresAt: t.invites.expiresAt }).from(t.invites).where(eq(t.invites.businessId, bid)).orderBy(asc(t.invites.createdAt)),
@@ -30,6 +30,7 @@ export async function loadWorkspace(db: Db, business: Business, me: { userId: st
     db.select().from(t.offboardings).where(eq(t.offboardings.businessId, bid)).orderBy(desc(t.offboardings.startedAt)),
     db.select().from(t.offboardingSteps).where(eq(t.offboardingSteps.businessId, bid)).orderBy(asc(t.offboardingSteps.position)),
     db.select().from(t.decisions).where(eq(t.decisions.businessId, bid)).orderBy(desc(t.decisions.at)).limit(1000),
+    db.select().from(t.approvals).where(eq(t.approvals.businessId, bid)).orderBy(desc(t.approvals.createdAt)),
     db.select(finding).from(t.findings).where(and(eq(t.findings.businessId, bid), isNotNull(t.findings.publishedAt))).orderBy(desc(t.findings.updatedAt)),
     db.select(request).from(t.requests).where(eq(t.requests.businessId, bid)).orderBy(desc(t.requests.createdAt)),
     db.select().from(t.messages).where(eq(t.messages.businessId, bid)).orderBy(asc(t.messages.at)).limit(2000),
@@ -42,7 +43,7 @@ export async function loadWorkspace(db: Db, business: Business, me: { userId: st
     facts: Object.fromEntries(facts.map((f) => [f.questionId, { answer: f.answer, note: f.note, confirmedAt: f.confirmedAt }])),
     credentials, evidence, backups, contacts, tasks,
     offboardings: offboardings.map((o) => ({ ...o, steps: steps.filter((s) => s.offboardingId === o.id) })),
-    decisions, findings,
+    decisions, approvals, findings,
     requests: requests.map((r) => ({ ...r, messages: messages.filter((m) => m.requestId === r.id) })),
   };
 }
@@ -66,7 +67,7 @@ export function forContributor(ws: Workspace): Workspace {
     })),
     access: [], facts: {}, credentials: [],
     evidence: ws.evidence.filter((e) => tasks.some((x) => x.id === e.taskId)),
-    backups: [], contacts: [], tasks, offboardings: [], decisions: [], findings, requests: [],
+    backups: [], contacts: [], tasks, offboardings: [], decisions: [], approvals: [], findings, requests: [],
   };
 }
 

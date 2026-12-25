@@ -183,6 +183,23 @@ export const decisions = sqliteTable('access_decisions', {
   at: text().notNull().default(now),
 }, (t) => [index('decisions_business').on(t.businessId, t.at)]);
 
+/** One person asking another to agree to a change before it's made. */
+export const approvals = sqliteTable('approvals', {
+  id: id(), businessId: business(),
+  kind: text().$type<keyof typeof M.APPROVAL_KINDS>().notNull(),
+  assetId: text('asset_id'),
+  assetName: text('asset_name').notNull().default(''),
+  details: text().notNull(),
+  status: text().$type<keyof typeof M.APPROVAL_STATUS>().notNull().default('waiting'),
+  askedById: text('asked_by_id').notNull(),
+  askedBy: text('asked_by').notNull(),
+  approverId: text('approver_id').notNull(),
+  approver: text().notNull(),
+  note: text().notNull().default(''),
+  createdAt: createdAt(),
+  closedAt: text('closed_at'),
+}, (t) => [index('approvals_business').on(t.businessId, t.createdAt)]);
+
 export const evidence = sqliteTable('evidence', {
   id: id(), businessId: business(),
   assetId: text('asset_id'),

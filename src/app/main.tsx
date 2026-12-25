@@ -15,6 +15,7 @@ const from = <M extends object>(load: () => Promise<M>) => (name: keyof M) => ({
 const entry = from(() => import('./screens/sign-in.tsx'));
 const start = from(() => import('./screens/start.tsx'));
 const overview = from(() => import('./screens/overview.tsx'));
+const approvals = from(() => import('./screens/approvals.tsx'));
 const accounts = from(() => import('./screens/accounts.tsx'));
 const adding = from(() => import('./screens/account-add.tsx'));
 const account = from(() => import('./screens/account.tsx'));
@@ -81,6 +82,8 @@ const router = createBrowserRouter([
           { path: 'plan', ...plan('Plan') },
           { path: 'plan/finished', ...plan('Finished') },
           { path: 'plan/answers', ...plan('Answers') },
+          { path: 'approvals', ...approvals('Approvals') },
+          { path: 'approvals/new', ...approvals('AskForApproval') },
           { path: 'accounts', ...accounts('Accounts') },
           { path: 'accounts/projects', ...accounts('Projects') },
           { path: 'accounts/add', ...adding('AddAccounts') },

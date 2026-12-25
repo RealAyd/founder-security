@@ -72,6 +72,7 @@ export function sampleWorkspace(): Workspace {
     contacts: [{ id: id('con', 1), name: 'Noor Example', purpose: 'Anything technical, or if Sam cannot be reached', reach: '01632 960 114' }],
     tasks: [], offboardings: [],
     decisions: [{ id: id('dec', 1), personId: id('per', 2), assetId: id('ast', 4), decision: 'keep', note: 'Leads development', by: 'Sam Example', at: '2026-11-10T09:00:00.000Z' }],
+    approvals: [],
     findings: [finding],
     requests: [{ id: id('req', 1), kind: 'review', projectId: id('prj', 1), scopes: ['signin', 'permissions', 'database'], details: '', timing: '', status: 'active', scopeText: '', reviewer: '', quotePence: 49900, authorisedAt: '2026-11-12T09:00:00.000Z', paidAt: '2026-11-12T09:00:00.000Z', createdAt: '2026-11-08T09:00:00.000Z', messages: [] }],
   };

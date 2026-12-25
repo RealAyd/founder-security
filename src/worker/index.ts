@@ -7,6 +7,7 @@ import type { AppEnv } from './env.ts';
 import { type App, member, openDatabase, Problem, sameOriginOnly, securityHeaders, signedIn } from './lib/http.ts';
 import { steady } from './lib/limits.ts';
 import { account, business, invitations, newBusiness } from './routes/account.ts';
+import { approvals } from './routes/approvals.ts';
 import { assistant } from './routes/assistant.ts';
 import { auth, identity } from './routes/auth.ts';
 import { billing, stripeWebhook } from './routes/billing.ts';
@@ -27,6 +28,7 @@ const inside = new Hono<App>()
   .route('/offboardings', offboardings)
   .route('/invites', invites)
   .route('/members', members)
+  .route('/approvals', approvals)
   .route('/requests', requests)
   .route('/findings', findings)
   .route('/orders', billing)

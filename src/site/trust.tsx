@@ -22,7 +22,7 @@ const protect: Page = {
         <p>Paste something that looks like a password or key into any box and we stop it before it leaves your browser. Our server checks again and refuses to save it. Those checks recognise most common kinds of key, not all of them, so please don’t rely on them.</p>
       </Part>
       <Part title="What we do hold" tint>
-        <p>The names of your accounts, who holds them and how they’re protected. The people you add. Your answers, tasks and notes. The findings from any review you ask for.</p>
+        <p>The names of your accounts, who holds them and how they’re protected. The people you add. Your answers, tasks, notes and approvals. The findings from any review you ask for.</p>
         <p>None of that opens anything. It would still help somebody who wanted to get in, so we treat it as sensitive.</p>
         <Pairs rows={[
           ['Where it’s kept', 'In a database in the European Union. It’s encrypted while it’s stored and while it travels.'],

@@ -118,6 +118,19 @@ export const FINDING_STEPS: Record<(typeof FINDING_FLOW)[number], [title: string
   verified: ['Checked again', 'We repeat the test on the live application.'],
 };
 
+/** Changes worth a second opinion, because they're hard to undo or can lock the business out. */
+export const APPROVAL_KINDS = {
+  domain: 'Transferring a domain',
+  ownership: 'Changing who owns the business or an account',
+  admin: 'Giving or removing administrator access',
+  recovery: 'Changing how you get back into an account',
+  credentials: 'Moving or replacing passwords and keys',
+  service: 'Switching off an important service',
+  payments: 'Changing payment or payout settings',
+  other: 'Something else',
+} as const;
+export const APPROVAL_STATUS = { waiting: 'Waiting for an answer', approved: 'Approved', declined: 'Turned down', withdrawn: 'Withdrawn' } as const;
+
 export const REQUEST_KINDS = {
   review: 'Application security review',
   setup: 'Guided security setup',
@@ -179,6 +192,7 @@ export const AUDIT = {
   'backup.create': 'added the backup', 'backup.update': 'updated the backup', 'backup.delete': 'removed the backup',
   'contact.create': 'added the emergency contact', 'contact.update': 'changed the emergency contact', 'contact.delete': 'removed the emergency contact',
   'task.create': 'added a task:', 'task.update': 'changed a task:', 'task.done': 'completed a task:', 'task.submit': 'said this is done and asked for confirmation:', 'task.dismiss': 'marked as not needed:', 'task.reopen': 'reopened a task:', 'task.assign': 'gave someone a task:', 'task.delete': 'removed a task:',
+  'approval.ask': 'asked for approval:', 'approval.approved': 'approved:', 'approval.declined': 'turned down:', 'approval.withdrawn': 'withdrew a request for approval:',
   'offboarding.start': 'started offboarding', 'offboarding.step': 'updated the offboarding step', 'offboarding.complete': 'finished offboarding', 'offboarding.cancel': 'cancelled offboarding',
   'me.name': 'changed their name to', 'me.email': 'changed their email address from', 'me.passkey_add': 'added a passkey', 'me.passkey_remove': 'removed a passkey', 'me.passkey_only': 'set their account to passkeys only', 'me.codes_on': 'allowed emailed codes to sign them in again', 'me.recovery_new': 'made new recovery codes', 'me.recovery_used': 'signed in with a recovery code',
   'member.invite': 'invited', 'member.uninvite': 'cancelled the invitation for', 'member.join': 'joined as', 'member.role': 'changed the role of', 'member.remove': 'removed', 'member.leave': 'left the business',
@@ -342,6 +356,16 @@ export type CredentialStage = (typeof CREDENTIAL_STAGES)[number];
 export const proofInput = z.object({ note: text(600).default(''), url: link.default('') });
 export const evidenceInput = proofInput.refine((e) => e.note || e.url, { message: 'Add a note or a link.', path: ['note'] });
 
+export const approvalInput = z.object({
+  kind: z.enum(keys(APPROVAL_KINDS), 'Choose what kind of change it is.'),
+  assetId: id.nullable().default(null),
+  details: name('what will change', 1500),
+  approverId: z.string('Choose who to ask.').min(1, 'Choose who to ask.').max(40),
+});
+/** Whoever asked needs to know what to change, so a "no" always says why. */
+export const approvalAnswer = z.object({ answer: z.enum(['approved', 'declined']), note: text(600).default('') })
+  .refine((a) => a.answer === 'approved' || a.note, { message: 'Say why, so they know what to change.', path: ['note'] });
+
 export const backupInput = z.object({
   what: name('what is backed up'),
   assetId: id.nullable().default(null),
@@ -475,6 +499,24 @@ export type Offboarding = { id: string; personId: string; endsOn: string; status
 
 export type Decision = { id: string; personId: string; assetId: string; decision: keyof typeof DECISIONS; note: string; by: string; at: string };
 
+export type Approval = Omit<z.output<typeof approvalInput>, 'approverId'> & {
+  id: string;
+  status: keyof typeof APPROVAL_STATUS;
+  /** Names are kept as well as ids. People leave and accounts are closed, often because of what was agreed here, and it still has to make sense. */
+  assetName: string;
+  askedById: string;
+  askedBy: string;
+  approverId: string;
+  approver: string;
+  note: string;
+  createdAt: string;
+  /** When it was answered or withdrawn. */
+  closedAt: string | null;
+};
+
+/** What was asked for, in one line. */
+export const approvalTitle = (a: Pick<Approval, 'kind' | 'assetName'>) => APPROVAL_KINDS[a.kind] + (a.assetName ? ` (${a.assetName})` : '');
+
 export type Finding = {
   id: string;
   requestId: string | null;
@@ -533,6 +575,7 @@ export type Workspace = {
   tasks: Task[];
   offboardings: Offboarding[];
   decisions: Decision[];
+  approvals: Approval[];
   findings: Finding[];
   requests: ServiceRequest[];
 };

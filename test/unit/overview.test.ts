@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Asset } from '../../src/shared/model.ts';
-import { comingUp, rackKeys, rackSummary } from '../../src/shared/overview.ts';
+import { approversFor, comingUp, rackKeys, rackSummary, waitingForYou } from '../../src/shared/overview.ts';
 import { byImportance, protectionAdvice } from '../../src/shared/protection.ts';
 import { SAMPLE_DAY, sampleWorkspace } from '../../src/shared/sample.ts';
 
@@ -25,6 +25,21 @@ describe('the key rack', () => {
     expect(rackSummary(rackKeys({ people: [], assets: [] }))).toContain('Hang up your keys');
     expect(rackSummary(rackKeys({ people: [], assets: [asset({ category: 'domain', owner: 'other' }), asset({ category: 'code', owner: 'unknown' }), asset({ category: 'payments' })] })))
       .toBe('You hold 1 of the six. Someone else has your domain name. Nobody has said who holds your source code. You haven’t added your hosting, database and email yet.');
+  });
+});
+
+describe('what waits for a yes', () => {
+  const approval = (patch: object) => ({ id: 'a', kind: 'domain' as const, assetId: null, assetName: '', details: 'Move it', status: 'waiting' as const, askedById: 'tunde', askedBy: 'Tunde', approverId: 'ngozi', approver: 'Ngozi', note: '', createdAt: '', closedAt: null, ...patch });
+  const waiting = (role: 'owner' | 'admin' | 'viewer') => waitingForYou({
+    me: { userId: 'ngozi', role }, approvals: [approval({}), approval({ approverId: 'kemi' }), approval({ status: 'approved' })],
+    requests: [{ ...ws.requests[0]!, status: 'quoted' }, { ...ws.requests[0]!, status: 'active' }], findings: [{ ...ws.findings[0]!, status: 'proposed' }, { ...ws.findings[0]!, status: 'testing' }],
+  }).count;
+  it('counts only what this person can say yes to', () => {
+    expect([waiting('owner'), waiting('admin'), waiting('viewer')]).toEqual([3, 2, 0]);
+  });
+  it('knows who else could agree to something', () => {
+    const members = (['owner', 'admin', 'viewer', 'contributor'] as const).map((role) => ({ userId: role, role, name: role, email: `${role}@example.test`, personId: null, joinedAt: '' }));
+    expect(approversFor({ me: { userId: 'owner', role: 'owner' }, members }).map((m) => m.userId)).toEqual(['admin']);
   });
 });
 

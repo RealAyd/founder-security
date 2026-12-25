@@ -7,9 +7,7 @@ import { deriveTasks, type Resolve } from '../../shared/tasks.ts';
 import * as t from '../db/schema.ts';
 import { newId } from '../lib/crypto.ts';
 import { type App, body, type Ctx, iso, managers, notFound, Problem } from '../lib/http.ts';
-import { within } from '../lib/limits.ts';
-import { tryMail } from '../lib/mail.ts';
-import { actorName, audit, commit, load, mustBelong, notify, type Statement } from '../lib/write.ts';
+import { actorName, audit, commit, load, mustBelong, notify, type Statement, tell } from '../lib/write.ts';
 import { find } from './register.ts';
 
 const mine = (c: Ctx, id: string) => and(eq(t.tasks.id, id), eq(t.tasks.businessId, c.get('business').id));
@@ -44,7 +42,7 @@ export const taskRoutes = new Hono<App>()
     const input = await body(c, taskInput);
     await assignable(c, input.assigneeId);
     const id = newId('tsk');
-    const told = input.assigneeId ? await tell(c, input.assigneeId) : null;
+    const told = input.assigneeId ? await giveTask(c, input.assigneeId) : null;
     const res = await commit(c, [
       c.get('db').insert(t.tasks).values({ id, businessId: c.get('business').id, kind: 'manual', title: input.title, why: input.detail, area: input.area, dueOn: input.dueOn, assigneeId: input.assigneeId, priority: 60 }),
       audit(c, 'task.create', input.title), ...(told?.statements ?? []),
@@ -122,7 +120,7 @@ export const taskRoutes = new Hono<App>()
     if (row.kind === 'confirm_owner') throw new Problem(409, 'fixed_person', 'This was sent to one person to confirm. Remove it and ask someone else instead.');
     const { assigneeId } = await body(c, z.object({ assigneeId: z.string().max(40).nullable() }));
     await assignable(c, assigneeId);
-    const told = assigneeId ? await tell(c, assigneeId) : null;
+    const told = assigneeId ? await giveTask(c, assigneeId) : null;
     const res = await commit(c, [c.get('db').update(t.tasks).set({ assigneeId }).where(mine(c, row.id)), audit(c, 'task.assign', row.title), ...(told?.statements ?? [])]);
     told?.send();
     return res;
@@ -140,15 +138,9 @@ export async function assignable(c: Ctx, id: string | null) {
   if (!members.length && !invites.length) throw new Problem(422, 'unknown_reference', 'Choose someone who can work on tasks.');
 }
 
-async function tell(c: Ctx, assigneeId: string) {
-  const { statements, emails } = await notify(c, { userId: assigneeId }, { title: 'You have a new task', body: `${actorName(c)} gave you something to do.`, link: '/app/plan' });
-  // Somebody handing out a long list doesn't need to fill an inbox. All of it is in the app.
-  const quiet = emails.length > 0 && !(await within(c, 'tell-team', c.get('user').id, 40, 60));
-  return {
-    statements,
-    send: () => { if (!quiet) c.executionCtx.waitUntil(tryMail(c.env, emails.map((to) => ({ to, subject: 'You have a new task', lines: ['Someone in your team has given you something to do.', 'We leave the details out of emails. Sign in to see what it is and how to do it.'], button: { label: 'See your tasks', path: '/app/plan' } })))); },
-  };
-}
+const giveTask = (c: Ctx, assigneeId: string) => tell(c, assigneeId, { title: 'You have a new task', body: `${actorName(c)} gave you something to do.`, link: '/app/plan' }, {
+  subject: 'You have a new task', lines: ['Someone in your team has given you something to do.', 'We leave the details out of emails. Sign in to see what it is and how to do it.'], button: { label: 'See your tasks', path: '/app/plan' },
+});
 
 /** Asks someone to confirm, in their own words, that an account's details are right. */
 export const askOwner = new Hono<App>().use(managers).post('/', async (c) => {
@@ -160,7 +152,7 @@ export const askOwner = new Hono<App>().use(managers).post('/', async (c) => {
   const bid = c.get('business').id;
   const [open] = await db.select({ id: t.tasks.id }).from(t.tasks).where(and(eq(t.tasks.businessId, bid), eq(t.tasks.assetId, asset.id), eq(t.tasks.kind, 'confirm_owner'), sql`${t.tasks.status} in ('open', 'waiting')`)).limit(1);
   if (open) throw new Problem(409, 'already_asked', 'Someone has already been asked about this account.');
-  const told = await tell(c, assigneeId);
+  const told = await giveTask(c, assigneeId);
   const res = await commit(c, [
     db.insert(t.tasks).values({
       id: newId('tsk'), businessId: bid, kind: 'confirm_owner', title: `Confirm who controls ${asset.name}`,
