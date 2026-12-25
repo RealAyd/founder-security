@@ -1,0 +1,51 @@
+# Rules for working on this code
+
+Founder Security helps founders who built their business with AI keep control of it: a public website, free checks, a customer app and a staff console. One Cloudflare Worker, a D1 database, React and TypeScript. README.md explains running and releasing it, and SECURITY.md explains how it protects people.
+
+The founder isn't a developer. Explain what you changed and why in plain words, and say what you didn't test.
+
+## Never
+
+- Ask for, accept, store, log, email or send to an AI model a password, a key, a recovery code or a master password. Record a label and where it's kept.
+- Connect to, change or delete anything in a customer's own accounts.
+- Give the assistant tools, names, notes or links from the register, or let it act on text a customer pastes.
+- Add analytics, trackers, fonts or scripts from another company, or file uploads.
+- Show staff a customer's workspace without the customer's permission, or a finding before a second person has checked it.
+- Claim that anything is secure, safe or compliant, or show answers to questions as if they'd been verified.
+- Invent people, qualifications, testimonials, numbers, prices or company details. Leave the gap: `npm run launch-check` reports it.
+- Deploy, or change the live database, without being asked.
+
+If a request needs one of these, say so before writing any code.
+
+## Checking your work
+
+```sh
+npm run check       # types, lint rules, unit and server tests
+npm run test:e2e    # the finished build in a real browser
+```
+
+Run both before you say something works. Look at changed screens yourself, on a computer and a phone.
+
+## How things are done here
+
+- **Rules live in `src/shared`.** The browser and the server use the same ones. A task on the action plan is worked out from facts in `tasks.ts`, so change the fact, not the task.
+- **Reading a request:** always use `body()` from `src/worker/lib/http.ts`. It checks the shape and refuses anything that looks like a secret. Never call `c.req.json()`.
+- **Saving something:** use `commit()` or `run()` from `src/worker/lib/write.ts`, with an `audit()` entry in the same call.
+- **A new route:** anything about one business goes under `/api/b/:bid`, where membership is checked first. Find records with both the id and the business. Add the route to `test/api/tenants.test.ts`, which fails if you don't.
+- **Something serious:** call `requireRecent()`, so the person confirms it's them.
+- **Emails** never name an account, a weakness, a finding or what somebody can reach. They say something is waiting.
+- **Changing the database:** edit `src/worker/db/schema.ts`, run `npm run db:generate`, and commit the new file in `migrations`. Never edit one that's already been used.
+- **Plans and prices** are only in `src/shared/plans.ts`. What differs between copies of the service is only in `settings.ts`.
+
+## Words
+
+British English, short sentences, contractions. Say "two-step sign-in", not MFA. Explain a technical word the first time. A button says what it does, and the message afterwards uses the same word. Status is always an icon and words, never colour alone. Don't use capitals for labels, arrows on links or dots between facts.
+
+## Things that will catch you out
+
+- Cloudflare's command is `cf`. Don't add Wrangler or a Wrangler configuration file.
+- `cloudflare.config.ts` can't import from `src`, apart from the Worker itself: the development server then refuses to serve that file.
+- D1 allows 100 values in one query and 50 bytes in a `like` pattern. Raw statements can't go in a Drizzle batch, so use `db.$client` for those.
+- The security headers block inline scripts and styles, and setting HTML from text. Zod runs with `jitless` for the same reason.
+- Headings we write use Besley. It has no ẹ or ọ, so anything a customer typed is always set in Public Sans, on screen and in PDFs.
+- Development, unit tests and browser tests print emails instead of sending them. No other mode does.
