@@ -17,6 +17,22 @@ async function started(f: Founder, reviewer: Send) {
   return id;
 }
 
+test('somebody who works here can use it for a business of their own', async ({ page, context, another }) => {
+  const who = someone('founder');
+  await signIn(context, who);
+  await as(await another('admin'))('POST', '/staff/team', { email: who, role: 'support' });
+  await page.goto('/app');
+  await expect(page.getByRole('heading', { name: 'Protect your own sign-in first' })).toBeVisible();
+  await page.getByRole('link', { name: 'Add your own business' }).click();
+  await page.getByLabel('Your name').fill('Ada Bello');
+  await page.getByLabel('Business name').fill('Fern & Co');
+  await press(page, 'Continue');
+  await expect(page.getByRole('heading', { name: 'What does your business run on?' })).toBeVisible();
+  await page.goto('/app');
+  await page.getByRole('link', { name: 'Staff console' }).click();
+  await expect(page.getByRole('link', { name: 'Your own business' })).toBeVisible();
+});
+
 test('a quote can be taken back, changed and picked up by somebody else', async ({ context, another }) => {
   const f = await founder(context);
   const { id } = await f.inside('POST', '/requests', { kind: 'handover', details: 'Our developer has left.' });

@@ -112,7 +112,7 @@ You need a [Cloudflare](https://dash.cloudflare.com) account that has your domai
    npx cf workers secrets update STAFF_EMAILS --worker founder-security --type secret_text
    ```
 
-7. **Become the first administrator.** Sign in with the address you put in `STAFF_EMAILS`. In Your sign-in, add a passkey and switch off emailed codes. Then open `/app/staff`.
+7. **Become the first administrator.** Sign in with the address you put in `STAFF_EMAILS`. In Your sign-in, add a passkey and switch off emailed codes. Then open `/app/staff`. To use the app for your own business too, choose Add your own business in the menu.
 
 ### The secrets
 
