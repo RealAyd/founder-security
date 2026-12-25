@@ -174,10 +174,14 @@ describe('paying by invoice', () => {
     turnCardsOn();
     vi.stubGlobal('fetch', async () => Response.json({ id: `cs_test_${crypto.randomUUID()}`, url: 'https://checkout.stripe.com/x' }));
     const { browser: b, at, bid } = await founder();
+    const support = await staffMember('support');
     await db.prepare(`insert into service_requests (id, business_id, kind, status, details, scope_text, quote_pence, reviewer, authorised_at, created_at) values ('req_twice', ?, 'remediation', 'authorised', 'Fix it', 'All of it', 10000, 'Sam', '2026-01-06T09:00:00.000Z', '2026-01-05T09:00:00.000Z')`).bind(bid).run();
     // Two payment pages left open, and both of them paid.
     const orders = [(await must(b.post(`${at}/requests/req_twice/pay`))).data.orderId, (await must(b.post(`${at}/requests/req_twice/pay`))).data.orderId];
     for (const { stripe_session } of await rows<{ stripe_session: string }>('select stripe_session from orders where business_id = ?', bid)) await must(tell(paidEvent(stripe_session, 10000)));
+    // Nobody meant to pay twice, so we're told to send one back.
+    await settle();
+    expect(emailsTo(support.email).slice(-2).map((m) => m.subject)).toEqual(['A payment was received', 'A payment came in twice']);
     const paid = async () => (await rows(`select paid_at is not null as yes from service_requests where id = 'req_twice'`))[0]!.yes;
     const status = async () => (await rows(`select status from service_requests where id = 'req_twice'`))[0]!.status;
     const admin = await staffMember('admin');
@@ -222,6 +226,20 @@ describe('paying by invoice', () => {
     expect(await rows('select status from orders where id = ?', unpaid)).toEqual([{ status: 'cancelled' }]);
     expect((await support.post(`/api/staff/orders/${unpaid}/paid`)).status).toBe(409);
     expect(await state('req_unpaid')).toEqual(['closed', false]);
+  });
+
+  it('doesn’t start a payment for work we close at the same moment', async () => {
+    turnCardsOn();
+    const { browser: b, at, bid } = await founder();
+    const reviewer = await staffMember('reviewer');
+    await db.prepare(`insert into service_requests (id, business_id, kind, status, details, scope_text, quote_pence, reviewer, authorised_at) values ('req_opening', ?, 'remediation', 'authorised', 'Fix it', 'All of it', 10000, 'Sam', '2026-01-06T09:00:00.000Z')`).bind(bid).run();
+    // We close it while Stripe is still making the payment page.
+    vi.stubGlobal('fetch', async () => {
+      await must(reviewer.post('/api/staff/requests/req_opening/move', { to: 'closed' }));
+      return Response.json({ id: `cs_test_${crypto.randomUUID()}`, url: 'https://checkout.stripe.com/x' });
+    });
+    expect((await b.post(`${at}/requests/req_opening/pay`)).data.error?.code).toBe('changed');
+    expect(await rows(`select status from orders where request_id = 'req_opening'`)).toEqual([]);
   });
 
   it('tells us when somebody pays by card for work we’ve just closed', async () => {

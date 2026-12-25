@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { brand } from '../../shared/brand.ts';
@@ -17,7 +17,7 @@ type Order = typeof t.orders.$inferSelect;
 export const orderName = (o: Pick<Order, 'item'>) => offer(o.item)?.name ?? (REQUEST_KINDS as Record<string, string>)[o.item] ?? 'Order';
 
 /** Emails the people here who deal with this kind of thing. Administrators always hear. It never says which customer it's about. */
-export async function emailStaff(env: AppEnv, db: Db, roles: StaffRole[], subject: string, line: string, path: string): Promise<void> {
+async function emailStaff(env: AppEnv, db: Db, roles: StaffRole[], subject: string, line: string, path: string): Promise<void> {
   const people = await db.select({ email: t.users.email }).from(t.staff).innerJoin(t.users, eq(t.users.id, t.staff.userId)).where(inArray(t.staff.role, ['admin', ...roles]));
   await tryMail(env, people.map((p): Mail => ({ to: p.email, subject, lines: [line], button: { label: 'Open the staff console', path }, footer: 'Sent to staff only.' })));
 }
@@ -73,17 +73,20 @@ export function markRefunded(db: Db, order: Order, by: By): Promise<boolean> {
 
 /** Starts a payment: by card if Stripe is set up, otherwise as a request for an invoice. */
 export async function placeOrder(c: Ctx, order: { item: string; pence: number; requestId?: string; back: string }) {
+  const { item, pence, requestId = null, back } = order;
   await limit(c, 'order', c.get('user').id, 20, 60);
   const db = c.get('db');
   const bid = c.get('business').id;
   const id = newId('ord');
   const card = features(c.env).cards;
-  const session = card ? await createCheckout(c.env, { id, pence: order.pence, name: `${brand.name}: ${orderName(order)}`, email: c.get('user').email, back: order.back }) : null;
+  const session = card ? await createCheckout(c.env, { id, pence, name: `${brand.name}: ${orderName(order)}`, email: c.get('user').email, back }) : null;
+  // One unpaid invoice for each thing. A card payment that was started and never finished doesn't count.
+  const first = card ? sql`true` : sql`(select count(*) from orders where business_id = ${bid} and item = ${item} and request_id is ${requestId} and method = 'invoice' and status = 'pending') = 1`;
   await run(c, [
-    db.insert(t.orders).values({ id, businessId: bid, item: order.item, requestId: order.requestId ?? null, pence: order.pence, method: card ? 'card' : 'invoice', stripeSession: session?.id ?? null, orderedBy: c.get('user').id }),
-    // One unpaid invoice for each thing. A card payment that was started and never finished doesn't count.
-    audit(c, 'order.create', orderName(order), card ? {} : { onlyIf: sql`(select count(*) from orders where business_id = ${bid} and item = ${order.item} and request_id is ${order.requestId ?? null} and method = 'invoice' and status = 'pending') = 1` }),
-  ], new Problem(409, 'invoice_sent', 'You’ve already asked for an invoice for this.'));
+    db.insert(t.orders).values({ id, businessId: bid, item, requestId, pence, method: card ? 'card' : 'invoice', stripeSession: session?.id ?? null, orderedBy: c.get('user').id }),
+    // Work has to be waiting for payment still, in case we're closing it at this very moment.
+    audit(c, 'order.create', orderName(order), { onlyIf: requestId ? sql`${first} and ${still(t.requests, requestId, 'authorised')}` : first }),
+  ], card ? changedSince() : new Problem(409, 'invoice_sent', requestId ? 'You’ve already asked for an invoice, or we’ve just closed this request. Reload the page to see which.' : 'You’ve already asked for an invoice for this.'));
   if (!card) await tellStaff(c, ['support'], 'An invoice is needed', `A customer has ordered ${orderName(order)} and asked for an invoice.`, '/app/staff/orders');
   return { orderId: id, url: session?.url ?? null };
 }
@@ -138,9 +141,13 @@ export const stripeWebhook = new Hono<App>().post('/', async (c) => {
       throw new Problem(409, 'mismatch', 'The amount does not match the order.');
     }
     if (await markPaid(db, order, { actorId: null, actor: 'Stripe', staff: false })) {
-      const [work] = await db.select({ status: t.requests.status }).from(t.requests).where(eq(t.requests.id, order.requestId ?? '')).limit(1);
-      // They can have the payment page open while we close the request.
+      const [[work], [same]] = await db.batch([
+        db.select({ status: t.requests.status }).from(t.requests).where(eq(t.requests.id, order.requestId ?? '')),
+        db.select({ paid: count() }).from(t.orders).where(and(eq(t.orders.businessId, order.businessId), eq(t.orders.item, order.item), eq(t.orders.status, 'paid'), order.requestId ? eq(t.orders.requestId, order.requestId) : undefined)),
+      ]);
+      // They can have the payment page open while we close the request, or have two of them open and pay on both.
       const [subject, line] = work?.status === 'closed' ? ['A payment came in for work we’ve closed', `${orderName(order)} was paid for after the request was closed. Refund it in Stripe, and then record the refund.`]
+        : same!.paid > 1 ? ['A payment came in twice', `${orderName(order)} has been paid for twice. Refund one of the payments in Stripe, and then record the refund.`]
         : ['A payment was received', `${orderName(order)} has been paid for.`];
       c.executionCtx.waitUntil(emailStaff(c.env, db, ['support'], subject, line, '/app/staff/orders'));
     }
