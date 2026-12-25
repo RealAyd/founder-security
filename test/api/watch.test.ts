@@ -208,6 +208,21 @@ describe('the daily watch', () => {
     for (const id of ids) expect(Object.keys(await steps(id))).toContain('front');
   });
 
+  it('sees to people who’ve paid before anybody else, however long the others have waited', async () => {
+    const [free, paid] = [await founder({ plan: 'free' }), await founder()];
+    const waiting = await add(free, 'example.com');
+    const [first, second] = [await add(paid, 'example.org'), await add(paid, 'app.example.com')];
+    const due = (id: string, minutes: number) => db.prepare('update websites set due_at = ? where id = ?').bind(new Date(now - minutes * MINUTE).toISOString(), id);
+    await db.batch([due(waiting, 500), due(first, 1), due(second, 2)]);
+    const looked = async () => (await Promise.all([waiting, first, second].map(async (id) => 'front' in await steps(id)))).join();
+    await minute();
+    expect(await looked()).toBe('false,false,true');
+    await minute();
+    expect(await looked()).toBe('false,true,true');
+    await minute();
+    expect(await looked()).toBe('true,true,true');
+  });
+
   it('moves on when something breaks halfway, instead of breaking in the same place each minute', async () => {
     const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
     const who = await founder();

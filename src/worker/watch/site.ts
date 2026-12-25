@@ -4,7 +4,7 @@ import type { RuleId } from '../../shared/watch/rules.ts';
 import type { Facts, Found, Leads, Problem, Severity, StepId, StepResult } from '../../shared/watch/types.ts';
 import { together } from '../../shared/watch/results.ts';
 import { RULES } from '../../shared/watch/rules.ts';
-import type { Outside, Outcome, Reply } from './outside.ts';
+import { AGENT, type Outside, type Outcome, type Reply } from './outside.ts';
 
 export type Site = {
   host: string;
@@ -12,6 +12,8 @@ export type Site = {
   domain: string;
   /** The ending of an address that belongs to somebody else, such as lovable.app. */
   borrowed: string | null;
+  /** Whether they've shown that the whole domain is theirs, or only this address. */
+  whole: boolean;
   /** What we saw last time, and the owner was happy with. */
   before?: Facts;
   /** What was wrong last time. An address or a table is looked at again even when nothing mentions it any more, or we'd never know it was put right. */
@@ -24,18 +26,20 @@ export type Site = {
 /** Where a website sits, before anything is known about who's asking. */
 type Place = Pick<Site, 'host' | 'domain' | 'borrowed'>;
 
-/** Companies that lend out addresses under their own, and aren't in the public list of them. */
-const LENDERS = ['hostless.app', 'squarespace.com', 'wordpress.com', 'glide.page'];
+/** Companies that lend out addresses under their own, and haven't put themselves on the public list of those. */
+const LENDERS = new Set(`adalo.com appsmith.com beehiiv.com bigcartel.com bio.link canva.site cargo.site ck.page clickfunnels.com codesandbox.io company.site created.app dorik.io durable.co durablesites.com ecwid.com epizy.com format.com freshdesk.com
+  ghost.io glide.page glideapp.io glitch.me godaddysites.com gradio.live great-site.net hashnode.dev heyboss.live hostinger.site hostingersite.com hostless.app hs-sites.com hubspotpagebuilder.com infinityfreeapp.com jimdofree.com jimdosite.com
+  kinsta.cloud kinsta.page kit.com leap.new loca.lt medium.com mintlify.app modal.run mybigcommerce.com myclickfunnels.com mykajabi.com myportfolio.com mystrikingly.com nekoweb.org neocities.org pixieset.com podia.com potion.so read.cv retool.com
+  rf.gd rocket.new rork.app shopifypreview.com site123.me smugmug.com softr.io squarespace.com stackblitz.io strikingly.com substack.com sumupstore.com super.site systeme.io teachable.com thinkific.com tilda.ws tumblr.com typeform.com ucraft.net
+  v0.app v0.dev webador.co.uk webnode.com webnode.page weebly.com wordpress.com wpcomstaging.com wpengine.com zapier.app zendesk.com zyrosite.com`.split(/\s+/));
 
 /** Nothing, when the name is only an ending that many websites share, such as co.uk or lovable.app. */
 export function siteFor(host: string): Place | null {
-  const lender = LENDERS.find((l) => host === l || host.endsWith(`.${l}`));
-  if (lender) {
-    const own = host.slice(0, -lender.length - 1).split('.').at(-1);
-    return own ? { host, domain: `${own}.${lender}`, borrowed: lender } : null;
-  }
-  const p = parse(host, { allowPrivateDomains: true });
-  return p.domain ? { host, domain: p.domain, borrowed: p.isPrivate ? p.publicSuffix : null } : null;
+  const { domain, isPrivate, publicSuffix } = parse(host, { allowPrivateDomains: true });
+  if (!domain) return null;
+  if (!LENDERS.has(domain)) return { host, domain, borrowed: isPrivate ? publicSuffix : null };
+  const own = host.slice(0, -domain.length - 1).split('.').at(-1);
+  return own ? { host, domain: `${own}.${domain}`, borrowed: domain } : null;
 }
 
 /** The names and tables that had this wrong with them last time. */
@@ -45,10 +49,14 @@ export const domainOf = (host: string) => siteFor(plainHost(host))?.domain ?? ho
 
 /* ---------- Writing down what a step found ---------- */
 
-/** Characters that hide, reorder or break up the words around them. */
-const HIDDEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}]/gu;
+/** Characters that hide, reorder or break up the words around them, and halves of ones that take up two places. */
+const HIDDEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cs}]/gu;
 /** Everything here came from somebody's website. It's kept short and in one piece, whatever they put in it. */
-export const tidy = (text: string, most = 160) => { const t = text.replace(HIDDEN, ' ').replace(/\s+/g, ' ').trim(); return t.length > most ? `${t.slice(0, most - 1)}…` : t; };
+export const tidy = (text: string, most = 160) => {
+  const t = text.replace(HIDDEN, ' ').replace(/\s+/g, ' ').trim();
+  // Most emoji take up two places, and the cut can fall between them.
+  return t.length > most ? `${t.slice(0, most - 1).replace(/[\uD800-\uDBFF]$/, '')}…` : t;
+};
 const MOST = 40;
 
 export class Notes {
@@ -88,20 +96,46 @@ export const isPage = (r: Reply) => /\b(?:text\/html|application\/xhtml)/i.test(
 export const turnedAway = (r: Reply) => r.status === 401 || r.status === 403 || r.status === 429 || r.headers.has('cf-mitigated') || r.headers.has('x-vercel-mitigated')
   || (r.status === 503 && /captcha|challenge|checking your browser/i.test(r.body));
 
+/** The ways to reach a website, likeliest first. A few only answer with www. in front. */
+const starts = (host: string) => [`https://${host}`, `http://${host}`, `https://www.${host}`];
+
+/** What a website's robots.txt file asks of us by name, and of everybody. We read it each time, so a change works straight away. */
+export const asks = (out: Outside, host: string) => out.once(`robots ${host}`, async () => {
+  for (const start of starts(host)) {
+    const { reply } = await out.visit(`${start}/robots.txt`, { stay: sameSite(host), read: 20_000, patience: 5000 });
+    if (reply) return robots(reply.status === 200 && !isPage(reply) ? reply.body : '');
+  }
+  return robots('');
+});
+export function robots(text: string): { us: boolean; everyone: boolean } {
+  const shut = new Map<string, boolean>();
+  let names = new Set<string>();
+  let naming = false;
+  for (const line of text.slice(0, 20_000).split(/\r?\n/)) {
+    const [, key = '', value = ''] = /^\s*([a-z-]+)\s*:\s*([^#]*)/i.exec(line) ?? [];
+    const what = key.toLowerCase();
+    const said = value.trim().toLowerCase();
+    if (what === 'user-agent') { if (!naming) names = new Set(); naming = true; if (said === '*' || said === AGENT.toLowerCase()) names.add(said); }
+    else if (what) { naming = false; if ((what === 'disallow' && said === '/') || (what === 'allow' && /^\/?\*?$/.test(said))) for (const name of names) shut.set(name, what === 'disallow'); }
+  }
+  return { us: shut.get(AGENT.toLowerCase()) ?? false, everyone: shut.get('*') ?? false };
+}
+
+/** Enough for almost every home page. Some hide their pictures inside it and run to several megabytes. */
+export const PAGE = 250_000;
 export type Home = Outcome & { left?: URL; /** Where the website really is, with www. if it uses it. */ base: string; secure: boolean };
 
-/** The home page at its real address. Used by every step that needs to know where the website is. */
-export async function home(out: Outside, site: Site, read: number): Promise<Home> {
-  const stay = sameSite(site.host);
+/** The home page at its real address. Used by everything that needs to know where the website is. */
+export const home = (out: Outside, host: string): Promise<Home> => out.once(`home ${host}`, async () => {
   let last: Home | null = null;
-  for (const start of [`https://${site.host}/`, `http://${site.host}/`]) {
-    const { trail, ...seen } = await out.visit(start, { stay, read });
+  for (const start of starts(host)) {
+    const { trail, ...seen } = await out.visit(`${start}/`, { stay: sameSite(host), read: PAGE });
     const at = seen.reply?.url ?? trail.at(-1)!;
     last = { ...seen, base: at.origin, secure: at.protocol === 'https:' };
     if (seen.reply) return last;
   }
   return last!;
-}
+});
 
 /** Says why a deeper step can't go any further, or gives back the page. */
 export function opened(h: Home, notes: Notes): Reply | null {

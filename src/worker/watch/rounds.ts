@@ -21,8 +21,9 @@ const BUSY = 5 * MINUTE;
 const EMAIL_GAP = 6 * 60 * MINUTE;
 
 /**
- * The daily watch. It runs every minute and looks at one thing on one website, whichever has waited longest, so that
- * each run stays inside what Cloudflare's free plan allows. A website gets all of its looks once a day.
+ * The daily watch. It runs every minute and looks at one thing on one website, so that each run stays inside what
+ * Cloudflare's free plan allows. A website gets all of its looks once a day. People who've paid go first, then whichever
+ * has waited longest, so that nobody can crowd them out with free accounts.
  */
 export async function doRounds(env: AppEnv, now = Date.now(), looks = Number(env.WATCH_LOOKS) || 1): Promise<number> {
   const db = connect(env.DB);
@@ -36,7 +37,7 @@ async function nextLook(env: AppEnv, db: Db, now: number): Promise<boolean> {
   for (let tries = 0; tries < 10; tries += 1) {
     const due = sql`${t.websites.watch} = 1 and ${t.websites.dueAt} <= ${iso(now)}`;
     // Taking it and marking it as taken are one step, so two runs at once never take the same one.
-    const [row] = await db.update(t.websites).set({ dueAt: iso(now + BUSY) }).where(and(due, sql`${t.websites.id} = (select id from websites where watch = 1 and due_at <= ${iso(now)} order by due_at limit 1)`)).returning();
+    const [row] = await db.update(t.websites).set({ dueAt: iso(now + BUSY) }).where(and(due, sql`${t.websites.id} = (select w.id from websites w join businesses b on b.id = w.business_id where w.watch = 1 and w.due_at <= ${iso(now)} order by b.plan = 'free', w.due_at limit 1)`)).returning();
     if (!row) return false;
     const step = nextStep(row, now);
     if (step) {

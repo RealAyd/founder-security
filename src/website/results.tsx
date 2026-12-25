@@ -6,7 +6,7 @@ import { websiteReport } from '../shared/watch/report.ts';
 import { grouped, headline, LIMITS, NOT_PROOF, together, urgency } from '../shared/watch/results.ts';
 import { ADDRESS_STATE, DEEPER_STEPS, HOW, type StepId, STEP_IDS, STEPS } from '../shared/watch/types.ts';
 import { Icon } from '../ui/icons.tsx';
-import { ProveIt } from '../ui/prove.tsx';
+import { CoverItAll, onlyThisOne, ProveIt } from '../ui/prove.tsx';
 import type { SavedWebsite } from '../ui/saved-website.ts';
 import { SiteProblemFold } from '../ui/site-problem.tsx';
 import { Terrace } from '../ui/terrace.tsx';
@@ -37,6 +37,7 @@ export function Results({ check, trying, trouble, look, again, instead, change }
   const groups = grouped(problems);
   const first = groups[0]?.problems[0];
   const movedTo = steps.front?.facts.movedTo;
+  const keeper = found.find((f) => f.how === 'records')?.name ?? found.find((f) => f.how === 'registrar')?.name;
 
   const download = async () => {
     setPdf('working');
@@ -71,7 +72,13 @@ export function Results({ check, trying, trouble, look, again, instead, change }
       {!busy && !check.proof && !trouble && check.code && (
         <section className="part is-board no-print" id="prove"><div className="wrap">
           <div><h2>Now look behind the other five doors</h2><p>Settings files, keys in your code, your customers’ records. We only look for those when the owner asks us to.</p><p>So first, show us that {host} is yours by putting a short code on it.</p></div>
-          <div className="part-body"><ProveIt code={check.code} domain={check.domain} host={host} borrowed={check.borrowed} keeper={found.find((f) => f.how === 'records')?.name ?? found.find((f) => f.how === 'registrar')?.name} look={look} /></div>
+          <div className="part-body"><ProveIt code={check.code} domain={check.domain} host={host} borrowed={check.borrowed} keeper={keeper} look={look} /></div>
+        </div></section>
+      )}
+      {!busy && !trouble && onlyThisOne(check) && (
+        <section className="part is-board no-print" id="cover"><div className="wrap">
+          <div><h2>Now cover the rest of {check.domain}</h2><p>The line on your page only shows that {host} is yours. There may be test copies and forgotten sites at other addresses under {check.domain}.</p><p>Add this record, and we’ll look for them.</p></div>
+          <div className="part-body"><CoverItAll code={check.code} domain={check.domain} keeper={keeper} look={look} /></div>
         </div></section>
       )}
 

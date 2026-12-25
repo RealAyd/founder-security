@@ -1,0 +1,1 @@
+CREATE INDEX `websites_host` ON `websites` (`host`);

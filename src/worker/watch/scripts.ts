@@ -1,3 +1,4 @@
+import { plainHost } from '../../shared/watch/address.ts';
 import type { Leads, Severity, StepResult } from '../../shared/watch/types.ts';
 import { type Practice, readCode, readToken } from './code.ts';
 import { fromAddresses } from './known.ts';
@@ -28,7 +29,7 @@ const LIBRARIES: Library[] = [
 /** Reads the code the website sends to every visitor, looking for things that shouldn't be in it. */
 export async function scripts(out: Outside, site: Site): Promise<StepResult> {
   const n = new Notes('scripts');
-  const at = await home(out, site, 250_000);
+  const at = await home(out, site.host);
   const front = opened(at, n);
   if (!front) return n.result();
 
@@ -36,7 +37,9 @@ export async function scripts(out: Outside, site: Site): Promise<StepResult> {
   const page = readPage(front.body);
   const later = await seen.add(front.body, 'your home page', '/');
   const all = resolved([...page.urls('script', 'src'), ...page.tags.filter((t) => t.name === 'link' && /modulepreload|preload/i.test(t.at.rel ?? '') && /\.m?js(?:$|\?)/.test(t.at.href ?? '')).map((t) => t.at.href!), ...later], front.url.href);
-  const ours = (u: URL) => u.hostname === front.url.hostname || domainOf(u.hostname) === site.domain;
+  /** Other companies' code isn't theirs to put right. Under the same domain it is, once they've shown that the domain's theirs. */
+  const near = (u: URL) => domainOf(u.hostname) === site.domain;
+  const ours = (u: URL) => plainHost(u.hostname) === site.host || (site.whole && near(u));
   const queue = all.filter(ours);
   const known = new Set(queue.map((u) => u.href));
 
@@ -57,8 +60,10 @@ export async function scripts(out: Outside, site: Site): Promise<StepResult> {
       for (const more of resolved(await seen.add(reply.body, url.pathname, url.href), new URL('/', url).href)) if (ours(more) && !known.has(more.href)) { known.add(more.href); queue.push(more); }
     }
   }
-  if (queue.length) whole = false;
+  if (queue.length || seen.stopped) whole = false;
   if (!whole) n.missed(`We read ${files === 1 ? 'the first file' : `${files} files`} of your website’s code. There’s more that we didn’t reach.`);
+  const beyond = all.filter((u) => near(u) && !ours(u));
+  if (beyond.length) { whole = false; n.missed(`Some of your code is kept at ${beyond[0]!.hostname}. The line on your page only covers ${site.host}, so we didn’t read it. The record on your domain would cover both.`); }
   if (!files && !all.length) n.note('Your home page doesn’t send any code of its own, so there was only the page itself to read.');
 
   await seen.report(n, out, whole);
@@ -79,11 +84,14 @@ class Reading {
   #supabase: { host: string; key: string } | null = null;
   #firebase: { project: string; key: string; database: string } | null = null;
   #publishable = '';
+  /** One of the files had far more in it than any real one does, so we gave up partway through. */
+  stopped = false;
   constructor(site: Site) { this.#site = site; }
 
   /** Takes in one file, and gives back the names of any others it mentions. */
   async add(code: string, place: string, href: string): Promise<string[]> {
     const c = readCode(code);
+    this.stopped ||= !c.whole;
     for (const h of c.secrets) {
       const key = await this.#site.mark(h.value);
       if (!this.#keys.has(key)) this.#keys.set(key, { place, what: h.what, service: h.service, severity: h.severity });
@@ -145,7 +153,9 @@ class Reading {
     }
     n.found(fromAddresses([...this.#addresses], 'code'));
 
-    const ours = this.#map && domainOf(new URL(this.#map).hostname) === this.#site.domain ? this.#map : null;
+    const { host, domain, whole: everywhere } = this.#site;
+    const kept = this.#map ? new URL(this.#map).hostname : '';
+    const ours = this.#map && (plainHost(kept) === host || (everywhere && domainOf(kept) === domain)) ? this.#map : null;
     if (ours) {
       const { reply } = await out.ask(ours, { read: 200 });
       if (reply) n.looked('source-maps');

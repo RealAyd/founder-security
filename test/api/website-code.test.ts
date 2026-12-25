@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readCode } from '../../src/worker/watch/code.ts';
+import { isPrivate } from '../../src/worker/watch/outside.ts';
 import { siteFor, tidy } from '../../src/worker/watch/site.ts';
 
 /* Put together here, so nothing in this file looks like a real key to whoever scans it. */
@@ -69,10 +70,18 @@ describe('keys in a website’s code', () => {
     expect(read.publishable).toContain('publishable');
   });
   it('isn’t slowed down by code made to slow it down', () => {
-    const nasty = [`${'eyJ'.repeat(200_000)}`, `${'.eyJ'.repeat(150_000)}`, `${'://a.'.repeat(120_000)}`, `${'_live_sk_live_'.repeat(50_000)}`, `"${'postgres://a:'.repeat(50_000)}`, '-----BEGIN PRIVATE KEY-----'.repeat(20_000), `${'/*!'.repeat(200_000)}`, `${'assets/'.repeat(80_000)}.js"`];
-    const began = Date.now();
-    for (const code of nasty) readCode(code);
-    expect(Date.now() - began).toBeLessThan(3000);
+    const nasty = [`${'eyJ'.repeat(200_000)}`, `${'.eyJ'.repeat(150_000)}`, `${'://a.'.repeat(120_000)}`, `${'_live_sk_live_'.repeat(50_000)}`, `"${'postgres://a:'.repeat(50_000)}`, '-----BEGIN PRIVATE KEY-----'.repeat(20_000), `${'/*!'.repeat(200_000)}`, `${'assets/'.repeat(80_000)}.js"`,
+      `${'redis://a:'.repeat(100_000)}`, `${'mongodb+srv://a:'.repeat(60_000)}`, `${'https://hooks.slack.com/services/T0ABCDEFG/'.repeat(20_000)}`, `${'.eyJabcdefgh'.repeat(80_000)}`];
+    for (const code of nasty) {
+      const began = Date.now();
+      readCode(code);
+      expect(Date.now() - began, code.slice(0, 40)).toBeLessThan(300);
+    }
+  });
+  it('says when it gave up before the end, so nothing is called put right that it didn’t get to', () => {
+    expect(readCode(`const a = "${'x'.repeat(5000)}";`).whole).toBe(true);
+    expect(readCode('redis://a:'.repeat(1000)).whole).toBe(false);
+    expect(readCode('fetch("https://a.example.org/1");'.repeat(7000)).whole).toBe(false);
   });
 });
 
@@ -83,11 +92,24 @@ describe('where a website sits', () => {
     expect(siteFor('tidy-tiger.lovable.app')).toEqual({ host: 'tidy-tiger.lovable.app', domain: 'tidy-tiger.lovable.app', borrowed: 'lovable.app' });
     expect(siteFor('shop.hostless.app')).toEqual({ host: 'shop.hostless.app', domain: 'shop.hostless.app', borrowed: 'hostless.app' });
   });
+  it('knows the companies that lend out addresses, so one customer’s website isn’t taken for part of another’s', () => {
+    for (const host of ['ada.godaddysites.com', 'ada.wordpress.com', 'ada.weebly.com', 'ada.substack.com', 'ada.ghost.io', 'ada.myportfolio.com', 'ada.my.canva.site', 'ada.up.railway.app', 'ada.wixsite.com', 'ada.netlify.app', 'ada.github.io', 'ada.replit.app', 'ada.base44.app']) {
+      expect(siteFor(host)?.domain, host).toBe(host);
+      expect(siteFor(host)?.borrowed, host).toBeTruthy();
+      expect(siteFor(`shop.${host}`)?.domain, host).toBe(host);
+    }
+  });
+  it('knows which numbers are private, and which only look it', () => {
+    for (const ip of ['10.1.2.3', '127.0.0.1', '169.254.169.254', '172.16.0.1', '192.168.1.1', '192.0.0.8', '192.0.2.1', '100.64.0.1', '198.18.0.1', '0.0.0.0', '224.0.0.1', '::1', 'fd00::1', 'fe80::1']) expect(isPrivate(ip), ip).toBe(true);
+    for (const ip of ['192.0.78.24', '192.0.66.2', '172.32.0.1', '100.128.0.1', '198.20.0.1', '8.8.8.8', '2606:4700::1111']) expect(isPrivate(ip), ip).toBe(false);
+  });
   it('refuses an ending that many websites share', () => {
     for (const ending of ['co.uk', 'com', 'lovable.app', 'hostless.app', 'vercel.app']) expect(siteFor(ending), ending).toBeNull();
   });
   it('keeps words from a website short, in one piece and in order', () => {
     expect(tidy('  a\n\tb\u202Ec\u0000d  ')).toBe('a b c d');
     expect(tidy('x'.repeat(500))).toHaveLength(160);
+    // An emoji takes up two places, and half of one can't be saved.
+    for (const words of [`${'x'.repeat(158)}😀😀`, `${'x'.repeat(157)}😀😀😀`, '😀'.repeat(200), 'a\uD83D b', 'a\uDE00 b']) expect(tidy(words).isWellFormed(), JSON.stringify(words.slice(-8))).toBe(true);
   });
 });

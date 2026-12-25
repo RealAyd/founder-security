@@ -83,8 +83,9 @@ const SPOTS = new RegExp([
   /:\/\//,
   /\/[*/]!/,
 ].map((r) => r.source).join('|'), 'g');
-/** More than this in one file, and it's somebody's idea of a joke. */
+/** More than this in one file, and it's somebody's idea of a joke. A look for a key costs far more than a spot does, and real code needs about ten. */
 const MOST = 6000;
+const LOOKS = 300;
 
 export type CodeFound = {
   secrets: Hit[]; google: boolean; gemini: boolean; practice: Practice[];
@@ -96,6 +97,8 @@ export type CodeFound = {
   later: string[];
   /** The first words of each library's own note about itself. */
   banners: string[]; next: string;
+  /** We got to the end. */
+  whole: boolean;
 };
 
 const at = (pattern: RegExp, code: string, from: number): RegExpExecArray | null => { pattern.lastIndex = from; return pattern.exec(code); };
@@ -117,6 +120,12 @@ export function readCode(code: string): CodeFound {
   let publishable = '';
   let next = '';
   let seen = 0;
+  let looks = 0;
+  const secret = (...spots: number[]) => {
+    looks += 1;
+    if (secrets.size >= 20 || looks > LOOKS) return;
+    for (const i of spots) { const hit = secretAt(code, i); if (hit) { secrets.set(hit.value, hit); return; } }
+  };
 
   for (const spot of code.matchAll(SPOTS)) {
     if ((seen += 1) > MOST) break;
@@ -132,8 +141,7 @@ export function readCode(code: string): CodeFound {
         const from = Math.max(0, i - 420);
         const token = TOKEN.exec(code.slice(from, i + 820).slice(Math.max(0, code.slice(from, i).lastIndexOf('eyJ'))))?.[0];
         if (token) add(sets.tokens, token, 10);
-        const secret = secrets.size < 20 ? secretAt(code, i) : null;
-        if (secret) secrets.set(secret.value, secret);
+        secret(i);
       } else {
         const named = at(TABLE, code, i);
         if (named?.[1] === 'collection') add(sets.collections, named[2]!, 40);
@@ -147,8 +155,7 @@ export function readCode(code: string): CodeFound {
       if (address) add(sets.addresses, address, 600);
       // An address can be a secret in itself: a database with its password, or one that posts to a private channel.
       if (!/(?:sql|gres|mongodb|srv|rediss?)$/.test(code.slice(Math.max(0, i - 11), i)) && !/^(?:hooks\.slack|discord)/.test(address ?? '')) continue;
-      const secret = secrets.size < 20 ? secretAt(code, i) ?? secretAt(code, i + 12) : null;
-      if (secret) secrets.set(secret.value, secret);
+      secret(i, i + 12);
       continue;
     }
     if (code.startsWith('AIza', i + 1)) { google = true; continue; }
@@ -158,11 +165,10 @@ export function readCode(code: string): CodeFound {
       const open = publishable ? null : at(PUBLISHABLE, code, i - 14);
       if (open) { publishable = open[0]; continue; }
     }
-    const secret = secrets.size < 20 ? secretAt(code, first === '_' || first === '-' ? i : i + 1) : null;
-    if (secret) secrets.set(secret.value, secret);
+    secret(first === '_' || first === '-' ? i : i + 1);
   }
   return {
     secrets: [...secrets.values()], google, gemini: google && [...sets.addresses].some((a) => a.startsWith('generativelanguage.googleapis.com')), practice: [...halves.values()],
-    addresses: [...sets.addresses], tables: [...sets.tables], collections: [...sets.collections], projects: [...sets.projects], tokens: [...sets.tokens], publishable, later: [...sets.later], banners, next,
+    addresses: [...sets.addresses], tables: [...sets.tables], collections: [...sets.collections], projects: [...sets.projects], tokens: [...sets.tokens], publishable, later: [...sets.later], banners, next, whole: seen <= MOST && looks <= LOOKS && secrets.size < 20,
   };
 }

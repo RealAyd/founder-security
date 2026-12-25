@@ -398,7 +398,7 @@ export const websites = sqliteTable('websites', {
   /** When we last emailed about it. What's found over the next few hours is in the app, and doesn't need another. */
   emailedAt: text('emailed_at').notNull().default(''),
   createdAt: createdAt(),
-}, (t) => [uniqueIndex('websites_once').on(t.businessId, t.host), index('websites_due').on(t.watch, t.dueAt)]);
+}, (t) => [uniqueIndex('websites_once').on(t.businessId, t.host), index('websites_due').on(t.watch, t.dueAt), index('websites_host').on(t.host)]);
 
 /** One line for each thing that's wrong with a website. It stays after it's put right, so people can see what they've done. */
 export const siteProblems = sqliteTable('site_problems', {

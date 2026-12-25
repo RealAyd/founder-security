@@ -48,7 +48,7 @@ function App({ typed, asked }: { typed: string; asked: string }) {
           // One door can stay shut to us without that being the end of it.
           if (no.code === 'whole_domain') keep({ ...c, steps: { ...c.steps, [step]: { step, outcome: 'couldnt', problems: [], checked: [], notes: [no.message], found: [], facts: {} } } });
           else stopped = no;
-          if (no.code === 'not_proved') keep({ ...c, proof: null });
+          if (no.code === 'not_proved' || no.code === 'in_an_account') keep({ ...c, proof: null });
         } finally { setTrying((t) => t.filter((s) => s !== step)); }
       }
     }));
@@ -69,6 +69,8 @@ function App({ typed, asked }: { typed: string; asked: string }) {
     const c = latest.current!;
     const { proof, clue } = await send<{ proof: 'dns' | 'page' | null; clue: Clue }>('/api/website-check/proof', { address: c.host, visitor: c.visitor });
     if (!proof) return clue;
+    // The line on the page is still there, so that's what we found. They were asking about the record.
+    if (proof === 'page' && c.proof === 'page') return 'no_record';
     void run(DEEPER_STEPS, { ...c, proof });
     return null;
   };

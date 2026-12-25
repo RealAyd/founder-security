@@ -38,7 +38,7 @@ const agent = (env: AppEnv) => `Mozilla/5.0 (compatible; ${AGENT}/1.0${env.APP_E
 export class Outside {
   #left: number;
   readonly #env: AppEnv;
-  readonly #names = new Map<string, Promise<Records>>();
+  readonly #answers = new Map<string, Promise<unknown>>();
 
   constructor(env: AppEnv, requests = REQUESTS) {
     this.#env = env;
@@ -99,12 +99,16 @@ export class Outside {
     return { why: 'silent', trail };
   }
 
-  /** What the internet's address book says about a name. Asked once, however many times we need it. */
-  name(name: string, type: RecordType): Promise<Records> {
-    const key = `${type} ${name}`;
-    let answer = this.#names.get(key);
-    if (!answer) { answer = this.#lookUp(name, type); this.#names.set(key, answer); }
+  /** Something several parts of one run need to know, and only one of them has to go and find out. */
+  once<T>(what: string, find: () => Promise<T>): Promise<T> {
+    let answer = this.#answers.get(what) as Promise<T> | undefined;
+    if (!answer) { answer = find(); this.#answers.set(what, answer); }
     return answer;
+  }
+
+  /** What the internet's address book says about a name. */
+  name(name: string, type: RecordType): Promise<Records> {
+    return this.once(`${type} ${name}`, () => this.#lookUp(name, type));
   }
 
   async #lookUp(name: string, type: RecordType): Promise<Records> {
@@ -139,8 +143,9 @@ function allowed(url: URL): boolean {
 /** Addresses inside a building, a data centre or the same computer. A public name can be made to point at one. */
 export function isPrivate(ip: string): boolean {
   if (ip.includes(':')) return /^(?:::1?$|f[cd]|fe[89ab]|::ffff:|64:ff9b:)/i.test(ip);
-  const [a = 0, b = 0] = ip.split('.').map(Number);
-  return a === 0 || a === 10 || a === 127 || a >= 224 || (a === 100 && b >= 64 && b < 128) || (a === 169 && b === 254) || (a === 172 && b >= 16 && b < 32) || (a === 192 && (b === 168 || b === 0)) || (a === 198 && (b === 18 || b === 19));
+  const [a = 0, b = 0, c = 0] = ip.split('.').map(Number);
+  // Only two small parts of 192.0 are set aside. Real websites live in the rest of it, WordPress.com's among them.
+  return a === 0 || a === 10 || a === 127 || a >= 224 || (a === 100 && b >= 64 && b < 128) || (a === 169 && b === 254) || (a === 172 && b >= 16 && b < 32) || (a === 192 && (b === 168 || (b === 0 && (c === 0 || c === 2)))) || (a === 198 && (b === 18 || b === 19));
 }
 
 function redirect(reply: Reply): URL | null {

@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { env } from 'cloudflare:workers';
 import { newVisitor, VISITOR } from '../../src/shared/watch/inputs.ts';
 import type { StepId } from '../../src/shared/watch/types.ts';
+import type { AppEnv } from '../../src/worker/env.ts';
+import { seal, unseal } from '../../src/worker/watch/run.ts';
 import { answer, type Asked, FAKE, type Internet, pretendInternet, toResponse } from '../internet.ts';
 import { Browser, must, rows } from './world.ts';
 
@@ -72,6 +75,24 @@ describe('the free website check', () => {
     expect((await must(step('data', { sealed: changed }))).data.result.problems).toEqual([]);
     expect(asked.some((a) => a.url.includes('supabase'))).toBe(false);
   });
+  it('only takes a note from one step to the next for half an hour', async () => {
+    const leads = { supabase: null, firebase: null, whole: true };
+    const note = await seal(env as AppEnv, 'example.com', leads);
+    expect(await unseal(env as AppEnv, 'example.com', note)).toEqual(leads);
+    expect(await unseal(env as AppEnv, 'example.org', note)).toBeNull();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 31 * 60_000);
+    try { expect(await unseal(env as AppEnv, 'example.com', note)).toBeNull(); } finally { clock.mockRestore(); }
+  });
+  it('leaves one database alone after a while, because a page can name anybody’s', async () => {
+    const { step } = start('repairs.example.edu');
+    internet.names['TXT _founder-security.example.edu'] = [`founder-security=${(await must(step('records'))).data.code}`];
+    const sealed = await seal(env as AppEnv, 'repairs.example.edu', { supabase: { host: 'tsrqponmlkjihgfedcba.supabase.co', key: 'sb_publishable_abc', tables: ['profiles'] }, firebase: null, whole: true });
+    const replies = await Promise.all(Array.from({ length: 22 }, () => step('data', { sealed })));
+    expect(replies.filter((r) => r.status === 429)).toHaveLength(2);
+    // Another website naming the same one shares the count. Without a database to ask, there's nothing to count.
+    expect(asked.filter((a) => a.url.includes('tsrqponmlkjihgfedcba')).length).toBeGreaterThan(0);
+    expect((await step('data')).status).toBe(200);
+  });
   it('says why the code wasn’t found', async () => {
     const { step, proof } = start('example.org');
     const { code } = (await must(step('records'))).data;
@@ -108,5 +129,8 @@ describe('the free website check', () => {
     expect(tries.filter((t) => t.status === 429)).toHaveLength(1);
     const crowd = await Promise.all(Array.from({ length: 122 }, () => start('tidy-tiger.lovable.app').step('records')));
     expect(crowd.filter((t) => t.status === 429)).toHaveLength(2);
+    // Making up names under one domain doesn't get round it.
+    const names = await Promise.all(Array.from({ length: 122 }, (_, i) => start(`shop${i}.example.net`).step('records')));
+    expect(names.filter((t) => t.status === 429)).toHaveLength(2);
   });
 });

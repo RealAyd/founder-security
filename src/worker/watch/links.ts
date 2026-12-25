@@ -10,7 +10,7 @@ const LEAVE = /\/(?:log-?out|sign-?out|unsubscribe|delete|remove|cart\/add|add-t
 /** Opens what the home page links to, on the same website, to find the pages and pictures that are missing. */
 export async function links(out: Outside, site: Site): Promise<StepResult> {
   const n = new Notes('links');
-  const at = await home(out, site, 250_000);
+  const at = await home(out, site.host);
   const front = opened(at, n);
   if (!front) return n.result();
 

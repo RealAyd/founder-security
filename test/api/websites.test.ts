@@ -76,6 +76,34 @@ describe('adding a website', () => {
   });
 });
 
+describe('a code that already belongs to an account', () => {
+  it('stops working in the free check, so nobody who’s left can carry on looking', async () => {
+    const [stranger, visitor] = [new Browser(), newVisitor()];
+    const free = (step: StepId) => stranger.post('/api/website-check', { address: 'example.com', step, visitor });
+    internet.names[RECORD] = [`founder-security=${(await must(free('records'))).data.code}`];
+    await must(free('doors'));
+    const who = await founder();
+    const { id } = await add(who, 'example.com', { visitor });
+    asked = [];
+    for (const reply of [await free('doors'), await free('data'), await stranger.post('/api/website-check/proof', { address: 'example.com', visitor })]) expect(reply).toMatchObject({ status: 403, data: { error: { code: 'in_an_account' } } });
+    expect(asked).toEqual([]);
+    // Anybody can still see what any visitor sees.
+    await must(free('front'));
+    await must(who.browser.del(`${who.at}/websites/${id}`));
+    await must(free('doors'));
+  });
+  it('can’t be taken to another one by whoever put it up', async () => {
+    const visitor = newVisitor();
+    const { code } = (await must(new Browser().post('/api/website-check', { address: 'example.com', step: 'records', visitor }))).data;
+    internet.names[RECORD] = [`founder-security=${code}`];
+    const [who, left] = [await founder(), await founder()];
+    expect((await add(who, 'example.com', { visitor })).site.code).toBe(code);
+    const { id, site } = await add(left, 'example.com', { visitor });
+    expect(site.code).not.toBe(code);
+    expect(await left.browser.post(`${left.at}/websites/${id}/proof`, {})).toMatchObject({ status: 422, data: { error: { fields: { clue: 'other_code' } } } });
+  });
+});
+
 describe('looking behind the front page', () => {
   it('waits for the code, says why it can’t see it, and covers other addresses on the same domain', async () => {
     const who = await founder();
@@ -87,6 +115,27 @@ describe('looking behind the front page', () => {
     const app = await add(who, 'app.example.com');
     expect(app.site.code).not.toBe(site.code);
     expect((await must(who.browser.post(`${who.at}/websites/${app.id}/proof`, {}))).data.workspace.websites.map((w: { proof: string }) => w.proof)).toEqual(['dns', 'dns']);
+  });
+  it('covers the whole domain once the record is there, when a line on one address came first', async () => {
+    const who = await founder();
+    const { id, site } = await add(who, 'app.example.com');
+    const page = internet.pages['app.example.com/'] as Page;
+    page.body = page.body!.replace('</head>', `<meta name="founder-security" content="${site.code}"></head>`);
+    expect((await must(who.browser.post(`${who.at}/websites/${id}/proof`, {}))).data.workspace.websites[0].proof).toBe('page');
+    expect((await check(who, id, 'addresses')).websites[0]!.steps.addresses).toMatchObject({ outcome: 'couldnt', notes: [expect.stringContaining('only covers this address')] });
+    expect((await must(who.browser.post(`${who.at}/websites/${id}/proof`, {}))).data.workspace.websites[0].proof).toBe('page');
+    internet.names[RECORD] = [`founder-security=${site.code}`];
+    expect((await must(who.browser.post(`${who.at}/websites/${id}/proof`, {}))).data.workspace.websites[0].proof).toBe('dns');
+    expect((await check(who, id, 'addresses')).websites[0]!.addresses.length).toBeGreaterThan(3);
+  });
+  it('says when the website’s own file asks us to stay away', async () => {
+    const who = await founder();
+    const { id, site } = await add(who, 'private.example.edu');
+    expect(await who.browser.post(`${who.at}/websites/${id}/proof`, {})).toMatchObject({ status: 422, data: { error: { message: expect.stringContaining('robots.txt'), fields: { clue: 'keep_out' } } } });
+    internet.names['TXT _founder-security.example.edu'] = [`founder-security=${site.code}`];
+    await must(who.browser.post(`${who.at}/websites/${id}/proof`, {}));
+    // Being turned away isn't the same as the code having gone.
+    expect((await check(who, id, 'doors')).websites[0]).toMatchObject({ proof: 'dns', steps: { doors: { outcome: 'couldnt', notes: [expect.stringContaining('stay away')] } } });
   });
   it('doesn’t take another business’s code', async () => {
     const [one, two] = [await founder(), await founder()];

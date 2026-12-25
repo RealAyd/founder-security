@@ -9,10 +9,10 @@ import { newId } from '../lib/crypto.ts';
 import { type App, body, type Ctx, iso, managers, MINUTE, notFound, Problem, turnedDown } from '../lib/http.ts';
 import { limit } from '../lib/limits.ts';
 import { actorName, audit, auditOnce, changedSince, commit, room } from '../lib/write.ts';
-import { familyOf, look, type Row } from '../watch/look.ts';
+import { familyOf, inAnAccount, look, type Row } from '../watch/look.ts';
 import { Outside } from '../watch/outside.ts';
 import { findProof, proofCode } from '../watch/proof.ts';
-import { notOurselves, refusal, refuseTypingMistake } from '../watch/run.ts';
+import { easyOnDatabases, notOurselves, refusal, refuseTypingMistake } from '../watch/run.ts';
 import { siteFor } from '../watch/site.ts';
 
 async function website(c: Ctx): Promise<Row> {
@@ -23,9 +23,9 @@ async function website(c: Ctx): Promise<Row> {
 const mine = (c: Ctx, row: Row) => and(eq(t.websites.id, row.id), eq(t.websites.businessId, c.get('business').id));
 
 /** Every look costs us a visit, and costs the website one too. A website shown to be theirs has a count of its own, so strangers trying it for free can't use it up. */
-async function spend(c: Ctx, row: Pick<Row, 'host' | 'proof'>) {
+async function spend(c: Ctx, row: Pick<Row, 'host' | 'domain' | 'proof'>) {
   await limit(c, 'website-look', c.get('user').id, 150, 60);
-  await limit(c, 'website-checked', row.proof ? `${c.get('business').id}\n${row.host}` : row.host, 120, 60);
+  await limit(c, 'website-checked', row.proof ? `${c.get('business').id}\n${row.host}` : row.domain, 120, 60);
 }
 /** Long enough for somebody to finish their own check first. If they close the page halfway, the daily watch does the rest. */
 const later = () => iso(Date.now() + 30 * MINUTE);
@@ -41,10 +41,11 @@ export const websites = new Hono<App>().use(managers)
     const already = new Problem(409, 'already_there', 'That website is already on your list.');
     const [there] = await db.select({ id: t.websites.id }).from(t.websites).where(and(eq(t.websites.businessId, bid), eq(t.websites.host, host))).limit(1);
     if (there) throw already;
-    await spend(c, { host, proof: null });
+    await spend(c, { host, domain: place.domain, proof: null });
+    const brought = visitor ? await proofCode(c.env, host, visitor) : '';
 
     const row = {
-      id: newId('web'), businessId: bid, host, domain: place.domain, borrowed: Boolean(place.borrowed), code: await proofCode(c.env, host, visitor ?? bid), proof: null, provedAt: null,
+      id: newId('web'), businessId: bid, host, domain: place.domain, borrowed: Boolean(place.borrowed), code: brought && !await inAnAccount(db, host, brought) ? brought : await proofCode(c.env, host, bid), proof: null, provedAt: null,
       steps: {}, found: {}, addresses: [], facts: {}, known: {}, leads: null, watch: true, dueAt: later(), emailedAt: '', createdAt: iso(),
     } satisfies Row;
     // The first look comes before anything is saved, because it's what tells a real address from a typing mistake.
@@ -69,6 +70,7 @@ export const websites = new Hono<App>().use(managers)
     const { step } = await body(c, lookInput);
     if (STEPS[step].proof && !row.proof) throw refusal('not_proved');
     await spend(c, row);
+    if (step === 'data') await easyOnDatabases(c, row.leads, row.businessId);
     const { statements } = await look(c.env, c.get('db'), row, step);
     return commit(c, [...statements, auditOnce(c, 'website.check', row.host, 10)]);
   })

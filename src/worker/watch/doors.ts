@@ -4,7 +4,7 @@ import { readPage } from './page.ts';
 import { home, isPage, Notes, opened, type Site } from './site.ts';
 
 /** How the start of a real one looks. A website that answers everything with its home page never matches. */
-const SETTINGS = /^(?:\s*(?:#[^\n]*)?\n){0,40}\s*(?:export\s+)?[A-Z][A-Z0-9_]{2,}\s*=/;
+const SETTINGS = /^(?:[^\S\n]*(?:#[^\n]*)?\n){0,40}\s*(?:export\s+)?[A-Z][A-Z0-9_]{2,}\s*=/;
 const SQL = /^\s*(?:--|\/\*|SET |CREATE |DROP |INSERT |BEGIN|PRAGMA |USE |COPY |SQLite format 3)/i;
 /** Files that aren't text start with a few fixed bytes, so these are read as bytes too. */
 const starts = (...bytes: number[]) => ({ test: (text: string) => bytes.every((b, i) => text.charCodeAt(i) === b) });
@@ -62,7 +62,7 @@ const answered = (r: Reply) => r.status === 200 || r.status === 206;
  */
 export async function doors(out: Outside, site: Site): Promise<StepResult> {
   const n = new Notes('doors');
-  const at = await home(out, site, 0);
+  const at = await home(out, site.host);
   if (!opened(at, n)) return n.result();
   // Every request stays on this exact address, and nothing is followed anywhere else.
   const open = async (path: string, read = 700) => (await out.ask(`${at.base}${path}`, { read, code: true, patience: 6000 })).reply ?? null;

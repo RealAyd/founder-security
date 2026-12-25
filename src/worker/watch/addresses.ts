@@ -10,11 +10,11 @@ const COMMON = ['app', 'api', 'admin', 'staging', 'dev', 'test', 'beta', 'demo',
 const PRIVATE = /^(?:staging|stage|dev|develop|development|test|testing|uat|qa|preview|sandbox|old|backup|admin|internal|intranet|phpmyadmin|adminer|jenkins|grafana|kibana|db|database)(?:\d*$|[-.])|[-.](?:staging|dev|test|uat|backup)$/;
 
 /** What a hosting company says when an address points at it and nobody there has claimed it. */
-const UNCLAIMED: [name: string, sign: RegExp][] = [
+const UNCLAIMED: [name: string, sign: RegExp, andAlso?: RegExp][] = [
   ['GitHub Pages', /There isn(?:'|’|&#39;)t a GitHub Pages site here/i], ['Heroku', /herokucdn\.com\/error-pages\/no-such-app|<title>No such app<\/title>/i], ['Amazon S3', /<Code>NoSuchBucket<\/Code>/], ['Shopify', /Sorry, this shop is currently unavailable/i],
   ['Netlify', /Not Found - Request ID:/i], ['Azure', /404 Web Site not found/i], ['Surge', /^\s*project not found\s*$/i], ['Bitbucket', /<title>Repository not found<\/title>/i], ['Ghost', /The thing you were looking for is no longer here, or never was/i],
-  ['Webflow', /The page you are looking for doesn(?:'|’)t exist or has been moved[\s\S]{0,2000}webflow/i], ['Railway', /The train has not arrived at the station/i], ['Fastly', /Fastly error: unknown domain/i], ['Pantheon', /The gods are wise, but do not know of the site which you seek/i],
-  ['Cargo', /If you(?:'|’)re moving your domain away from Cargo/i], ['Tumblr', /Whatever you were looking for doesn(?:'|’)t currently exist at this address/i], ['Unbounce', /The requested URL was not found on this server[\s\S]{0,800}unbounce/i],
+  ['Webflow', /The page you are looking for doesn(?:'|’)t exist or has been moved/i, /webflow/i], ['Railway', /The train has not arrived at the station/i], ['Fastly', /Fastly error: unknown domain/i], ['Pantheon', /The gods are wise, but do not know of the site which you seek/i],
+  ['Cargo', /If you(?:'|’)re moving your domain away from Cargo/i], ['Tumblr', /Whatever you were looking for doesn(?:'|’)t currently exist at this address/i], ['Unbounce', /The requested URL was not found on this server/i, /unbounce/i],
 ];
 
 /** Every other name under the domain that we can find, and what each one shows to somebody who just turns up. */
@@ -58,7 +58,7 @@ export async function addresses(out: Outside, site: Site): Promise<StepResult> {
     const plain = safe.reply || safe.why === 'spent' ? safe : await out.ask(`http://${p.name}/`, { read: 40_000, patience: 5000 });
     if (plain.why === 'spent' || plain.why === 'refused') { unsure.push(p.name); return; }
     n.found(fromHosts(p.alias));
-    const lost = plain.reply && UNCLAIMED.find(([, sign]) => sign.test(plain.reply!.body))?.[0];
+    const lost = plain.reply && UNCLAIMED.find(([, sign, andAlso]) => sign.test(plain.reply!.body) && (!andAlso || andAlso.test(plain.reply!.body)))?.[0];
     if (lost || plain.reply?.headers.get('x-vercel-error') === 'DEPLOYMENT_NOT_FOUND') { gone(p.name, lost || 'Vercel'); return; }
     n.looked(`abandoned-address:${p.name}`, `test-open:${p.name}`);
     const state = stateOf(plain);

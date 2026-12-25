@@ -96,10 +96,38 @@ describe('the home page', () => {
   it('says so when it’s turned away, instead of saying all is well', async () => {
     expect(await look('guarded.example.edu', 'front')).toMatchObject({ outcome: 'couldnt', problems: [] });
   });
-  it('stays away from a website that asks it to', async () => {
-    const r = await look('private.example.edu', 'front');
-    expect(r.outcome).toBe('couldnt');
-    expect(asked.some((a) => a.url === 'https://private.example.edu/')).toBe(false);
+  it('stays away from a website that asks it to, whoever proves it’s theirs', async () => {
+    const seen = () => asked.filter((a) => new URL(a.url).hostname === 'private.example.edu').map((a) => new URL(a.url).pathname);
+    expect(await look('private.example.edu', 'front')).toMatchObject({ outcome: 'couldnt', problems: [], checked: [], notes: [expect.stringContaining('stay away')] });
+    // Without a record, the code could only be on the website itself, so there's nowhere left to look.
+    expect(await run('private.example.edu', 'doors')).toEqual({ refused: 'not_proved', clue: 'keep_out', gone: false });
+    prove('example.edu');
+    const leads = { supabase: { host: `${PROJECT}.supabase.co`, key: FAKE.anon, tables: ['profiles'] }, firebase: null, whole: true };
+    for (const step of ['doors', 'scripts', 'data', 'addresses', 'links'] as const) expect(await look('private.example.edu', step, { leads }), step).toMatchObject({ outcome: 'couldnt', problems: [], checked: [] });
+    expect(new Set(seen())).toEqual(new Set(['/robots.txt']));
+    expect(asked.some((a) => /supabase|certspotter/.test(a.url))).toBe(false);
+  });
+  it('finds a website that only answers with www. in front', async () => {
+    internet.names['A www.repairs.example.edu'] = ['203.0.114.60'];
+    delete internet.names['A repairs.example.edu'];
+    const page = internet.pages['repairs.example.edu/'] as { body: string };
+    delete internet.pages['http://repairs.example.edu/'];
+    for (const at of Object.keys(internet.pages)) if (at.startsWith('repairs.example.edu/')) { internet.pages[`www.${at}`] = internet.pages[at]!; delete internet.pages[at]; }
+    page.body = page.body.replace('</head>', `<meta name="founder-security" content="${CODE}"></head>`);
+    expect((await look('repairs.example.edu', 'front')).outcome).toBe('done');
+    expect(find(await look('repairs.example.edu', 'doors'), 'open-file', '/.env')).toBeTruthy();
+  });
+  it('opens a website kept at WordPress.com, whose numbers look a little like private ones', async () => {
+    internet.names['A repairs.example.edu'] = ['192.0.78.24', '192.0.78.25'];
+    expect((await look('repairs.example.edu', 'front')).outcome).toBe('done');
+  });
+  it('leaves out the part of an address that can have a key in it', async () => {
+    const page = internet.pages['example.com/'] as { body: string };
+    page.body = page.body.replace('http://cdn.example.com/old.js', 'http://cdn.example.com/old.js?key=letmein').replace('http://localhost:3000/pricing', 'http://localhost:3000/pricing?token=letmein#letmein');
+    const r = await look('example.com', 'front');
+    expect(find(r, 'mixed-content')?.more).toEqual(['http://cdn.example.com/old.js']);
+    expect(find(r, 'local-links')?.more).toEqual(['http://localhost:3000/pricing']);
+    expect(JSON.stringify(r)).not.toContain('letmein');
   });
   it('doesn’t follow somebody to a different website', async () => {
     const r = await look('example.net', 'front');
@@ -135,6 +163,20 @@ describe('what needs proof', () => {
     page.body = page.body.replace('<a href', `<meta name="founder-security" content="${CODE}"><a href`);
     expect(await run('example.org', 'links')).toEqual({ refused: 'not_proved', clue: 'too_low', gone: true });
   });
+  it('doesn’t take it from something a visitor wrote that ends up near the top', async () => {
+    const page = internet.pages['www.example.org/'] as { body: string };
+    const line = `<meta name="founder-security" content="${CODE}">`;
+    const before = page.body;
+    for (const words of [`<title>Results for ${line}</title>`, `<script>window.reviews=['${line}']</script>`, `<!-- ${line} -->`]) {
+      page.body = before.replace('<title>', `${words}<title>`);
+      expect(await run('example.org', 'links'), words).toEqual({ refused: 'not_proved', clue: 'too_low', gone: true });
+    }
+    // This page doesn't say where its head stops, so the first thing that couldn't be in one is where it stops.
+    page.body = `<title>Larkrise</title><p>Reviews</p>${line}`;
+    expect(await run('example.org', 'links')).toEqual({ refused: 'not_proved', clue: 'too_low', gone: true });
+    page.body = `<title>Larkrise</title><style>${'p{}'.repeat(40_000)}</style>${line}<p>Reviews</p>`;
+    expect(await run('example.org', 'links')).toMatchObject({ proof: 'page' });
+  });
   it('knows the difference between a code that’s gone and not being able to look', async () => {
     const usual = fetch;
     const broken = (match: RegExp) => vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => (match.test(input) ? new Response('', { status: 503 }) : usual(input, init)));
@@ -147,6 +189,24 @@ describe('what needs proof', () => {
     internet.pages['staging.example.com/.well-known/founder-security.txt'] = { type: 'text/plain', body: CODE };
     expect(await run('staging.example.com', 'addresses')).toEqual({ refused: 'whole_domain' });
     expect(await run('staging.example.com', 'links')).toMatchObject({ proof: 'page' });
+  });
+  it('reads only the code that the line on a page covers, and says what it left', async () => {
+    const page = internet.pages['staging.example.com/'] as { body: string };
+    const line = `<meta name="founder-security" content="${CODE}">`;
+    internet.names['A assets.example.com'] = ['203.0.114.61'];
+    internet.pages['assets.example.com/main.js'] = { type: 'text/javascript', body: `const pay="${FAKE.stripe}";` };
+    internet.pages['staging.example.com/own.js'] = { type: 'text/javascript', body: 'const own = 1;\n//# sourceMappingURL=https://assets.example.com/main.js.map' };
+    internet.pages['assets.example.com/main.js.map'] = { type: 'application/json', body: '{"version":3}' };
+    page.body = page.body.replace('</head>', '<script src="https://assets.example.com/main.js"></script><script src="/own.js"></script></head>');
+    prove('example.com');
+    expect(rules(await look('staging.example.com', 'scripts'))).toEqual(['key-in-code', 'source-maps']);
+    delete internet.names['TXT _founder-security.example.com'];
+    page.body = page.body.replace('</head>', `${line}</head>`);
+    asked = [];
+    const r = await look('staging.example.com', 'scripts');
+    expect(r).toMatchObject({ outcome: 'partly', problems: [], notes: [expect.stringContaining('Some of your code is kept at assets.example.com')] });
+    expect(r.checked).not.toContain('key-in-code');
+    expect(asked.some((a) => a.url.includes('assets.example.com'))).toBe(false);
   });
   it('gives everybody a different code for the same website', async () => {
     const codes = await Promise.all([proofCode(env as AppEnv, 'example.com', 'a'), proofCode(env as AppEnv, 'example.com', 'b'), proofCode(env as AppEnv, 'example.org', 'a')]);
@@ -286,6 +346,27 @@ describe('pages and links', () => {
   });
 });
 
+describe('a page or a file made to slow it down', () => {
+  it('doesn’t', async () => {
+    prove('example.com');
+    const blank = '\n'.repeat(200);
+    internet.pages['example.com/.env'] = { type: 'text/plain', body: `${blank}# Settings\n${' \n'.repeat(500)}nothing here` };
+    (internet.pages['example.com/'] as { body: string }).body = `<title>x</title>${'<a '.repeat(80_000)}`;
+    internet.pages['example.com/robots.txt'] = { type: 'text/plain', body: `${Array.from({ length: 700 }, (_, i) => `User-agent: b${i}`).join('\n')}\n${'Disallow: /\n'.repeat(900)}` };
+    internet.pages['staging.example.com/'] = { type: 'text/html', body: 'The page you are looking for doesn\'t exist or has been moved '.repeat(600) };
+    for (const step of ['front', 'doors', 'scripts', 'addresses', 'links'] as const) {
+      const began = Date.now();
+      await look('example.com', step);
+      expect(Date.now() - began, step).toBeLessThan(2500);
+    }
+  });
+  it('still knows a settings file that starts with blank lines and notes', async () => {
+    prove('example.com');
+    internet.pages['example.com/.env'] = { type: 'text/plain', body: `\n  \n# Settings\n\r\n  # more\n${'\n'.repeat(20)}  export DATABASE_URL=postgres://owner:hunter22@db.example.com/live` };
+    expect(find(await look('example.com', 'doors'), 'open-file', '/.env')).toBeTruthy();
+  });
+});
+
 describe('every step', () => {
   it('stays inside what one run may ask for, only ever reads, and says who it is', async () => {
     prove('example.com');
@@ -297,6 +378,25 @@ describe('every step', () => {
       await look('example.com', step, { leads });
       expect(asked.length, step).toBeLessThanOrEqual(44);
       expect(asked.every((a) => a.method === 'GET' || a.method === 'HEAD' || a.url === 'https://api.osv.dev/v1/query'), step).toBe(true);
+    }
+  });
+  it('has enough left to finish when the code is on the page and the website lives at www', async () => {
+    const page = internet.pages['www.example.org/'] as { body: string };
+    page.body = page.body.replace('<title>', `<meta name="founder-security" content="${CODE}"><title>`);
+    internet.names['A www.example.org'] = ['203.0.114.21'];
+    // Everything asked for at the plain name is sent on to www first.
+    const plain = fetch;
+    vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
+      const to = new URL(input);
+      if (to.hostname !== 'example.org') return plain(input, init);
+      asked.push({ method: 'GET', url: input });
+      return new Response(null, { status: 301, headers: { location: `https://www.example.org${to.pathname}` } });
+    });
+    for (const step of ['front', 'doors', 'scripts', 'links'] as const) {
+      asked = [];
+      const r = await look('example.org', step);
+      expect(asked.length, step).toBeLessThanOrEqual(44);
+      expect(r.outcome, `${step}: ${r.notes.join(' ')}`).toBe('done');
     }
   });
   it('refuses anything that isn’t an ordinary address on the public internet', async () => {

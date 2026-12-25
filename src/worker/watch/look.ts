@@ -28,6 +28,13 @@ export const familyOf = async (db: Db, row: Pick<Row, 'id' | 'businessId' | 'dom
   (await db.select({ code: t.websites.code }).from(t.websites).where(and(eq(t.websites.businessId, row.businessId), eq(t.websites.domain, row.domain), ne(t.websites.id, row.id)))).map((w) => w.code);
 
 /**
+ * Whether this code already belongs to a website in somebody's account. From then on, only the people in that account see
+ * past the front page. Without this, somebody who had left the business could carry on looking, if it was them who put the code up.
+ */
+export const inAnAccount = async (db: Db, host: string, code: string) =>
+  (await db.select({ id: t.websites.id }).from(t.websites).where(and(eq(t.websites.host, host), eq(t.websites.code, code))).limit(1)).length > 0;
+
+/**
  * Looks at one thing on a website that somebody has added, and works out what to write down. Saving is left to
  * the caller, so that it's saved together with a line in the record. `careful` is for when nobody's waiting: it
  * asks for a second look before saying something that may put itself right, such as a website being down.

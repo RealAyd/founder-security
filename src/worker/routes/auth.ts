@@ -309,6 +309,8 @@ export const identity = new Hono<App>()
     requireRecent(c);
     const input = await body(c, z.object({ email }));
     await limit(c, 'change-email', c.get('user').id, 5, 60);
+    // It may be somebody else's address, so it shares the count that stops an inbox being filled with codes.
+    await limit(c, 'code-email', input.email, 30, 60);
     await sendCode(c, input.email, 'change_email', c.get('user').id);
     return c.json({ ok: true });
   })

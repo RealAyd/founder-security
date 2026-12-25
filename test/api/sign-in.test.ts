@@ -74,6 +74,17 @@ describe('signing in with an emailed code', () => {
     expect(replies.at(-1)).toBe(429);
   });
 
+  it('counts the codes that prove a new address too, or a few accounts could fill somebody’s inbox', async () => {
+    const email = unique();
+    const replies = [];
+    for (let i = 0; i < 7; i += 1) {
+      const b = await new Browser().signIn();
+      for (let j = 0; j < 5; j += 1) replies.push((await b.post('/api/me/security/email', { email })).status);
+    }
+    expect(replies.filter((s) => s === 200)).toHaveLength(30);
+    expect(replies.at(-1)).toBe(429);
+  });
+
   it('counts a home or an office as one place, whichever of its addresses is used', async () => {
     const from = async (ip: string) => (await new Browser().send('POST', '/api/auth/code', { email: unique() }, { 'cf-connecting-ip': ip })).status;
     const replies = [];

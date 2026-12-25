@@ -14,7 +14,7 @@ import { grouped, headline, inRegister, isNew, lastLooked, LIMITS, NOT_PROOF, ur
 import { ASKS_WHO, ruleOf, wordsFor } from '../../shared/watch/rules.ts';
 import { ADDRESS_STATE, DEEPER_STEPS, type Found, HOW, lanesOf, needsDoing, type SiteProblem, type StepId, STEP_IDS, STEPS, stepsFor, toSeeAgain, type Website } from '../../shared/watch/types.ts';
 import { Icon } from '../../ui/icons.tsx';
-import { ProveIt } from '../../ui/prove.tsx';
+import { CoverItAll, onlyThisOne, ProveIt } from '../../ui/prove.tsx';
 import { readWebsite, type SavedWebsite } from '../../ui/saved-website.ts';
 import { SiteProblemFold } from '../../ui/site-problem.tsx';
 import { Terrace } from '../../ui/terrace.tsx';
@@ -136,7 +136,9 @@ function useLooks(site: Website) {
       if (no.code === 'no_code') return no.fields.clue as Clue;
       throw no;
     }
-    say('Found your code');
+    // The line on the page is still there, so that's what we found. They were asking about the record.
+    if (site.proof === 'page' && client.getQueryData<Workspace>(key)?.websites.find((w) => w.id === site.id)?.proof === 'page') return 'no_record';
+    say(site.proof ? 'Found your record' : 'Found your code');
     window.scrollTo({ top: 0 });
     document.querySelector('h1')?.focus({ preventScroll: true });
     void run(DEEPER_STEPS);
@@ -202,6 +204,11 @@ function TheWebsite({ site }: { site: Website }) {
           <ProveIt code={site.code} domain={site.domain} host={host} borrowed={site.borrowed} keeper={keeper} look={prove} />
         </Sect>
       )}
+      {can.manage && onlyThisOne(site) && (
+        <Sect id="cover" title={`Cover the rest of ${site.domain}`} note={`The line on your page only shows that ${host} is yours. Add this record, and we’ll look for test copies and forgotten sites under ${site.domain} too.`}>
+          <CoverItAll code={site.code} domain={site.domain} keeper={keeper} look={prove} />
+        </Sect>
+      )}
 
       {site.found.length > 0 && <Behind found={site.found} />}
 
@@ -241,7 +248,7 @@ function TheWebsite({ site }: { site: Website }) {
           </Sect>
           <Sect title="Take it off the list">
             <p>We stop looking, and delete what we found. Nothing on your website changes.</p>
-            <div className="row"><AskFirst look="plain" small label="Take it off" title={`Take ${host} off your list?`} confirm="Take it off" done="Taken off your list" work={async () => { await change('DELETE', `/websites/${site.id}`); void navigate('/app/websites'); }}><p>What we found, what’s been put right and your reasons for leaving things all go. The jobs about it leave your action plan too.</p></AskFirst></div>
+            <div className="row"><AskFirst look="plain" small label="Take it off" title={`Take ${host} off your list?`} confirm="Take it off" done="Taken off your list" work={async () => { await change('DELETE', `/websites/${site.id}`); void navigate('/app/websites'); }}><p>What we found, what’s been put right and your reasons for leaving things all go. The jobs about it leave your action plan too.</p>{site.proof && <p>Take our code off your website or its domain as well. While it’s there, it still shows us the website is yours.</p>}</AskFirst></div>
           </Sect>
         </>
       )}

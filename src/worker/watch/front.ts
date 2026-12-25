@@ -2,12 +2,10 @@ import { dayOf } from '../../shared/dates.ts';
 import type { Protection } from '../../shared/watch/rules.ts';
 import type { StepResult } from '../../shared/watch/types.ts';
 import { fromAddresses, fromGenerator, fromHeaders, fromHosts, fromLinks, wordpress } from './known.ts';
-import { AGENT, type Outside, readJson, type Reply } from './outside.ts';
+import { type Outside, readJson, type Reply } from './outside.ts';
 import { type Page, readPage, resolved } from './page.ts';
-import { isPage, Notes, sameSite, type Site, turnedAway } from './site.ts';
+import { asks, isPage, Notes, PAGE, sameSite, type Site, turnedAway } from './site.ts';
 
-/** Enough for almost every home page. Some hide their pictures inside it and run to several megabytes. */
-const PAGE = 250_000;
 const wait = (ms: number) => new Promise((done) => { setTimeout(done, ms); });
 
 /** One visit to the home page, the way anybody's browser would make it. */
@@ -15,10 +13,6 @@ export async function front(out: Outside, site: Site, today = dayOf()): Promise<
   const n = new Notes('front');
   const { host } = site;
   const stay = sameSite(host);
-
-  const rules = await out.visit(`https://${host}/robots.txt`, { stay, read: 20_000 });
-  const asked = robots(rules.reply?.status === 200 && !isPage(rules.reply) ? rules.reply.body : '');
-  if (asked.us) return n.missed('This website asks our checker to stay away, so we did.', true).result();
 
   let seen = await out.visit(`https://${host}/`, { stay, read: PAGE });
   // Everybody has a bad moment. We only call it broken if it happens twice.
@@ -62,7 +56,7 @@ export async function front(out: Outside, site: Site, today = dayOf()): Promise<
   if (!isPage(reply)) return n.missed('Your home page isn’t a web page we can read.').result();
 
   n.looked('hidden-from-search');
-  if (asked.everyone) n.problem('hidden-from-search');
+  if ((await asks(out, host)).everyone) n.problem('hidden-from-search');
   await read(n, out, reply, today, seen.trail);
   return n.result();
 }
@@ -95,12 +89,14 @@ async function read(n: Notes, out: Outside, reply: Reply, today: string, trail: 
   if (sample) n.problem('placeholder', { place: sample });
   if (/\bnoindex\b|^none$/i.test(`${page.meta('robots')} ${page.meta('googlebot')} ${headers.get('x-robots-tag') ?? ''}`.trim())) n.problem('hidden-from-search');
 
-  const local = page.tags.flatMap((t) => [t.at.href, t.at.src, t.at.action, t.at.content]).filter((v): v is string => /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?(?:\/|$)/i.test(v ?? ''));
-  if (local.length) n.problem('local-links', { more: [...new Set(local)].slice(0, 5) });
+  /** An address can have a key after its question mark, so that part's left behind. */
+  const bare = (list: string[]) => [...new Set(list.map((v) => { try { const u = new URL(v); return u.origin + u.pathname; } catch { return ''; } }))].filter(Boolean).slice(0, 5);
+  const local = page.tags.flatMap((t) => [t.at.href, t.at.src, t.at.action, t.at.content]).filter((v): v is string => /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?(?:[/?#]|$)/i.test(v ?? ''));
+  if (local.length) n.problem('local-links', { more: bare(local) });
   if (secure) {
     n.looked('mixed-content');
     const loose = page.tags.flatMap((t) => [t.name === 'script' || t.name === 'iframe' ? t.at.src : t.name === 'form' ? t.at.action : t.name === 'link' && /stylesheet/i.test(t.at.rel ?? '') ? t.at.href : '']).filter((v): v is string => /^http:\/\/(?!localhost|127\.)/i.test(v ?? ''));
-    if (loose.length) n.problem('mixed-content', { more: [...new Set(loose)].slice(0, 5) });
+    if (loose.length) n.problem('mixed-content', { more: bare(loose) });
   }
 
   const missing = protections(headers, secure);
@@ -151,7 +147,7 @@ async function versions(n: Notes, out: Outside, page: Page, body: string, header
     if (known?.state === 'eol' && ended && ended < today) n.problem('old-php', { place: php, more: [ended] });
   } else n.looked('old-php');
 
-  const wp = /^WordPress (\d+\.\d+(?:\.\d+)?)/i.exec(page.meta('generator'))?.[1] ?? /wp-(?:includes|emoji)[^"'\s]*[?&]ver=(\d+\.\d+(?:\.\d+)?)["'&]/.exec(body)?.[1];
+  const wp = /^WordPress (\d+\.\d+(?:\.\d+)?)/i.exec(page.meta('generator'))?.[1] ?? /wp-(?:includes|emoji)[^"'\s]{0,200}[?&]ver=(\d+\.\d+(?:\.\d+)?)["'&]/.exec(body)?.[1];
   if (!wp) { n.looked('old-wordpress'); return; }
   const { reply } = await out.ask('https://api.wordpress.org/core/version-check/1.7/', { read: 60_000 });
   const offers = readJson<{ offers?: { version?: string }[] }>(reply?.body ?? '')?.offers?.map((o) => String(o.version)) ?? [];
@@ -160,18 +156,4 @@ async function versions(n: Notes, out: Outside, page: Page, body: string, header
   const line = wp.split('.').slice(0, 2).join('.');
   const fixed = offers.find((o) => o.split('.').slice(0, 2).join('.') === line);
   if (fixed ? newer(fixed, wp) : offers.every((o) => newer(o, wp))) n.problem('old-wordpress', { place: wp, more: fixed ? [fixed] : [] });
-}
-
-/** Whether a website asks us by name to stay away, and whether it asks everybody to. */
-export function robots(text: string): { us: boolean; everyone: boolean } {
-  const shut = new Map<string, boolean>();
-  let names: string[] = [];
-  let naming = false;
-  for (const line of text.slice(0, 20_000).split(/\r?\n/)) {
-    const [, key = '', value = ''] = /^\s*([a-z-]+)\s*:\s*([^#]*)/i.exec(line) ?? [];
-    const what = key.toLowerCase();
-    if (what === 'user-agent') { if (!naming) names = []; naming = true; names.push(value.trim().toLowerCase()); }
-    else if (what) { naming = false; if ((what === 'disallow' && value.trim() === '/') || (what === 'allow' && /^\/?\*?$/.test(value.trim()))) for (const name of names) shut.set(name, what === 'disallow'); }
-  }
-  return { us: shut.get(AGENT.toLowerCase()) ?? false, everyone: shut.get('*') ?? false };
 }
