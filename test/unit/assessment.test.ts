@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { CHECKS, RACK_QUESTIONS } from '../../src/shared/assessment/checks.ts';
-import { cleanAnswers, evaluate, questionsFor, type Answers } from '../../src/shared/assessment/engine.ts';
+import { cleanAnswers, evaluate, notAsked, questionsFor, type Answers } from '../../src/shared/assessment/engine.ts';
 import { QUESTIONS, question, type QuestionId } from '../../src/shared/assessment/questions.ts';
-import { AREA_IDS, EMPTY_CONTEXT, type Context } from '../../src/shared/assessment/types.ts';
+import { AREA_IDS, AREAS, EMPTY_CONTEXT, type Context } from '../../src/shared/assessment/types.ts';
+import { checkReport } from '../../src/shared/reports.ts';
 
 const everyone: Context = { builtBy: 'cofounder', people: ['cofounder', 'developer', 'employees'], live: true, payments: true, mobile: true };
 const answerAll = (ids: readonly QuestionId[], pick: (id: QuestionId) => 'yes' | 'no' | 'unsure'): Answers => Object.fromEntries(ids.map((i) => [i, pick(i)]));
@@ -75,6 +76,20 @@ describe('results', () => {
   });
   it('says so when an area was not asked about', () => {
     expect(evaluate({ 'domain-control': 'yes' }, everyone, main).areas.find((a) => a.area === 'credentials')!.status).toBe('not_asked');
+  });
+  it('names what it left out, on the page and in the PDF, so a missing row isn’t taken for good news', () => {
+    for (const c of CHECKS) for (const who of [everyone, EMPTY_CONTEXT]) {
+      const answers = answerAll(questionsFor(c.questions, who).map((q) => q.id as QuestionId), opposite);
+      const r = evaluate(answers, who, c.questions);
+      const missing = r.areas.filter((a) => a.status === 'not_asked');
+      const [standing] = checkReport(c, answers, who).sections;
+      expect(standing!.blocks[0], c.id).toMatchObject({ rows: { length: AREA_IDS.length - missing.length } });
+      expect(standing!.blocks.slice(1), c.id).toEqual(missing.length ? [{ type: 'text', text: notAsked(r) }] : []);
+      for (const a of missing) expect(notAsked(r), c.id).toContain(AREAS[a.area].label.toLowerCase());
+    }
+    const alone = answerAll(main, opposite);
+    expect(notAsked(evaluate(alone, EMPTY_CONTEXT, main))).toBe('We didn’t ask about developer access, so this says nothing about it.');
+    expect(notAsked(evaluate(alone, everyone, main))).toBe('');
   });
   it('drops anything that is not a known question and answer', () => {
     expect(cleanAnswers({ 'domain-control': 'yes', 'mfa-email': '<script>', nonsense: 'yes', __proto__: { a: 1 } })).toEqual({ 'domain-control': 'yes' });

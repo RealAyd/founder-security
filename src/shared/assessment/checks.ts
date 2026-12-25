@@ -23,7 +23,7 @@ export const CHECKS: Check[] = [
     path: '/check',
     name: 'Founder Security Check',
     question: 'How exposed is my business?',
-    intro: 'Answer yes, no or not sure. You’ll see where you stand in six areas and the three things to fix first.',
+    intro: 'Answer yes, no or not sure. You’ll see where you stand, area by area, and the three things to fix first.',
     description: 'A free check for founders who build with AI. Find out who controls your accounts, code and data, and get a personal action plan in under three minutes.',
     learn: ['Whether you control your domain, hosting, code and data', 'Which passwords and keys need replacing', 'What would happen if a developer or co-founder left'],
     minutes: 'Under 3 minutes',

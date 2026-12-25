@@ -123,6 +123,7 @@ test('the free check goes from the key rack to a plan, a PDF and an account that
   expect(asked).toBeGreaterThan(15);
   await expect(page.getByRole('heading', { name: 'Here’s where you stand' })).toBeVisible();
   await expect(page.getByText('Nobody has tested your application')).toBeVisible();
+  await expect(page.getByText('We didn’t ask about developer access')).toBeVisible();
   await accessible(page); await fits(page);
   await page.setViewportSize(PHONE);
   await accessible(page); await fits(page);

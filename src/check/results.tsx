@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { type Check, CHECKS } from '../shared/assessment/checks.ts';
-import { type Answers, evaluate, gapStatement } from '../shared/assessment/engine.ts';
+import { type Answers, evaluate, gapStatement, notAsked } from '../shared/assessment/engine.ts';
 import { AREAS, type Context, EFFORTS, type Gap, type HelpOffer, STATUS } from '../shared/assessment/types.ts';
 import { plural } from '../shared/dates.ts';
 import { OFFERS } from '../shared/plans.ts';
@@ -38,6 +38,7 @@ export function Results({ check, answers, context, change, clear }: { check: Che
   const result = evaluate(answers, context, check.questions);
   const rest = result.gaps.slice(result.top.length);
   const areas = result.areas.filter((a) => a.status !== 'not_asked');
+  const leftOut = notAsked(result);
 
   const download = async () => {
     setPdf('working');
@@ -58,12 +59,12 @@ export function Results({ check, answers, context, change, clear }: { check: Che
         <p className="note">This is based only on your answers. Nobody has tested your application, so it can’t tell you that it’s secure.</p>
       </div></header>
 
-      <section className="part"><div className="wrap"><h2>Six areas</h2><div className="part-body">
+      <section className="part"><div className="wrap"><h2>Area by area</h2><div className="part-body">
         <table className="cells standing">
           <thead><tr><th scope="col">Area</th><th scope="col">Status</th><th scope="col">What it’s based on</th></tr></thead>
           <tbody>{areas.map((a) => <tr key={a.area}><th scope="row">{AREAS[a.area].label}<span className="hint">{AREAS[a.area].short}</span></th><td data-label="Status"><StatusLabel tone={a.status}>{STATUS[a.status].label}</StatusLabel></td><td data-label="Based on">{a.summary}</td></tr>)}</tbody>
         </table>
-        {areas.length < result.areas.length && <p className="quiet">This check doesn’t ask about {result.areas.filter((a) => a.status === 'not_asked').map((a) => AREAS[a.area].label.toLowerCase()).join(' or ')}.</p>}
+        {leftOut && <p className="quiet">{leftOut}</p>}
       </div></div></section>
 
       {result.top.length > 0 && (

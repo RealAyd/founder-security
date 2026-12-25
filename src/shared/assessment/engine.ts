@@ -1,3 +1,4 @@
+import { listOf } from '../dates.ts';
 import { findQuestion, question, type QuestionId } from './questions.ts';
 import { AREA_IDS, AREAS, type Answer, type AreaId, type Context, type Gap, type Question, type Result, type Status } from './types.ts';
 
@@ -59,6 +60,12 @@ export function evaluate(answers: Answers, ctx: Context, ids: readonly QuestionI
     strengths: asked.filter((q) => answers[q.id as QuestionId] === q.good),
     answered: asked.length,
   };
+}
+
+/** What a result says nothing about, for the screen and the PDF. Somebody could take a missing row for good news. */
+export function notAsked(result: Result): string {
+  const areas = result.areas.filter((a) => a.status === 'not_asked').map((a) => AREAS[a.area].label.toLowerCase());
+  return areas.length ? `We didn’t ask about ${listOf(areas, 'or')}, so this says nothing about ${areas.length === 1 ? 'it' : 'them'}.` : '';
 }
 
 /** Accepts only known questions and answers, so stored or imported data can never smuggle in anything else. */

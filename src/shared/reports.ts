@@ -1,6 +1,6 @@
 import { AREAS, EFFORTS, STATUS } from './assessment/types.ts';
 import { question } from './assessment/questions.ts';
-import { evaluate, gapStatement, type Answers } from './assessment/engine.ts';
+import { evaluate, gapStatement, notAsked, type Answers } from './assessment/engine.ts';
 import type { Check } from './assessment/checks.ts';
 import type { Context } from './assessment/types.ts';
 import { CATEGORIES } from './catalogue/categories.ts';
@@ -44,11 +44,12 @@ export function checkReport(check: Check, answers: Answers, ctx: Context, date =
   const result = evaluate(answers, ctx, check.questions);
   const action = (g: (typeof result.gaps)[number]): Block => ({ type: 'action', title: g.question.gap.title, meta: EFFORTS[g.question.gap.effort], why: `${gapStatement(g)} ${g.question.gap.why}`, steps: [...g.question.gap.steps] });
   const rest = result.gaps.slice(3);
+  const leftOut = notAsked(result);
   return {
     id: 'action-plan', title: 'Your security action plan', subject: check.name, date,
     summary: result.gaps.length ? `You answered ${plural(result.answered, 'question')} and we found ${plural(result.gaps.length, 'thing')} to act on.` : `You answered ${plural(result.answered, 'question')} and nothing in your answers needs action.`,
     sections: [
-      { title: 'Where you stand', blocks: [table([['Area', 32], ['Status', 29], ['What we based it on', 39]], result.areas.filter((a) => a.status !== 'not_asked').map((a) => [AREAS[a.area].label, STATUS[a.status].label, a.summary]), '')] },
+      { title: 'Where you stand', blocks: [table([['Area', 32], ['Status', 29], ['What we based it on', 39]], result.areas.filter((a) => a.status !== 'not_asked').map((a) => [AREAS[a.area].label, STATUS[a.status].label, a.summary]), ''), ...(leftOut ? [{ type: 'text' as const, text: leftOut }] : [])] },
       ...(result.top.length ? [{ title: result.top.length === 1 ? 'Do this first' : `Do these ${result.top.length} first`, blocks: result.top.map(action) }] : []),
       ...(rest.length ? [{ title: 'Then work through these', blocks: rest.map(action) }] : []),
       ...(result.strengths.length ? [{ title: 'Already in place, from your answers', blocks: [{ type: 'list' as const, items: result.strengths.map((q) => q.ok) }] }] : []),

@@ -67,7 +67,7 @@ function Excerpt() {
       <div className="wrap">
         <div className="excerpt-words">
           <h2>Three minutes from now, you’ll have this</h2>
-          <p>A clear view of six areas, and the three things to fix first. Each one says what is wrong, why it matters, how to put it right yourself and how long it usually takes.</p>
+          <p>A clear view of where you stand, area by area, and the three things to fix first. Each one says what is wrong, why it matters, how to put it right yourself and how long it usually takes.</p>
           <p>It’s based on your answers. We say so plainly, because a questionnaire can’t tell you whether an application is safe. That takes a person looking at it.</p>
           <p><a href="/sample-report">Read the full sample report</a></p>
         </div>
