@@ -6,7 +6,8 @@ import { askForTag, metaTag, recordValue } from '../../src/shared/watch/proof.ts
 import { ASKS_WHO, isRule, PROTECTIONS, RULE_IDS, RULES, wordsFor } from '../../src/shared/watch/rules.ts';
 import { seenAs } from '../../src/shared/watch/inputs.ts';
 import { inRegister, inShort, isNew } from '../../src/shared/watch/results.ts';
-import { DEEPER_STEPS, GROUPS, lanesOf, type Problem, PUBLIC_STEPS, type SiteProblem, STEP_IDS, STEPS, toSeeAgain, type Website } from '../../src/shared/watch/types.ts';
+import { DEEPER_STEPS, GROUPS, lanesOf, type Problem, PUBLIC_STEPS, type SiteProblem, type StepId, STEP_IDS, STEPS, toSeeAgain, type Website } from '../../src/shared/watch/types.ts';
+import { tryDoors } from '../../src/ui/try-doors.ts';
 
 describe('reading a web address', () => {
   it('takes what people type or paste', () => {
@@ -126,5 +127,47 @@ describe('a website in a list', () => {
   it('can tell that a problem has changed since it was on the screen', () => {
     expect(seenAs({ severity: 'high', place: '/.env' })).toBe(seenAs({ severity: 'high', place: '/.env' }));
     expect(new Set([seenAs({ severity: 'high', place: '/.env' }), seenAs({ severity: 'low', place: '/.env' }), seenAs({ severity: 'high', place: '/.env2' }), seenAs({ severity: 'high', place: '' })]).size).toBe(4);
+  });
+});
+
+describe('trying the doors, when one of them goes wrong', () => {
+  type No = { status: number; code: string; message: string };
+  const CUT_OFF: No = { status: 503, code: 'failed', message: 'Something went wrong on our side.' };
+  const TOO_MANY: No = { status: 429, code: 'too_many', message: 'Wait an hour.' };
+  /** Tries them all, with some that go wrong, and keeps what was asked for in order. */
+  const go = async (steps: readonly StepId[], wrong: Partial<Record<StepId, No>>) => {
+    const asked: StepId[] = [];
+    const unfinished = await tryDoors(steps, async (step) => { asked.push(step); await Promise.resolve(); if (wrong[step]) throw wrong[step]; }, (e) => e as No);
+    return { asked, unfinished };
+  };
+
+  it('has nothing to say when they all worked', async () => {
+    const { asked, unfinished } = await go(STEP_IDS, {});
+    expect(asked.toSorted()).toEqual(STEP_IDS.toSorted());
+    expect(unfinished).toBeNull();
+  });
+  it('carries on with the others when one goes wrong on our side', async () => {
+    const { asked, unfinished } = await go(STEP_IDS, { front: CUT_OFF, doors: CUT_OFF });
+    expect(asked.toSorted()).toEqual(STEP_IDS.toSorted());
+    expect(unfinished).toEqual({ why: CUT_OFF, left: ['front', 'doors'] });
+  });
+  it('doesn’t ask the database until the code that leads to it has been read', async () => {
+    const code = await go(STEP_IDS, { scripts: CUT_OFF });
+    expect(code.asked).not.toContain('data');
+    expect(code.asked).toContain('links');
+    expect(code.unfinished!.left).toEqual(['scripts', 'data']);
+    // What the code said isn't kept, so it has to be read again even when only the database went wrong.
+    expect((await go(STEP_IDS, { data: CUT_OFF })).unfinished!.left).toEqual(['scripts', 'data']);
+  });
+  it('stops when the reason would be the same behind every door', async () => {
+    for (const no of [TOO_MANY, { ...TOO_MANY, status: 0, code: 'offline' }]) {
+      const { asked, unfinished } = await go(DEEPER_STEPS, { doors: no });
+      expect(asked.toSorted()).toEqual(['addresses', 'doors']);
+      expect(unfinished).toEqual({ why: no, left: ['doors', 'scripts', 'data', 'links'] });
+    }
+  });
+  it('gives the reason that stopped it, whichever came first', async () => {
+    expect((await go(STEP_IDS, { records: CUT_OFF, front: TOO_MANY })).unfinished!.why).toBe(TOO_MANY);
+    expect((await go(STEP_IDS, { records: TOO_MANY, front: CUT_OFF })).unfinished!.why).toBe(TOO_MANY);
   });
 });

@@ -37,7 +37,7 @@ Run both before you say something works. Look at changed screens yourself, on a 
 - **Something serious:** call `requireRecent()`, so the person confirms it's them.
 - **A rule that has to hold**, such as a limit, the step something is at, or there always being an owner: check it as it's saved, with `onlyIf` on the `audit()` entry. Two people can press a button at once.
 - **Anything a stranger can call, or that sends an email or costs money:** call `limit()`. For strangers, do it before `body()`, so requests we turn down count too.
-- **Asking for anything outside:** use `Outside` from `src/worker/watch/outside.ts`, never `fetch`. It keeps us off private networks, and inside what Cloudflare's free plan allows one run: 50 requests, and a hundredth of a second of work.
+- **Asking for anything outside:** use `Outside` from `src/worker/watch/outside.ts`, never `fetch`. It keeps us off private networks, and to 44 requests a run.
 - **Something new to look for on a website:** the words go in `src/shared/watch/rules.ts`, and finding it goes in one of the steps in `src/worker/watch`. Say when we've really looked, with `looked()`. That's what lets the daily watch call a problem gone.
 - **Emails** never name an account, a weakness, a finding or what somebody can reach. They say something is waiting.
 - **Changing the database:** edit `src/worker/db/schema.ts`, run `npm run db:generate`, and commit the new file in `migrations`. Never edit one that's already been used.
@@ -56,7 +56,7 @@ British English, short sentences, contractions. Say "two-step sign-in", not MFA.
 - Headings we write use Besley. It has no ẹ or ọ, so anything a customer typed is always set in Public Sans, on screen and in PDFs.
 - Tests look at a made-up internet, `test/internet.ts`. To try the checker on something real, use a website of our own or one made for testing, such as example.com or badssl.com. Never anybody else's.
 - Tracing is off on purpose in `cloudflare.config.ts`. A trace would keep the email address of everybody who's looked up.
-- Cloudflare's free plan gives an account five timers, and each copy of this uses two.
+- Cloudflare's free plan gives an account five timers, and each copy of this uses two. It also stops requests that keep going over a hundredth of a second of work. Reading a website's public records takes about that long by itself, and the deeper looks take more, so real use needs the paid plan. Any look can be cut off: on the pages, `tryDoors()` carries on with the others, and the daily watch saves "didn't finish" first and replaces it at the end.
 - Development, unit tests and browser tests print emails instead of sending them. No other mode does.
 - On the private test copy (`APP_ENV` is `staging`) every request goes through the Worker, so nobody can walk round its front door in `src/worker/lib/door.ts`. On the live copy, Cloudflare hands out the pages without running our code. Never write the test copy's address or its code in a file Git keeps: this repository is public.
 - A Claude Code session in the cloud can put up the test copy, but not the live one, which has to go up from the founder's own computer. Cloudflare's store for pages wants a one-time pass for each file, and the session's connection replaces it with its own sign-in. That's why the test copy's pages travel inside its Worker (`scripts/pack-pages.ts`). If the founder has connected Cloudflare to the session, set `CLOUDFLARE_API_TOKEN` to any words, make `.env.staging` as README.md describes, and run `npm run deploy -- staging`.

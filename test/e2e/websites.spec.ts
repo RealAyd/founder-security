@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { addRecord, as, changeOutside, everySize, expect, founder, joins, NOT_THERE, press, said, signIn, someone, test, underNet } from './helpers.ts';
+import { addRecord, as, changeOutside, cutOff, everySize, expect, founder, joins, NOT_THERE, press, said, signIn, someone, test, underNet } from './helpers.ts';
 
 /* These look at the pretend internet in test/internet.ts. Nothing here touches a real website. */
 
@@ -145,6 +145,32 @@ test('somebody who proved one address can have us look at the rest of the domain
 
   await press(page, 'Take it off');
   await expect(page.getByRole('dialog')).toContainText('Take our code off your website or its domain as well');
+});
+
+test('a look that goes wrong on our side leaves the others alone, and can be tried again by itself', async ({ page, context }) => {
+  await founder(context);
+  await underNet(context, 'barn');
+  const looks = await cutOff(page, '**/websites/*/check', 'scripts');
+  await page.goto('/app/websites');
+  await page.getByLabel('Your website’s address').fill('barn.example.net');
+  await press(page, 'Check it');
+  await page.waitForURL('**/app/websites/web_*');
+  await addRecord(context, 'example.net', await code(page));
+  await press(page, 'Look for my code');
+  const trouble = page.locator('.note.is-error');
+  // The public records were read as it was added.
+  await expect.poll(() => looks.asked.toSorted()).toEqual(['addresses', 'doors', 'front', 'links', 'scripts']);
+  await expect(page.locator('[data-door=waiting]')).toHaveCount(2);
+  await expect(trouble).toContainText('Something went wrong on our side.');
+  await everySize(page);
+
+  looks.steps = [];
+  looks.asked.length = 0;
+  await press(page, 'Try again');
+  await expect(page.locator('[data-door=waiting]')).toHaveCount(0);
+  await expect(trouble).toHaveCount(0);
+  expect(looks.asked).toEqual(['scripts', 'data']);
+  await expect(page.getByText('We didn’t see a Supabase or Firebase database in your website’s code')).toBeVisible();
 });
 
 test('something that’s been fixed is seen to be fixed, and a code that’s gone is noticed', async ({ page, context }) => {

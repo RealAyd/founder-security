@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
-import { addRecord, everySize, expect, NOT_THERE, press, test, underNet } from './helpers.ts';
+import { addRecord, cutOff, everySize, expect, NOT_THERE, press, test, underNet } from './helpers.ts';
 
 /* These look at the pretend internet in test/internet.ts. Nothing here touches a real website. */
 
@@ -138,4 +138,59 @@ test('if we can’t be reached half way, it says so and can be picked up again',
   await page.unroute('**/api/website-check');
   await press(page, 'Try again');
   await expect(page.getByRole('heading', { level: 1, name: 'We found 13 things to put right' })).toBeVisible();
+});
+
+test('a door that goes wrong on our side doesn’t stop the others, and only that one is tried again', async ({ page, context }) => {
+  await underNet(context, 'forge');
+  const looks = await cutOff(page, '**/api/website-check', 'front');
+  const trouble = page.locator('.note.is-error');
+  await page.goto('/website-check');
+  // Nothing wrong with the half we saw isn't nothing wrong.
+  await check(page, 'example.org');
+  await expect(page.getByRole('heading', { level: 1, name: 'We didn’t finish looking at example.org' })).toBeVisible();
+  await expect(trouble).toContainText('Something went wrong on our side. Try again in a minute.');
+  await everySize(page);
+  await press(page, 'Clear this and check another website');
+  await expect(trouble).toHaveCount(0);
+
+  // They can still show us it's theirs. Then we go on to everything that's missing.
+  await check(page, 'forge.example.net');
+  await expect(trouble).toBeVisible();
+  await addRecord(context, 'example.net', `founder-security=${(await saved(page))!.code}`);
+  looks.steps = ['scripts'];
+  looks.asked.length = 0;
+  await press(page, 'Look for my code');
+  await expect.poll(() => looks.asked.toSorted()).toEqual(['addresses', 'doors', 'front', 'links', 'scripts']);
+  await expect(page.locator('[data-door=waiting]')).toHaveCount(2);
+  await expect(trouble).toBeVisible();
+  await everySize(page);
+
+  looks.steps = [];
+  looks.asked.length = 0;
+  await press(page, 'Try again');
+  await expect(page.locator('[data-door=waiting]')).toHaveCount(0);
+  await expect(trouble).toHaveCount(0);
+  expect(looks.asked).toEqual(['scripts', 'data']);
+  // What the code said about the database was passed on.
+  await expect(page.getByText('We didn’t see a Supabase or Firebase database in your website’s code')).toBeVisible();
+});
+
+test('when the code has gone, it’s there to be put back', async ({ page, context }) => {
+  await underNet(context, 'kiln');
+  await page.goto('/website-check');
+  await check(page, 'kiln.example.net');
+  await expect(page.locator('#prove')).toBeVisible();
+  const { code } = (await saved(page))!;
+  await underNet(context, 'kiln', `<meta name="founder-security" content="${code}">`);
+  await press(page, 'Look for my code');
+  await expect(page.locator('#cover')).toBeVisible();
+  await underNet(context, 'kiln');
+  await press(page, 'Look again at everything');
+  await expect(page.locator('.note.is-error')).toContainText('Your code isn’t on the website, so we stopped there. Put it back, then try again.');
+  await expect(page.locator('#prove')).toContainText(code);
+  await everySize(page);
+  await underNet(context, 'kiln', `<meta name="founder-security" content="${code}">`);
+  await press(page, 'Try again');
+  await expect(page.locator('#cover')).toBeVisible();
+  await expect(page.locator('.note.is-error')).toHaveCount(0);
 });

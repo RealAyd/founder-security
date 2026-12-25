@@ -21,9 +21,9 @@ const BUSY = 5 * MINUTE;
 const EMAIL_GAP = 6 * 60 * MINUTE;
 
 /**
- * The daily watch. It runs every minute and looks at one thing on one website, so that each run stays inside what
- * Cloudflare's free plan allows. A website gets all of its looks once a day. People who've paid go first, then whichever
- * has waited longest, so that nobody can crowd them out with free accounts.
+ * The daily watch. It runs every minute and looks at one thing on one website, or at as many as `watchLooks` in
+ * settings.ts says. A website gets all of its looks once a day. People who've paid go first, then whichever has waited
+ * longest, so that nobody can crowd them out with free accounts.
  */
 export async function doRounds(env: AppEnv, now = Date.now(), looks = Number(env.WATCH_LOOKS) || 1): Promise<number> {
   const db = connect(env.DB);

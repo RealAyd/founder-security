@@ -32,8 +32,8 @@ export const shown = ({ name, title, domain, on, added, people, kinds, source, s
 export const haveList = async (db: Db) => (await db.select({ name: t.breaches.name }).from(t.breaches).where(eq(t.breaches.compared, true)).limit(1)).length > 0;
 
 /**
- * Brings our copy up to date. Reading the whole list takes more than half of what Cloudflare's free plan allows one
- * run, so we ask for the newest name first, and only go on when we haven't got it. It's never done alongside anything else.
+ * Brings our copy up to date. Reading the whole list is a lot of work, so we ask for the newest name first, and only go
+ * on when we haven't got it. It's never done alongside anything else.
  */
 export async function refreshList(env: AppEnv): Promise<'same' | 'new' | 'couldnt'> {
   const db = connect(env.DB);

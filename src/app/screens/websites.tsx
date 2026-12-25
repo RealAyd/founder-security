@@ -12,13 +12,14 @@ import type { Clue } from '../../shared/watch/proof.ts';
 import { websiteReport } from '../../shared/watch/report.ts';
 import { grouped, headline, inRegister, isNew, lastLooked, LIMITS, NOT_PROOF, urgency } from '../../shared/watch/results.ts';
 import { ASKS_WHO, ruleOf, wordsFor } from '../../shared/watch/rules.ts';
-import { ADDRESS_STATE, DEEPER_STEPS, type Found, HOW, lanesOf, needsDoing, type SiteProblem, type StepId, STEP_IDS, STEPS, stepsFor, toSeeAgain, type Website } from '../../shared/watch/types.ts';
+import { ADDRESS_STATE, DEEPER_STEPS, type Found, HOW, needsDoing, type SiteProblem, type StepId, STEP_IDS, STEPS, stepsFor, toSeeAgain, type Website } from '../../shared/watch/types.ts';
 import { Icon } from '../../ui/icons.tsx';
 import { CoverItAll, onlyThisOne, ProveIt } from '../../ui/prove.tsx';
 import { readWebsite, type SavedWebsite } from '../../ui/saved-website.ts';
 import { SiteProblemFold } from '../../ui/site-problem.tsx';
 import { Terrace } from '../../ui/terrace.tsx';
-import { type ApiError, asProblem } from '../api.ts';
+import { tryDoors, type Unfinished } from '../../ui/try-doors.ts';
+import { asProblem } from '../api.ts';
 import { ActButton, Button, Problem, say, Toggle, useAct } from '../parts/act.tsx';
 import { AskFirst } from '../parts/dialog.tsx';
 import { AreaField, FormBox, TextField, useForm } from '../parts/form.tsx';
@@ -88,8 +89,9 @@ function useLooks(site: Website) {
   const { ws, can, change } = useInside();
   const client = useQueryClient();
   const [trying, setTrying] = useState<StepId[]>([]);
-  const [stopped, setStopped] = useState<{ why: ApiError; rest: StepId[] } | null>(null);
+  const [stopped, setStopped] = useState<Unfinished | null>(null);
   const busy = useRef(new Set<StepId>());
+  const tried = useRef(new Set<StepId>());
   const path = `/websites/${site.id}`;
   const key = ['workspace', ws.business.id];
   const alive = useRef(true);
@@ -98,36 +100,25 @@ function useLooks(site: Website) {
   const run = async (wanted: readonly StepId[]) => {
     const steps = wanted.filter((s) => !busy.current.has(s));
     if (!steps.length) return;
-    for (const s of steps) busy.current.add(s);
+    for (const s of steps) { busy.current.add(s); tried.current.add(s); }
     setStopped(null);
-    const rest = new Set(steps);
-    let why: ApiError | null = null;
-    await Promise.all(lanesOf(steps).map(async (lane) => {
-      for (const step of lane) {
-        if (why) return;
-        setTrying((t) => [...t, step]);
-        try {
-          await change('POST', `${path}/check`, { step });
-          rest.delete(step);
-        } catch (error) {
-          const no = asProblem(error);
-          // The code went while we were looking. The page says so itself, once it's up to date.
-          if (no.code !== 'not_proved') why = no;
-          return;
-        } finally { setTrying((t) => t.filter((s) => s !== step)); }
-      }
-    }));
+    const unfinished = await tryDoors(steps, async (step) => {
+      setTrying((t) => [...t, step]);
+      try { await change('POST', `${path}/check`, { step }); } finally { setTrying((t) => t.filter((s) => s !== step)); }
+    }, asProblem);
     for (const s of steps) busy.current.delete(s);
     // Side by side, an older answer can be the last to arrive.
     await client.invalidateQueries({ queryKey: key });
-    if (why) setStopped({ why, rest: [...rest] });
+    // If the code went while we were looking, the page says so itself, once it's up to date.
+    if (unfinished?.why.code !== 'not_proved') setStopped(unfinished);
   };
 
   // Whatever hasn't been looked at yet is looked at now, without being asked. The code may be found on the way, and then there's more.
+  // If one goes wrong, the page says so, and it's for them to try again.
   const missing = can.manage ? stepsFor(site).filter((s) => !site.steps[s]).join() : '';
   const start = useRef(run);
   useEffect(() => { start.current = run; });
-  useEffect(() => { if (missing) void start.current(missing.split(',') as StepId[]); }, [missing]);
+  useEffect(() => { if (missing) void start.current((missing.split(',') as StepId[]).filter((s) => !tried.current.has(s))); }, [missing]);
 
   /** Goes on to the other five as soon as the code is there. */
   const prove = async (): Promise<Clue | null> => {
@@ -174,7 +165,7 @@ function TheWebsite({ site }: { site: Website }) {
   const at = lastLooked(site);
   const busy = trying.length > 0;
   const lost = !site.proof && DEEPER_STEPS.some((s) => steps[s]);
-  const verdict = open.length ? `${headline(open)}. ${urgency(open)}` : left.length ? 'There’s nothing else to put right.' : `${headline([])}.`;
+  const verdict = open.length ? `${headline(open)}. ${urgency(open)}` : stopped ? 'We didn’t finish looking.' : left.length ? 'There’s nothing else to put right.' : `${headline([])}.`;
   const notes = [...new Set(STEP_IDS.flatMap((s) => steps[s]?.notes ?? []))];
   const keeper = (site.found.find((f) => f.how === 'records') ?? site.found.find((f) => f.how === 'registrar'))?.name;
   const domain = ([['Registered with', facts.registrar], ['Runs out on', facts.expiresOn && formatDay(facts.expiresOn)], ['Records kept at', facts.nameservers?.join(', ')], ['Email goes to', facts.mail?.join(', ')]] as const).filter(([, words]) => words);
@@ -185,9 +176,9 @@ function TheWebsite({ site }: { site: Website }) {
       intro={<><p>{busy ? 'We’re looking at it now.' : verdict}</p>{at && <p className="quiet">Last looked at <When at={at} />. {site.watch ? 'We look again every day.' : 'We don’t look again unless you ask.'}</p>}</>}
       actions={can.manage && <><Button busy={busy} onClick={() => void run(stepsFor(site))}>{busy ? 'Checking' : 'Check again'}</Button><ActButton look="plain" work={pdf} done="PDF saved to your downloads"><Icon name="file" />Download as a PDF</ActButton></>}>
       <div className="stack is-roomy">
-        <p className="sr" role="status">{busy ? '' : at && `Finished. ${verdict}`}</p>
+        <p className="sr" role="status">{busy ? '' : at && `${stopped ? '' : 'Finished. '}${verdict}`}</p>
         <Terrace check={{ steps, problems: open, left, proved: Boolean(site.proof), trying }} />
-        {stopped && <div className="note is-error stack" role="alert"><p>{stopped.why.message}</p><Button look="link" onClick={() => void run(stopped.rest)}>Try again</Button></div>}
+        {stopped && <div className="note is-error stack" role="alert"><p>{stopped.why.message}</p><Button look="link" onClick={() => void run(stopped.left)}>Try again</Button></div>}
         {!busy && facts.movedTo && <MovedOn from={host} to={facts.movedTo} />}
         {lost ? <p className="note is-warning">Your code isn’t on {host} any more, so we’ve stopped looking behind the last five. What we found there before is still below. {can.manage && <a href="#prove">Put your code back</a>}</p>
           : !site.proof && !busy && (can.manage ? <p><a href="#prove">Show us it’s yours, and we’ll try the other five</a></p> : <p className="quiet">An owner or administrator can show us it’s yours, and then we’ll try the other five.</p>)}

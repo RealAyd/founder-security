@@ -15,8 +15,8 @@ export const someone = (name = 'founder') => `${name}-${process.pid.toString(36)
 /** Each browser comes from an address of its own, as visitors do, so the limits on sign-in stay switched on. */
 const address = () => `198.51.${Math.floor(Math.random() * 256)}.${Math.floor(Math.random() * 256)}`;
 
-/** A page may be told "no" by the server. Anything else in the console is a fault, including whatever the security headers block. */
-const REFUSAL = /Failed to load resource: the server responded with a status of 4\d\d/;
+/** A page may be told "no" by the server, or be cut off (503) by a test that means to. Anything else in the console is a fault, including whatever the security headers block. */
+const REFUSAL = /Failed to load resource: the server responded with a status of (?:4\d\d|503)/;
 function listen(context: BrowserContext, faults: string[]) {
   context.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !REFUSAL.test(m.text())) faults.push(`${m.page()?.url()}: ${m.text()}`); });
   context.on('weberror', (e) => { faults.push(e.error().message); });
@@ -158,6 +158,17 @@ export const underNet = (context: BrowserContext, name: string, line = '') => ch
   names: { [`A ${name}.example.net`]: ['203.0.114.71'], 'A staging.example.net': ['203.0.114.72'] },
   pages: Object.fromEntries([[name, line], ['staging', '']].map(([at, head]) => [`${at}.example.net/`, { type: 'text/html', body: `<!doctype html><html><head><title>Fern Studio</title>${head}</head><body><h1>Fern Studio</h1></body></html>` }])),
 });
+
+/** Answers some of the looks the way Cloudflare does when it cuts one of our runs off, with a page of its own. Keeps what was asked for. */
+export async function cutOff(page: Page, address: string, ...steps: string[]) {
+  const now = { steps, asked: [] as string[] };
+  await page.route(address, (r) => {
+    const { step } = r.request().postDataJSON() as { step: string };
+    now.asked.push(step);
+    return now.steps.includes(step) ? r.fulfill({ status: 503, contentType: 'text/html', body: '<h1>Error 1102</h1>' }) : r.continue();
+  });
+  return now;
+}
 
 export const press = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' }).click();
 /** The short message that appears after something is done. */

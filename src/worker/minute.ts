@@ -8,7 +8,7 @@ import { doRounds } from './watch/rounds.ts';
 const LIST_EVERY = 360;
 const UNTIL_WE_HAVE_IT = 10;
 
-/** Every minute. Each run does one kind of thing, because that's as much as Cloudflare's free plan has room for. */
+/** Every minute. Each run does one kind of thing, so if Cloudflare cuts it off, nothing else goes with it. */
 export async function everyMinute(env: AppEnv, now = Date.now()) {
   const minute = Math.floor(now / MINUTE);
   if (minute % LIST_EVERY === 0 || (minute % UNTIL_WE_HAVE_IT === 0 && !(await haveList(connect(env.DB))))) return void await refreshList(env);

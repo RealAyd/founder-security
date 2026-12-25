@@ -87,7 +87,7 @@ The pages promise these things on your behalf. They're a sensible start, but you
 
 Do this on your own computer. A Claude Code session in the cloud can put up the private test copy, but not this one.
 
-You need a [Cloudflare](https://dash.cloudflare.com) account that has your domain in it. The Workers Paid plan is worth having: it raises the daily limits, and lets you take the database back to any minute of the last 30 days instead of 7.
+You need a [Cloudflare](https://dash.cloudflare.com) account that has your domain in it, on the [Workers Paid plan](https://developers.cloudflare.com/workers/platform/pricing/), which starts at $5 a month. Looking at a website takes more work than the free plan allows for one request, so on that plan Cloudflare can stop some of the looks before they finish. The paid plan also raises the daily limits, and lets you take the database back to any minute of the last 30 days instead of 7. A copy keeps the limits it went up with, so if you change plans later, put it up again.
 
 1. **Sign in.**
 
@@ -143,7 +143,7 @@ Refunds are made in Stripe, then recorded in the staff console.
 
 ### How many websites it can watch
 
-Each website needs seven looks a day, and `watchLooks` in `settings.ts` says how many looks are taken each minute. Cloudflare's free plan has room for one, which is about 200 websites. Past that, websites wait longer than a day, and the ones with a paid plan go first. When you get there, move to the Workers Paid plan and change it to 10. A very large website can also need more than the free plan's time for one look. When that happens, its page says that we didn't finish.
+Each website needs seven looks a day, and `watchLooks` in `settings.ts` says how many looks are taken each minute. One is enough for about 200 websites. Past that, websites wait longer than a day, and the ones with a paid plan go first. When you get there, change it to 10. If Cloudflare stops a look before it finishes, the website's page says so, and the watch goes on to the next one.
 
 ## Changing it afterwards
 

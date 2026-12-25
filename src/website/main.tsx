@@ -2,10 +2,11 @@ import '../styles/site.css';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { plainHost, readAddress } from '../shared/watch/address.ts';
 import type { Clue } from '../shared/watch/proof.ts';
-import { DEEPER_STEPS, lanesOf, PUBLIC_STEPS, STEP_IDS, type StepId, type StepResult } from '../shared/watch/types.ts';
+import { PUBLIC_STEPS, STEP_IDS, type StepId, type StepResult, STEPS } from '../shared/watch/types.ts';
 import { forgetWebsite, newCheck, readWebsite, type SavedWebsite, saveWebsite } from '../ui/saved-website.ts';
-import { Refused, send } from '../ui/send.ts';
+import { type Refused, send } from '../ui/send.ts';
 import { takeOver } from '../ui/take-over.tsx';
+import { tryDoors, type Unfinished } from '../ui/try-doors.ts';
 import { Results } from './results.tsx';
 import { AddressForm, StartScreen } from './start.tsx';
 
@@ -17,7 +18,7 @@ const NOT_THIS_ONE = ['not_a_website', 'nothing_there', 'ourselves', 'invalid'];
 function App({ typed, asked }: { typed: string; asked: string }) {
   const [check, setCheck] = useState<SavedWebsite | null>(readWebsite);
   const [trying, setTrying] = useState<StepId[]>([]);
-  const [trouble, setTrouble] = useState('');
+  const [trouble, setTrouble] = useState<Unfinished | null>(null);
   const [address, setAddress] = useState({ start: typed || asked, problem: '' });
   const latest = useRef(check);
   const page = useRef<HTMLDivElement>(null);
@@ -28,32 +29,27 @@ function App({ typed, asked }: { typed: string; asked: string }) {
 
   const run = async (steps: readonly StepId[], begin: SavedWebsite) => {
     const { host, visitor } = begin;
-    let stopped: Refused | null = null;
-    setTrouble('');
+    let sealed: string | null = null;
+    setTrouble(null);
     keep(begin);
     top();
-    await Promise.all(lanesOf(steps).map(async (lane) => {
-      let sealed: string | null = null;
-      for (const step of lane) {
-        if (stopped) return;
-        setTrying((t) => [...t, step]);
-        try {
-          const reply: Reply = await send<Reply>('/api/website-check', { address: host, visitor, step, ...(sealed ? { sealed } : {}) });
-          sealed = reply.sealed ?? sealed;
-          const c = latest.current!;
-          keep({ ...c, domain: reply.domain, borrowed: reply.borrowed, code: reply.code, proof: reply.proof ?? c.proof, steps: { ...c.steps, [step]: reply.result } });
-        } catch (error) {
-          const no = error as Refused;
-          const c = latest.current!;
-          // One door can stay shut to us without that being the end of it.
-          if (no.code === 'whole_domain') keep({ ...c, steps: { ...c.steps, [step]: { step, outcome: 'couldnt', problems: [], checked: [], notes: [no.message], found: [], facts: {} } } });
-          else stopped = no;
-          if (no.code === 'not_proved' || no.code === 'in_an_account') keep({ ...c, proof: null });
-        } finally { setTrying((t) => t.filter((s) => s !== step)); }
-      }
-    }));
-    const no = stopped as Refused | null;
-    if (no && NOT_THIS_ONE.includes(no.code)) { keep(null); setAddress({ start: host, problem: no.message }); } else if (no) setTrouble(no.message);
+    const unfinished = await tryDoors(steps, async (step) => {
+      setTrying((t) => [...t, step]);
+      try {
+        const reply: Reply = await send<Reply>('/api/website-check', { address: host, visitor, step, ...(sealed ? { sealed } : {}) });
+        sealed = reply.sealed ?? sealed;
+        const c = latest.current!;
+        keep({ ...c, domain: reply.domain, borrowed: reply.borrowed, code: reply.code, proof: reply.proof ?? c.proof, steps: { ...c.steps, [step]: reply.result } });
+      } catch (error) {
+        const no = error as Refused;
+        const c = latest.current!;
+        if (no.code === 'not_proved' || no.code === 'in_an_account') keep({ ...c, proof: null });
+        // One door can stay shut to us without that being the end of it.
+        if (no.code !== 'whole_domain') throw no;
+        keep({ ...c, steps: { ...c.steps, [step]: { step, outcome: 'couldnt', problems: [], checked: [], notes: [no.message], found: [], facts: {} } } });
+      } finally { setTrying((t) => t.filter((s) => s !== step)); }
+    }, (error) => error as Refused);
+    if (unfinished && NOT_THIS_ONE.includes(unfinished.why.code)) { keep(null); setAddress({ start: host, problem: unfinished.why.message }); } else setTrouble(unfinished);
   };
 
   const start = (words: string) => {
@@ -71,12 +67,14 @@ function App({ typed, asked }: { typed: string; asked: string }) {
     if (!proof) return clue;
     // The line on the page is still there, so that's what we found. They were asking about the record.
     if (proof === 'page' && c.proof === 'page') return 'no_record';
-    void run(DEEPER_STEPS, { ...c, proof });
+    void run(STEP_IDS.filter((s) => STEPS[s].proof || !c.steps[s]), { ...c, proof });
     return null;
   };
   const again = () => { const c = latest.current!; void run(c.proof ? STEP_IDS : PUBLIC_STEPS, { ...c, at: new Date().toISOString(), steps: {} }); };
-  const instead = (host: string) => { setTrouble(''); start(host); };
-  const change = (words = '') => { setTrouble(''); keep(null); setAddress({ start: words, problem: '' }); top(); };
+  /** Only what wasn't finished, so that a second go doesn't undo the first. */
+  const finish = () => void run(trouble!.left, latest.current!);
+  const instead = (host: string) => { setTrouble(null); start(host); };
+  const change = (words = '') => { setTrouble(null); keep(null); setAddress({ start: words, problem: '' }); top(); };
 
   // Arriving from the box on the home page, they've already typed it.
   useEffect(() => {
@@ -91,7 +89,7 @@ function App({ typed, asked }: { typed: string; asked: string }) {
 
   return (
     <div ref={page}>
-      {check ? <Results check={check} trying={trying} trouble={trouble} look={look} again={again} instead={instead} change={change} />
+      {check ? <Results check={check} trying={trying} trouble={trouble} look={look} again={again} finish={finish} instead={instead} change={change} />
         : <StartScreen form={<AddressForm key={address.start} start={address.start} problem={address.problem} onSubmit={submit} />} />}
     </div>
   );
