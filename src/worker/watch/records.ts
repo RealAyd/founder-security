@@ -77,7 +77,8 @@ export async function records(out: Outside, site: Site, today = dayOf()): Promis
     n.looked('no-dmarc', 'dmarc-broken', 'dmarc-watching');
     const said = policy.answers.filter((t) => /^v=DMARC1\b/i.test(t));
     const asks = /;\s*p\s*=\s*(none|quarantine|reject)\b/i.exec(said[0] ?? '')?.[1]?.toLowerCase();
-    if (!said.length) n.problem('no-dmarc', { more: silent });
+    // The record covers the whole domain, so it's the domain we name and not, say, www.
+    if (!said.length) n.problem('no-dmarc', { place: domain, more: silent });
     else if (said.length > 1) n.problem('dmarc-broken', { more: ['twice'] });
     else if (!asks) n.problem('dmarc-broken', { more: ['mistake'] });
     else if (asks === 'none') n.problem('dmarc-watching');

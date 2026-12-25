@@ -105,7 +105,7 @@ export const RULES = {
   }),
   'no-dmarc': rule({
     step: 'records', group: 'open', severity: 'medium', area: 'authentication', effort: 'minutes',
-    title: (_, host) => `Anyone can send email that looks like it’s from ${host}`,
+    title: (p, host) => `Anyone can send email that looks like it’s from ${p.place || host}`,
     why: () => 'There’s no DMARC record, which is how you tell other email services to refuse fakes. It’s how customers end up with a false invoice that seems to come from you.',
     fix: (p) => (nth(p, 0) === 'no-email'
       ? ['This domain doesn’t receive email, so you can refuse all of it.', 'Where your domain’s records are kept, add a TXT record named _dmarc with the value: v=DMARC1; p=reject', 'If you do send email from it, use p=none first and check your own email still arrives.']

@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:workers';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { wordsFor } from '../../src/shared/watch/rules.ts';
 import type { StepId, StepResult } from '../../src/shared/watch/types.ts';
 import type { AppEnv } from '../../src/worker/env.ts';
 import { Outside } from '../../src/worker/watch/outside.ts';
@@ -38,6 +39,11 @@ describe('the public records', () => {
     expect(find(r, 'domain-expiry')).toMatchObject({ severity: 'high', more: ['Namecheap', 'soon'] });
     expect(r.facts).toMatchObject({ registrar: 'Namecheap', nameservers: ['dns1.registrar-servers.com', 'dns2.registrar-servers.com'], mail: ['smtp.google.com'] });
     expect(r.found.map((f) => f.name)).toEqual(expect.arrayContaining(['Namecheap', 'Google Workspace', 'Stripe', 'Resend']));
+  });
+  it('names the domain when it’s the domain’s email that can be faked, and not www', async () => {
+    internet.names['A www.example.com'] = ['203.0.114.9'];
+    const fake = find(await look('www.example.com', 'records'), 'no-dmarc')!;
+    expect(wordsFor(fake, 'www.example.com').title).toBe('Anyone can send email that looks like it’s from example.com');
   });
   it('finds nothing wrong when nothing is', async () => {
     const r = await look('example.org', 'records');

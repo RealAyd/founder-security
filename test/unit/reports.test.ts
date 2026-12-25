@@ -115,6 +115,21 @@ describe('what an AI model may see', () => {
     expect(text).not.toMatch(/larkrise|\.env|settings file|open-file/i);
     expect(view.refs.T1!.label).toBe(job.title);
   });
+  it('has words of its own for every job about an account', () => {
+    const ws = sampleWorkspace();
+    const [base] = ws.assets;
+    const as = (id: string, more: Partial<typeof base>) => ({ ...base!, id, name: id, ...more });
+    ws.assets = [
+      as('ast_1', { owner: 'other', hacked: { name: 'Larkrise', title: 'Larkrise', domain: 'larkrise.example', on: '2026-11-01', kinds: ['Passwords'], sure: true } }), as('ast_2', { twoStep: 'off' }), as('ast_3', { storage: 'elsewhere' }),
+      as('ast_4', { recovery: 'not_ready' }), as('ast_5', { twoStep: 'unknown', recovery: 'unknown', storage: 'unknown' }), as('ast_6', { renewsOn: addDays(today, 3) }),
+    ];
+    const jobs = deriveTasks(ws, today).filter((t) => t.key.startsWith('asset:'));
+    expect([...new Set(jobs.map((j) => j.key.split(':')[2]))].sort()).toEqual(['confirm', 'hacked', 'owner', 'recovery', 'renewal', 'storage', 'two-step']);
+    ws.tasks = jobs.map((j, i) => ({ ...ws.tasks[0]!, id: `tsk_${i}`, ruleKey: j.key, title: j.title, why: j.why, steps: j.steps, priority: j.priority, assetId: j.assetId, personId: null, link: j.link, status: 'open' as const }));
+    const text = assistantView(ws, today, true).lines.join('\n');
+    expect(text).toContain('open task: act on a reported break-in at the provider for [A');
+    expect(text).not.toMatch(/open task: a task|Larkrise/);
+  });
   it('contains nothing the secret guard would stop', () => {
     expect(findSecrets(assistantView(sampleWorkspace(), today, true).lines.join('\n'))).toEqual([]);
   });

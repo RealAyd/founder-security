@@ -183,7 +183,7 @@ function describeTask(key: string | null, asset?: string | null, person?: string
   const who = person ? ` [${person}]` : '';
   const [group, id, rule] = (key ?? '').split(':');
   if (group === 'fact') return findQuestion(id!)?.gap.title ?? 'a general task';
-  if (group === 'asset') return `${{ owner: 'move into business control', 'two-step': 'turn on two-step sign-in', storage: 'move the password into a password manager', recovery: 'set up account recovery', confirm: 'confirm missing details', renewal: 'renew before it lapses' }[rule!] ?? 'a task'}${on}`;
+  if (group === 'asset') return `${{ owner: 'move into business control', 'two-step': 'turn on two-step sign-in', storage: 'move the password into a password manager', recovery: 'set up account recovery', confirm: 'confirm missing details', renewal: 'renew before it lapses', hacked: 'act on a reported break-in at the provider' }[rule!] ?? 'a task'}${on}`;
   if (group === 'person') return `${rule === 'leaving' ? 'plan the departure of' : 'review the access of'}${who}`;
   if (group === 'access') return `remove expired access of${who}${on}`;
   if (group === 'offboarding') return `finish offboarding${who}`;
