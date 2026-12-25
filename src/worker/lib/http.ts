@@ -40,6 +40,18 @@ export const openDatabase: MiddlewareHandler<App> = async (c, next) => {
   await next();
 };
 
+/**
+ * Moves a visit that isn't encrypted to https before anything is answered. Cloudflare does this for the pages it hands out by
+ * itself, but only once somebody has switched that on for the domain, so the app and the API don't rely on it.
+ */
+export const encrypted: MiddlewareHandler<App> = async (c, next) => {
+  const url = new URL(c.req.url);
+  if (url.protocol === 'https:' || !secure(c.env)) return next();
+  if (c.req.method !== 'GET' && c.req.method !== 'HEAD') throw new Problem(403, 'not_encrypted', 'Put https:// at the start of the address, then try again.');
+  url.protocol = 'https:';
+  return c.redirect(url.href, 301);
+};
+
 /** Refuses writes that did not come from our own pages, whatever cookies they carry. */
 export const sameOriginOnly: MiddlewareHandler<App> = async (c, next) => {
   if (c.req.method !== 'GET' && c.req.method !== 'HEAD') {

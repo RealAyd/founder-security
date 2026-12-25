@@ -5,7 +5,7 @@ import { PAGE_HEADERS } from '../shared/headers.ts';
 import { everyMorning } from './daily.ts';
 import type { AppEnv } from './env.ts';
 import { frontDoor } from './lib/door.ts';
-import { type App, member, openDatabase, Problem, sameOriginOnly, securityHeaders, signedIn } from './lib/http.ts';
+import { type App, encrypted, member, openDatabase, Problem, sameOriginOnly, securityHeaders, signedIn } from './lib/http.ts';
 import { steady } from './lib/limits.ts';
 import { account, business, invitations, newBusiness } from './routes/account.ts';
 import { approvals } from './routes/approvals.ts';
@@ -55,7 +55,7 @@ const api = new Hono<App>()
   .route('/staff', staffRoutes);
 
 export const app = new Hono<App>()
-  .use(frontDoor)
+  .use(encrypted, frontDoor)
   .route('/api', api)
   // Cloudflare hands out the live copy's pages by itself, so only an address without a page gets here. On the test copy they all do, so nobody can walk round the door.
   .notFound(async (c) => {

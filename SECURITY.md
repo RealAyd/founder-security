@@ -39,6 +39,7 @@ The secret guard recognises common kinds of key and password. It will miss some,
 - Anyone can switch emailed codes off, so that somebody in their inbox still can't get in. Doing it signs them out everywhere else, in case somebody already was. Staff have to do it.
 - A session is a random token in a cookie that scripts can't read. The database keeps only a fingerprint of it. It ends after 7 days unused, or 30 days whatever happens, and can be ended from any other device.
 - Anything that could hand over an account or lose data asks the person to confirm it's them, if they haven't in the last 15 minutes.
+- The app answers only over an encrypted connection. A visit without one is moved to `https` first. For the public pages, that's a switch in Cloudflare called Always Use HTTPS, and README.md asks for it before going live.
 - Attempts are limited for each email address and each network, and more tightly for the two together. One stranger asking for codes over and over runs out long before the real owner is kept out.
 - A change to how somebody signs in is written in the record of every business they can reach.
 

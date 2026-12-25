@@ -5,7 +5,7 @@ import { app } from '../../src/worker/index.ts';
 
 const HOME = 'https://test-copy.example';
 const CODE = 'k7mq-x2vd-9rwt-hb4n';
-type Visit = { method?: string; code?: string; cookie?: string; ip?: string; type?: string };
+type Visit = { method?: string; code?: string; cookie?: string; ip?: string; type?: string; home?: string };
 
 /** The test copy, with a stand-in for the pages Cloudflare holds. It has everything except /nowhere, and says which ones were handed over. */
 function copy(settings: Record<string, string | undefined> = {}) {
@@ -20,9 +20,9 @@ function copy(settings: Record<string, string | undefined> = {}) {
       },
     },
   } as unknown as typeof env;
-  const visit = async (path: string, { method = 'GET', code, cookie = '', ip = '198.51.100.1', type = 'application/x-www-form-urlencoded' }: Visit = {}) => {
+  const visit = async (path: string, { method = 'GET', code, cookie = '', ip = '198.51.100.1', type = 'application/x-www-form-urlencoded', home = HOME }: Visit = {}) => {
     const body = code === undefined ? undefined : `code=${encodeURIComponent(code)}`;
-    const res = await app.fetch(new Request(`${HOME}${path}`, {
+    const res = await app.fetch(new Request(`${home}${path}`, {
       method: body === undefined ? method : 'POST', redirect: 'manual', body,
       headers: { 'cf-connecting-ip': ip, cookie, ...(body === undefined ? {} : { 'content-type': type, 'content-length': String(body.length) }) },
     }), bindings, createExecutionContext());
@@ -113,6 +113,28 @@ describe('the private test copy', () => {
     const live = copy({ APP_ENV: 'production' });
     expect((await live.visit('/app')).status).toBe(200);
     expect(JSON.parse((await live.visit('/api/me')).text).error.code).toBe('signed_out');
+  });
+});
+
+describe('a visit that isn’t encrypted', () => {
+  const home = HOME.replace('https:', 'http:');
+
+  it.each(['production', 'staging'])('is moved to https on the %s copy, before anything is answered', async (APP_ENV) => {
+    const { visit, letIn, handedOver } = copy({ APP_ENV });
+    const cookie = await letIn();
+    handedOver.length = 0;
+    for (const path of ['/', '/app/plan?from=email', '/api/me', '/nowhere']) {
+      const { status, text, headers } = await visit(path, { cookie, home });
+      expect([status, headers.get('location'), text]).toEqual([301, `${HOME}${path}`, '']);
+    }
+    expect(handedOver).toEqual([]);
+  });
+
+  it.each(['production', 'staging'])('can’t send anything on the %s copy, not even the right code', async (APP_ENV) => {
+    for (const path of ['/', '/api/auth/code', '/api/stripe/webhook']) {
+      const { status, text, headers } = await copy({ APP_ENV }).visit(path, { code: CODE, home });
+      expect([path, status, JSON.parse(text).error.code, headers.get('set-cookie')]).toEqual([path, 403, 'not_encrypted', null]);
+    }
   });
 });
 

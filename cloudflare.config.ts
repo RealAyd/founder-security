@@ -25,7 +25,7 @@ export default defineConfig(({ mode }) => {
       compatibilityFlags: ['nodejs_compat'],
       entrypoint,
       // Your own domain is connected when you deploy, and the workers.dev address is then switched off, so there's only one way in.
-      ...(host && !host.endsWith('.workers.dev') ? { domains: [host], workersDev: false } : {}),
+      ...(host.endsWith('.workers.dev') ? { workersDev: true } : host ? { domains: [host], workersDev: false } : {}),
       // Without this, each version of the test copy would get an address of its own as well.
       previewUrls: false,
       assets: {

@@ -101,20 +101,22 @@ You need a [Cloudflare](https://dash.cloudflare.com) account that has your domai
    SESSION_SECRET=your long random value
    ```
 
-5. **Go live**, then delete that file.
+5. **Encrypt every visit.** In the Cloudflare dashboard, open your domain, then SSL/TLS, then Edge Certificates, and switch on [Always Use HTTPS](https://developers.cloudflare.com/ssl/edge-certificates/additional-options/always-use-https/). Without it, somebody who leaves `https` off your address reads the website over a connection that others can see.
+
+6. **Go live**, then delete that file.
 
    ```sh
    npm run deploy -- --secrets-file .env.first-deploy
    ```
 
-6. **Add the other secrets**, one at a time. Each command asks for the value and hides it as you type.
+7. **Add the other secrets**, one at a time. Each command asks for the value and hides it as you type.
 
    ```sh
    npx cf workers secrets update RESEND_API_KEY --worker founder-security --type secret_text
    npx cf workers secrets update STAFF_EMAILS --worker founder-security --type secret_text
    ```
 
-7. **Become the first administrator.** Sign in with the address you put in `STAFF_EMAILS`. In Your sign-in, add a passkey and switch off emailed codes. Then open `/app/staff`. To use the app for your own business too, choose Add your own business in the menu.
+8. **Become the first administrator.** Sign in with the address you put in `STAFF_EMAILS`. In Your sign-in, add a passkey and switch off emailed codes. Then open `/app/staff`. To use the app for your own business too, choose Add your own business in the menu.
 
 ### The secrets
 
@@ -164,7 +166,7 @@ STAGING_DATABASE_ID=the uuid of its database
 
 If you've lost the file, the address is in the Cloudflare dashboard under Workers & Pages, and `npx cf d1 list --name founder-security-staging` shows the uuid.
 
-**Let it send sign-in codes.** Make a free account with [Resend](https://resend.com) and an API key there. You don't need a domain for this, but until you add one, emails only reach the address you used for that Resend account. Then, in the Cloudflare dashboard, open Workers & Pages, founder-security-staging, Settings, Variables and Secrets. Add a secret called `RESEND_API_KEY`. To see the staff console there as well, add your own address as `STAFF_EMAILS`.
+**Let it send sign-in codes.** Make a free account with [Resend](https://resend.com) and an API key there. You don't need a domain for this, but until you add one, emails only reach the address you used for that Resend account. Then, in the Cloudflare dashboard, open Workers & Pages, founder-security-staging, Settings. Under Variables and Secrets, choose Add, pick the type Secret, name it `RESEND_API_KEY`, paste the key as its value and press Deploy. To see the staff console there as well, add your own address the same way, as `STAFF_EMAILS`. Later updates keep both.
 
 **Change its code**, which shuts everybody out until they type the new one. Use at least 12 letters and numbers:
 
