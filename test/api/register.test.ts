@@ -72,6 +72,20 @@ describe('the register and the action plan', () => {
     expect((await b.post(`${at}/people/${person}/offboarding`, { endsOn: day(3) })).data.error.code).toBe('plan_limit');
   });
 
+  it('can’t be taken past a limit by asking many times at once', async () => {
+    const { browser: b, at, workspace } = await founder({ plan: 'free' });
+    const replies = await Promise.all(Array.from({ length: 20 }, (_, i) => b.post(`${at}/assets`, { name: `Account ${i}`, category: 'external' })));
+    expect(replies.filter((r) => r.status === 200)).toHaveLength(8);
+    expect((await workspace()).assets).toHaveLength(8);
+  });
+
+  it('stops growing at a point no real business would reach', async () => {
+    const { browser: b, at, bid } = await founder();
+    await db.batch(Array.from({ length: 499 }, (_, i) => db.prepare(`insert into projects (id, business_id, name, kind, created_at) values (?, ?, ?, 'website', '2026-01-05T09:00:00.000Z')`).bind(`prj_${String(i).padStart(20, '0')}`, bid, `Project ${i}`)));
+    await must(b.post(`${at}/projects`, { name: 'The last one', kind: 'website' }));
+    expect((await b.post(`${at}/projects`, { name: 'One too many', kind: 'website' })).data.error.code).toBe('full');
+  });
+
   it('follows a credential from exposed to replaced', async () => {
     const { browser: b, at, workspace } = await founder();
     const id = (await must(b.post(`${at}/credentials`, { label: 'Mail service key', kind: 'api_key', action: 'replace', seenIn: ['chat'] }))).data.id;
@@ -105,6 +119,8 @@ describe('the register and the action plan', () => {
     await must(b.post(`${at}/evidence`, { assetId, note: 'Seen in settings', url: 'https://example.test/a' }));
     const ws = await workspace();
     expect(ws.assets[0]!.verification).toBe('evidenced');
+    const task = ws.tasks.find((t) => t.assetId === assetId && t.status === 'open')!;
+    expect((await b.post(`${at}/tasks/${task.id}/done`, { note: 'Done', url: 'http://example.test/a' })).status).toBe(422);
     await must(b.del(`${at}/evidence/${ws.evidence[0]!.id}`));
     expect((await workspace()).assets[0]!.verification).toBe('stated');
   });
@@ -203,36 +219,6 @@ describe('working with others', () => {
     const helper = await join(owner, 'contributor', invited);
     const helperId = (await must(helper.get('/api/me'))).data.user.id;
     expect((await workspace()).tasks.find((t) => t.id === taskId)!.assigneeId).toBe(helperId);
-  });
-
-  it('always leaves a business with an owner', async () => {
-    const owner = await founder();
-    const { browser: b, at } = owner;
-    const me = (await must(b.get('/api/me'))).data.user.id;
-    expect((await b.patch(`${at}/members/${me}`, { role: 'viewer' })).data.error.code).toBe('only_owner');
-    expect((await b.del(`${at}/members/${me}`)).data.error.code).toBe('only_owner');
-    const admin = await join(owner, 'admin');
-    const adminId = (await must(admin.get('/api/me'))).data.user.id;
-    await must(b.patch(`${at}/members/${adminId}`, { role: 'owner' }));
-    await must(b.del(`${at}/members/${me}`));
-    expect((await b.get(`${at}/workspace`)).status).toBe(404);
-  });
-
-  it('only lets the invited address accept, once', async () => {
-    const owner = await founder();
-    const { emailsTo, Browser, unique } = await import('./world.ts');
-    const email = unique('invited');
-    await must(owner.browser.post(`${owner.at}/invites`, { email, role: 'viewer' }));
-    const token = /\/app\/invite#(\S+)/.exec(emailsTo(email).at(-1)!.text)![1]!;
-    expect(JSON.stringify(await rows('select * from invites'))).not.toContain(token);
-    const look = await must(new Browser().post('/api/invitations/look', { token }));
-    expect(look.data).toMatchObject({ business: 'Larkrise', role: 'viewer' });
-    expect(look.data.sentTo).not.toBe(email);
-    const stranger = await new Browser().signIn();
-    expect((await stranger.post('/api/invitations/accept', { token })).data.error.code).toBe('other_email');
-    const guest = await new Browser().signIn(email);
-    await must(guest.post('/api/invitations/accept', { token }));
-    expect((await guest.post('/api/invitations/accept', { token })).status).toBe(404);
   });
 });
 

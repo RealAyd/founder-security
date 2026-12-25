@@ -12,12 +12,12 @@ export const publicRoutes = new Hono<App>()
     return c.json({ ok: true });
   })
   .post('/enquiries', async (c) => {
+    // Counted before it's read, so that sending rubbish has a limit too.
+    await limit(c, 'enquiry', callerIp(c), 10, 60);
     const { website, ...input } = await body(c, enquiryInput);
-    await limit(c, 'enquiry', callerIp(c), 6, 60);
     // People never see this field. Whoever filled it in is told it worked, and nothing is saved.
     if (website) return c.json({ ok: true });
-    const db = c.get('db');
-    await db.insert(t.enquiries).values({ id: newId('enq'), ...input });
-    c.executionCtx.waitUntil(tellStaff(c.env, db, 'A new enquiry', `Someone has sent an enquiry: ${ENQUIRY_KINDS[input.kind].toLowerCase()}.`, '/app/staff/enquiries'));
+    await c.get('db').insert(t.enquiries).values({ id: newId('enq'), ...input });
+    await tellStaff(c, ['support'], 'A new enquiry', `Someone has sent an enquiry: ${ENQUIRY_KINDS[input.kind].toLowerCase()}.`, '/app/staff/enquiries');
     return c.json({ ok: true });
   });

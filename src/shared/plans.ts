@@ -10,6 +10,11 @@ export const PLANS = {
 export type PlanId = keyof typeof PLANS;
 export const PLAN_IDS = Object.keys(PLANS) as [PlanId, ...PlanId[]];
 
+/** The most of anything else one business can record. Far more than a small business needs, and it stops one account filling up the database. */
+export const ROOM_FOR = 500;
+/** The most businesses one person can own. */
+export const BUSINESSES_EACH = 20;
+
 /** Free-text questions a business can ask the assistant each day. The built-in questions have no limit. */
 export const ASSISTANT_DAILY: Record<PlanId, number> = { free: 10, essentials: 50, secure: 50 };
 

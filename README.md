@@ -104,7 +104,7 @@ You need a [Cloudflare](https://dash.cloudflare.com) account that has your domai
 | --- | --- | --- |
 | `SESSION_SECRET` | Protects sign-ins, codes and invitations. **If you change it, everybody is signed out and the recovery codes they saved for their account here stop working.** | Nothing runs |
 | `RESEND_API_KEY` | Sends email through [Resend](https://resend.com). Prove you own your domain there first, and make a key that can only send. | Nobody can sign in |
-| `STAFF_EMAILS` | Makes these addresses administrators when they sign in. Separate them with commas. | No staff console |
+| `STAFF_EMAILS` | The first of these addresses to sign in becomes the administrator, but only while there isn't one. Separate them with commas. Everybody else is added in the console. | No staff console |
 | `STRIPE_SECRET_KEY` | Takes card payments. Make a restricted key that can only write Checkout Sessions. | "Buy" becomes "Request an invoice" |
 | `STRIPE_WEBHOOK_SECRET` | Proves a payment message came from [Stripe](https://dashboard.stripe.com/webhooks). Send `checkout.session.completed` and `checkout.session.async_payment_succeeded` to `https://yourdomain.com/api/stripe/webhook`. | Card payments stay off |
 | `ANTHROPIC_API_KEY` | Lets the assistant answer typed questions. Also choose a [Claude model](https://platform.claude.com/docs/en/models/overview) for `assistantModel` in `settings.ts`, and set a spending limit. | It keeps to its eight built-in answers |

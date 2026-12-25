@@ -19,6 +19,8 @@ describe('secret guard: things it must stop', () => {
     ['OpenAI key', join('sk', '-proj-', abc), 'ai_key'],
     ['Claude key', join('sk', '-ant-', 'api03-', abc), 'ai_key'],
     ['Slack token', join('xo', 'xb-', '123456789012-', abc), 'slack'],
+    ['Slack posting address', join('https://hooks.', 'slack.com/services/', 'T01ABCDEF/B01ABCDEF/', abc), 'webhook'],
+    ['Discord posting address', join('https://discord.com/api/', 'webhooks/', '123456789012345678/', abc), 'webhook'],
     ['SendGrid key', join('S', 'G.', abc, '.', abc), 'email_key'],
     ['Resend key', join('r', 'e_', 'abcDEF12_', abc), 'email_key'],
     ['Supabase secret key', join('sb', '_secret_', abc), 'supabase'],
@@ -53,6 +55,7 @@ describe('secret guard: ordinary writing it must let through', () => {
     'Invoice INV-2026-00123 for £499.00, phone 01632 960 114 or 020 7946 0958',
     'Call +44 20 7946 0958, 01632 960 001, 01632 960 002 and 07700 900 123',
     'Company number 12345678, VAT GB 123 4567 89',
+    'Alerts go to https://larkrise.slack.com/archives/C01ABCDEFGH and https://discord.com/channels/123456789012345678/234567890123456789',
     'Row 550e8400-e29b-41d4-a716-446655440000 was updated',
     'internationalisation-and-localisation-of-the-application',
     'Contact person.name+billing@a-very-long-company-name-example.co.uk',
@@ -76,6 +79,21 @@ describe('secret guard: requests', () => {
   it('stays fast on long, awkward input', () => {
     const started = performance.now();
     for (const text of ['a'.repeat(20_000), 'password: '.repeat(2_000), '1 '.repeat(10_000), 'a1-'.repeat(7_000), 'https://'.repeat(2_500), 'eyJ'.repeat(7_000)]) findSecrets(text);
+    expect(performance.now() - started).toBeLessThan(400);
+  });
+  // As long as the server will read. Checking it must not take longer than a request is allowed.
+  it.each([
+    ['the start of a token, over and over', 'eyJ-'.repeat(50_000)],
+    ['two-part words with digits only at the front', `${'1'.repeat(170)}${'a'.repeat(330)}.b `.repeat(390)],
+    ['dots', '.eyJaaaaaaaaa'.repeat(15_000)],
+    ['labels with nothing after them', 'pin:   '.repeat(28_000)],
+    ['at signs', 'a@'.repeat(100_000)],
+    ['open brackets', '('.repeat(200_000)],
+    ['the start of a private key', '-----BEGIN PRIVATE '.repeat(10_000)],
+    ['card-like digits', '4-'.repeat(100_000)],
+  ])('stays fast on 200,000 characters of %s', (_name, text) => {
+    const started = performance.now();
+    findSecrets(text);
     expect(performance.now() - started).toBeLessThan(400);
   });
 });

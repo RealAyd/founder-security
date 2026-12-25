@@ -148,7 +148,7 @@ export function OnePerson() {
       {can.manage && p.id !== ws.members.find((m) => m.userId === ws.me.userId)?.personId && (
         <Sect title="Added by mistake?">
           <div className="row"><AskFirst look="plain" small label="Delete from the register" title={`Delete ${p.name}?`} confirm="Delete" done="Deleted" work={async () => { await change('DELETE', `/people/${p.id}`); void navigate('/app/people'); }}>
-            <p>This deletes their details, what they can reach, and any leaving checklist. It doesn’t remove them from any service.</p>
+            <p>This deletes their details, what they can reach, past decisions about them, their unfinished tasks and any leaving checklist. It doesn’t remove them from any service. The record of who did what still shows their name.</p>
             {p.status !== 'left' && access.length > 0 && <p><strong>If they’re really leaving, use the leaving checklist instead.</strong> It makes sure nothing is missed, and keeps a record.</p>}
           </AskFirst></div>
         </Sect>

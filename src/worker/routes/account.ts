@@ -1,22 +1,28 @@
-import { and, eq, gt, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, or, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { deleteCookie } from 'hono/cookie';
 import { z } from 'zod';
-import { cleanAnswers } from '../../shared/assessment/engine.ts';
+import { type Answers, cleanAnswers } from '../../shared/assessment/engine.ts';
 import { question, type QuestionId } from '../../shared/assessment/questions.ts';
-import { businessInput, personName, type Role } from '../../shared/model.ts';
+import { formatDay, pounds } from '../../shared/dates.ts';
+import { businessInput, personName, ROLES } from '../../shared/model.ts';
+import { BUSINESSES_EACH } from '../../shared/plans.ts';
 import * as t from '../db/schema.ts';
 import { features } from '../env.ts';
 import { fingerprint, newId } from '../lib/crypto.ts';
 import { type App, body, callerIp, cookieName, cookieOptions, iso, managers, notFound, owners, Problem, requireRecent, signedIn } from '../lib/http.ts';
 import { limit } from '../lib/limits.ts';
-import { audit, commit, load, openWorkspace, recordPage, run, type Statement, view } from '../lib/write.ts';
+import { tryMail } from '../lib/mail.ts';
+import { audit, auditMe, actorName, commit, entry, load, openWorkspace, recordPage, run, type Statement, view } from '../lib/write.ts';
+import { orderName, tellStaff } from './billing.ts';
+import { cancelInvites, onlyOwner, ownerBesides } from './team.ts';
 
-const answersInput = z.record(z.string(), z.unknown()).default({});
+/** Only answers to questions we ask are kept, before anything else looks at them. */
+const answersInput = z.record(z.string(), z.unknown()).default({}).transform(cleanAnswers);
 
 /** Answers from a free check become the first facts about a business. */
-const factStatements = (db: App['Variables']['db'], businessId: string, input: unknown): Statement[] =>
-  Object.entries(cleanAnswers(input)).map(([questionId, answer]) => db.insert(t.facts).values({ businessId, questionId, answer: answer!, confirmedAt: iso() })
+const factStatements = (db: App['Variables']['db'], businessId: string, answers: Answers): Statement[] =>
+  Object.entries(answers).map(([questionId, answer]) => db.insert(t.facts).values({ businessId, questionId, answer: answer!, confirmedAt: iso() })
     .onConflictDoUpdate({ target: [t.facts.businessId, t.facts.questionId], set: { answer: answer!, confirmedAt: iso() } }));
 
 export const account = new Hono<App>()
@@ -38,19 +44,32 @@ export const account = new Hono<App>()
   })
   .patch('/', async (c) => {
     const { name } = await body(c, z.object({ name: personName }));
-    await c.get('db').update(t.users).set({ name }).where(eq(t.users.id, c.get('user').id));
+    if (name === c.get('user').name) return c.json({ ok: true });
+    // Everybody in the same businesses has to read past these in the record.
+    await limit(c, 'rename', c.get('user').id, 10, 60);
+    await run(c, [c.get('db').update(t.users).set({ name }).where(eq(t.users.id, c.get('user').id)), ...await auditMe(c, 'me.name', name)]);
     return c.json({ ok: true });
   })
   .delete('/', async (c) => {
     requireRecent(c);
-    const { email } = await body(c, z.object({ email: z.string().trim().toLowerCase() }));
+    const { email } = await body(c, z.object({ email: z.string().trim().toLowerCase().max(254) }));
     const db = c.get('db');
     const me = c.get('user');
     if (email !== me.email) throw new Problem(422, 'invalid', 'Type your own email address to confirm.', { fields: { email: 'Type your own email address to confirm.' } });
-    const alone = await db.select({ name: t.businesses.name }).from(t.memberships).innerJoin(t.businesses, eq(t.businesses.id, t.memberships.businessId))
-      .where(and(eq(t.memberships.userId, me.id), eq(t.memberships.role, 'owner'), sql`(select count(*) from memberships m where m.business_id = ${t.memberships.businessId} and m.role = 'owner') = 1`));
-    if (alone.length) throw new Problem(409, 'only_owner', `You are the only owner of ${alone.map((b) => b.name).join(' and ')}. Make someone else an owner, or delete it first.`);
-    await run(c, [db.update(t.tasks).set({ assigneeId: null }).where(eq(t.tasks.assigneeId, me.id)), db.update(t.findings).set({ assigneeId: null }).where(eq(t.findings.assigneeId, me.id)), db.delete(t.users).where(eq(t.users.id, me.id))]);
+    const [mine, staff] = await db.batch([
+      db.select({ id: t.businesses.id, name: t.businesses.name, alone: sql<boolean>`not ${ownerBesides(t.businesses.id, me.id)}`.mapWith(Boolean) }).from(t.memberships)
+        .innerJoin(t.businesses, eq(t.businesses.id, t.memberships.businessId)).where(eq(t.memberships.userId, me.id)),
+      db.select({ id: t.staff.userId }).from(t.staff).where(eq(t.staff.userId, me.id)),
+    ]);
+    const alone = mine.filter((b) => b.alone).map((b) => b.name);
+    if (alone.length) throw new Problem(409, 'only_owner', `You are the only owner of ${alone.join(' and ')}. Make someone else an owner, or delete it first.`);
+    await run(c, [
+      ...mine.map((b) => audit(c, 'member.leave', '', { businessId: b.id, onlyIf: ownerBesides(b.id, me.id) })),
+      ...staff.map(() => audit(c, 'staff.remove', actorName(c), { businessId: null, staff: true })),
+      ...await cancelInvites(c, eq(t.invites.invitedBy, me.id)),
+      db.update(t.tasks).set({ assigneeId: null }).where(eq(t.tasks.assigneeId, me.id)), db.update(t.findings).set({ assigneeId: null }).where(eq(t.findings.assigneeId, me.id)),
+      db.delete(t.users).where(eq(t.users.id, me.id)),
+    ], onlyOwner());
     deleteCookie(c, cookieName(c.env, 'session'), cookieOptions(c.env, 0));
     return c.json({ ok: true });
   });
@@ -62,16 +81,18 @@ export const newBusiness = new Hono<App>().use(signedIn).post('/', async (c) => 
   await limit(c, 'new-business', user.id, 10, 24 * 60);
   const id = newId('biz');
   const personId = newId('per');
+  const renamed = user.name && user.name !== input.yourName ? await auditMe(c, 'me.name', input.yourName) : [];
   // So the first line of their record has the name they just gave, not an email address.
   c.set('user', { ...user, name: input.yourName });
   await run(c, [
+    ...renamed,
     db.insert(t.businesses).values({ id, name: input.name, context: input.context }),
     db.update(t.users).set({ name: input.yourName }).where(eq(t.users.id, user.id)),
     db.insert(t.people).values({ id: personId, businessId: id, name: input.yourName, kind: 'founder', email: user.email }),
     db.insert(t.memberships).values({ businessId: id, userId: user.id, role: 'owner', personId, emailReminders: input.emailReminders }),
     ...factStatements(db, id, input.answers),
-    audit(c, 'business.create', input.name, { businessId: id }),
-  ]);
+    audit(c, 'business.create', input.name, { businessId: id, onlyIf: sql`(select count(*) from memberships where user_id = ${user.id} and role = 'owner') <= ${BUSINESSES_EACH}` }),
+  ], new Problem(403, 'full', `You can own up to ${BUSINESSES_EACH} businesses here. Contact us if you need more.`));
   return c.json({ id }, 201);
 });
 
@@ -86,10 +107,25 @@ export const business = new Hono<App>()
   })
   .delete('/', owners, async (c) => {
     requireRecent(c);
-    const { name } = await body(c, z.object({ name: z.string().trim() }));
+    const { name } = await body(c, z.object({ name: z.string().trim().max(80) }));
     if (name !== c.get('business').name) throw new Problem(422, 'invalid', 'Type the business name exactly as it is shown.', { fields: { name: 'Type the business name exactly as it is shown.' } });
-    // Every table that belongs to a business is deleted with it.
-    await c.get('db').delete(t.businesses).where(eq(t.businesses.id, c.get('business').id));
+    const db = c.get('db');
+    const bid = c.get('business').id;
+    const unpaid = and(eq(t.orders.status, 'pending'), eq(t.orders.method, 'invoice'));
+    const [orders, underWay] = await db.batch([
+      db.select().from(t.orders).where(and(eq(t.orders.businessId, bid), or(inArray(t.orders.status, ['paid', 'refunded']), unpaid))),
+      db.select({ id: t.requests.id }).from(t.requests).where(and(eq(t.requests.businessId, bid), eq(t.requests.status, 'active'))).limit(1),
+    ]);
+    await run(c, [
+      // Tax law makes us keep what was sold and when. Our own record keeps that much, and doesn't say who bought it.
+      ...orders.map((o) => entry(db, null, { actorId: null, actor: 'A customer', staff: false }, 'order.keep',
+        `${orderName(o)}, ${pounds(o.pence)}, ${o.paidAt ? `paid by ${o.method} on ${formatDay(o.paidAt)}` : `invoice asked for on ${formatDay(o.createdAt)} and not paid`}${o.status === 'refunded' ? ', refunded' : ''} (${o.id})`)),
+      // Every table that belongs to a business is deleted with it.
+      db.delete(t.businesses).where(eq(t.businesses.id, bid)),
+    ]);
+    if (underWay.length || orders.some((o) => o.status === 'pending')) {
+      await tellStaff(c, [], 'A customer has deleted their business', 'We were working on something for them, or waiting for them to pay an invoice. The record says what they had ordered.', '/app/staff/record');
+    }
     return c.json({ ok: true });
   })
 
@@ -175,9 +211,10 @@ export const business = new Hono<App>()
 const invitation = async (c: Parameters<typeof signedIn>[0], token: string) => {
   const [row] = await c.get('db').select({ invite: t.invites, business: t.businesses.name }).from(t.invites).innerJoin(t.businesses, eq(t.businesses.id, t.invites.businessId))
     .where(and(eq(t.invites.tokenHash, await fingerprint(c.env, 'invite', token)), gt(t.invites.expiresAt, iso()))).limit(1);
-  if (!row) throw new Problem(404, 'invite_gone', 'This invitation has expired, been cancelled or already been used. Ask for a new one.');
+  if (!row) throw inviteGone();
   return row;
 };
+const inviteGone = () => new Problem(404, 'invite_gone', 'This invitation has expired, been cancelled or already been used. Ask for a new one.');
 const tokenInput = z.object({ token: z.string().max(100) });
 const hide = (email: string) => email.replace(/^(.).*(@.*)$/, '$1•••$2');
 
@@ -194,14 +231,22 @@ export const invitations = new Hono<App>()
     const user = c.get('user');
     if (user.email !== invite.email) throw new Problem(403, 'other_email', `This invitation was sent to ${hide(invite.email)}. Sign in with that address to accept it.`);
     const db = c.get('db');
-    const role: Role = invite.role;
-    // Using up the invitation and joining happen together, so it cannot be used twice.
+    const { id, businessId, role, tokenHash } = invite;
+    // Using up the invitation and joining happen together, so it can't be used twice, or after somebody has cancelled it.
     await run(c, [
-      db.insert(t.memberships).values({ businessId: invite.businessId, userId: user.id, role, personId: invite.personId }).onConflictDoNothing(),
-      db.update(t.tasks).set({ assigneeId: user.id }).where(and(eq(t.tasks.businessId, invite.businessId), eq(t.tasks.assigneeId, invite.id))),
-      db.update(t.findings).set({ assigneeId: user.id }).where(and(eq(t.findings.businessId, invite.businessId), eq(t.findings.assigneeId, invite.id))),
-      db.delete(t.invites).where(eq(t.invites.id, invite.id)),
-      audit(c, 'member.join', role, { businessId: invite.businessId }),
-    ]);
-    return c.json({ businessId: invite.businessId, business: name });
+      audit(c, 'member.join', ROLES[role].label.toLowerCase(), {
+        businessId, onlyIf: sql`exists (select 1 from invites where id = ${id} and token_hash = ${tokenHash}) and not exists (select 1 from memberships where business_id = ${businessId} and user_id = ${user.id})`,
+      }),
+      db.insert(t.memberships).values({ businessId, userId: user.id, role, personId: invite.personId }),
+      db.update(t.tasks).set({ assigneeId: user.id }).where(and(eq(t.tasks.businessId, businessId), eq(t.tasks.assigneeId, id))),
+      db.update(t.findings).set({ assigneeId: user.id }).where(and(eq(t.findings.businessId, businessId), eq(t.findings.assigneeId, id))),
+      db.delete(t.invites).where(eq(t.invites.id, id)),
+    ], inviteGone());
+    if (role === 'admin') {
+      const owners = await db.select({ email: t.users.email }).from(t.memberships).innerJoin(t.users, eq(t.users.id, t.memberships.userId)).where(and(eq(t.memberships.businessId, businessId), eq(t.memberships.role, 'owner')));
+      c.executionCtx.waitUntil(tryMail(c.env, owners.map((o) => ({
+        to: o.email, subject: 'Someone has joined your team', lines: ['Someone has accepted an invitation to help run one of your businesses.', 'If you weren’t expecting this, sign in and check who’s in your team.'], button: { label: 'Check your team', path: '/app/settings/team' },
+      }))));
+    }
+    return c.json({ businessId, business: name });
   });

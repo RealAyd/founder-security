@@ -1,9 +1,11 @@
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { routePath } from 'hono/route';
 import { PAGE_HEADERS } from '../shared/headers.ts';
 import { everyMorning } from './daily.ts';
 import type { AppEnv } from './env.ts';
 import { type App, member, openDatabase, Problem, sameOriginOnly, securityHeaders, signedIn } from './lib/http.ts';
+import { steady } from './lib/limits.ts';
 import { account, business, invitations, newBusiness } from './routes/account.ts';
 import { assistant } from './routes/assistant.ts';
 import { auth, identity } from './routes/auth.ts';
@@ -17,7 +19,7 @@ import { invites, members, offboardings, offboardingStart, reviews } from './rou
 
 /** Everything about one business. Nothing below runs until `member` has checked that the caller belongs to it. */
 const inside = new Hono<App>()
-  .use(signedIn, member)
+  .use(signedIn, member, steady)
   .route('/tasks', taskRoutes)
   .route('/assets/:id/ask', askOwner)
   .route('/people', reviews)
@@ -32,8 +34,11 @@ const inside = new Hono<App>()
   .route('/', business)
   .route('/', register);
 
+/** More than the longest list anybody would paste in. Anything over this is turned away without being read to the end. */
+const notTooLong = bodyLimit({ maxSize: 600_000, onError: () => { throw new Problem(413, 'too_large', 'That’s too much to send in one go.'); } });
+
 const api = new Hono<App>()
-  .use(securityHeaders, openDatabase)
+  .use(securityHeaders, openDatabase, notTooLong)
   // Stripe is not a browser, so it is the one caller that does not come from our own pages.
   .route('/stripe/webhook', stripeWebhook)
   .use(sameOriginOnly)

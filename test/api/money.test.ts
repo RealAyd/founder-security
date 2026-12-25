@@ -1,8 +1,12 @@
 import { env } from 'cloudflare:workers';
+import { eq } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/d1';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as t from '../../src/worker/db/schema.ts';
 import { hmac } from '../../src/worker/lib/crypto.ts';
 import { readStripeEvent } from '../../src/worker/lib/stripe.ts';
-import { Browser, db, founder, must, rows, staffMember } from './world.ts';
+import { markPaid } from '../../src/worker/routes/billing.ts';
+import { Browser, db, emailsTo, founder, must, rows, staffMember } from './world.ts';
 
 const SECRET = 'whsec_test_only';
 const turnCardsOn = () => Object.assign(env, { STRIPE_SECRET_KEY: 'test-only', STRIPE_WEBHOOK_SECRET: SECRET });
@@ -18,7 +22,7 @@ const tell = async (event: unknown, options?: Parameters<typeof signed>[1]) => {
   const { payload, header } = await signed(event, options);
   return new Browser().send('POST', '/api/stripe/webhook', payload, { 'stripe-signature': header, origin: '', 'sec-fetch-site': '' });
 };
-const paidEvent = (session: string, pence: number, more = {}) => ({ id: 'evt_1', type: 'checkout.session.completed', data: { object: { id: session, payment_status: 'paid', amount_total: pence, currency: 'gbp', ...more } } });
+const paidEvent = (session: string, pence: number, more = {}) => ({ id: 'evt_1', type: 'checkout.session.completed', created: Math.floor(Date.now() / 1000), data: { object: { id: session, payment_status: 'paid', amount_total: pence, currency: 'gbp', ...more } } });
 
 describe('paying by card', () => {
   it('sends the customer to Stripe, and gives them the plan only when Stripe confirms the payment', async () => {
@@ -67,6 +71,34 @@ describe('paying by card', () => {
     expect((await workspace()).business.plan).toBe('essentials');
   });
 
+  it('tells our staff when a payment has nothing to belong to, instead of asking Stripe to try for ever', async () => {
+    turnCardsOn();
+    const support = await staffMember('support');
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {});
+    const event = { ...paidEvent('cs_deleted', 24900), created: Math.floor(Date.now() / 1000) - 3600 };
+    expect((await tell(event)).data).toEqual({ received: true });
+    expect(emailsTo(support.email).at(-1)!.subject).toBe('A payment doesn’t match any order');
+  });
+
+  it('records a payment whole or not at all, and once however often it’s told', async () => {
+    const { browser: b, at, bid } = await founder({ plan: 'free' });
+    const { data } = await must(b.post(`${at}/orders`, { item: 'secure' }));
+    const d = drizzle(db);
+    const [order] = await d.select().from(t.orders).where(eq(t.orders.id, data.orderId));
+    const state = async () => ({
+      order: (await rows('select status, request_id is not null as linked from orders where id = ?', data.orderId))[0], plan: (await rows('select plan from businesses where id = ?', bid))[0]!.plan,
+      sessions: (await rows('select id from service_requests where business_id = ?', bid)).length, entries: (await rows(`select id from audit_log where business_id = ? and action = 'order.paid'`, bid)).length,
+    });
+    const stripe = { actorId: null, actor: 'Stripe', staff: false };
+    // The database goes away halfway through, the way a dropped connection would.
+    const broken = new Proxy(d, { get: (target, key) => (key === 'batch' ? async () => { throw new Error('D1_ERROR: Network connection lost.'); } : Reflect.get(target, key)) });
+    await expect(markPaid(broken, order!, stripe)).rejects.toThrow('Network connection lost');
+    expect(await state()).toEqual({ order: { status: 'pending', linked: 0 }, plan: 'free', sessions: 0, entries: 0 });
+    const again = await Promise.all([markPaid(d, order!, stripe), markPaid(d, order!, stripe), markPaid(d, order!, stripe)]);
+    expect(again.toSorted()).toEqual([false, false, true]);
+    expect(await state()).toEqual({ order: { status: 'paid', linked: 1 }, plan: 'secure', sessions: 1, entries: 1 });
+  });
+
   it('checks the signature the way Stripe describes it', async () => {
     const now = 1_800_000_000;
     const event = paidEvent('cs', 1);
@@ -107,6 +139,59 @@ describe('paying by invoice', () => {
     await must(admin.post(`/api/staff/orders/${data.orderId}/refunded`));
     expect((await workspace()).business.plan).toBe('free');
     expect(await rows(`select staff from audit_log where business_id = ? and action in ('order.paid', 'order.refund')`, bid)).toEqual([{ staff: 1 }, { staff: 1 }]);
+  });
+
+  it('says who recorded a payment, whatever they call themselves', async () => {
+    const { browser: b, at, bid } = await founder({ plan: 'free' });
+    const { data } = await must(b.post(`${at}/orders`, { item: 'essentials' }));
+    const support = await staffMember('support');
+    const id = (await must(support.get('/api/me'))).data.user.id;
+    await must(support.patch('/api/me', { name: 'Stripe' }));
+    await must(support.post(`/api/staff/orders/${data.orderId}/paid`));
+    expect(await rows(`select actor, actor_id, staff from audit_log where business_id = ? and action = 'order.paid'`, bid)).toEqual([{ actor: 'Stripe', actor_id: id, staff: 1 }]);
+    const ours = (await must((await staffMember('admin')).get('/api/staff/record'))).data.entries;
+    expect(ours.find((e: { action: string; business: string }) => e.action === 'order.paid')).toMatchObject({ email: support.email });
+    // A customer sees that it was one of us, but never our address.
+    expect((await must(b.get(`${at}/record`))).data.entries[0]).toMatchObject({ action: 'order.paid', staff: true, email: null });
+  });
+
+  it('falls back to whatever is still paid for when an order is refunded, and takes back the session that came with it', async () => {
+    const { browser: b, at, workspace } = await founder({ plan: 'free' });
+    const support = await staffMember('support');
+    const admin = await staffMember('admin');
+    const buy = async (item: string) => { const { data } = await must(b.post(`${at}/orders`, { item })); await must(support.post(`/api/staff/orders/${data.orderId}/paid`)); return data.orderId as string; };
+    const essentials = await buy('essentials');
+    const secure = await buy('secure');
+    expect(await workspace()).toMatchObject({ business: { plan: 'secure' }, requests: [{ kind: 'setup', status: 'requested' }] });
+    await must(admin.post(`/api/staff/orders/${secure}/refunded`));
+    expect((await admin.post(`/api/staff/orders/${secure}/refunded`)).data.error.code).toBe('wrong_step');
+    expect(await workspace()).toMatchObject({ business: { plan: 'essentials' }, requests: [{ kind: 'setup', status: 'closed', paidAt: null }] });
+    await must(admin.post(`/api/staff/orders/${essentials}/refunded`));
+    expect((await workspace()).business.plan).toBe('free');
+  });
+
+  it('keeps work paid for while one of two payments for it still stands', async () => {
+    turnCardsOn();
+    vi.stubGlobal('fetch', async () => Response.json({ id: `cs_test_${crypto.randomUUID()}`, url: 'https://checkout.stripe.com/x' }));
+    const { browser: b, at, bid } = await founder();
+    await db.prepare(`insert into service_requests (id, business_id, kind, status, details, scope_text, quote_pence, reviewer, authorised_at, created_at) values ('req_twice', ?, 'remediation', 'authorised', 'Fix it', 'All of it', 10000, 'Sam', '2026-01-06T09:00:00.000Z', '2026-01-05T09:00:00.000Z')`).bind(bid).run();
+    // Two payment pages left open, and both of them paid.
+    const orders = [(await must(b.post(`${at}/requests/req_twice/pay`))).data.orderId, (await must(b.post(`${at}/requests/req_twice/pay`))).data.orderId];
+    for (const { stripe_session } of await rows<{ stripe_session: string }>('select stripe_session from orders where business_id = ?', bid)) await must(tell(paidEvent(stripe_session, 10000)));
+    const paid = async () => (await rows(`select paid_at is not null as yes from service_requests where id = 'req_twice'`))[0]!.yes;
+    const admin = await staffMember('admin');
+    expect(await paid()).toBe(1);
+    await must(admin.post(`/api/staff/orders/${orders[0]}/refunded`));
+    expect(await paid()).toBe(1);
+    await must(admin.post(`/api/staff/orders/${orders[1]}/refunded`));
+    expect(await paid()).toBe(0);
+  });
+
+  it('gives one invoice for each thing, even when it’s asked for twice at once', async () => {
+    const { browser: b, at } = await founder({ plan: 'free' });
+    const replies = await Promise.all([1, 2, 3].map(() => b.post(`${at}/orders`, { item: 'essentials' })));
+    expect(replies.map((r) => r.status).toSorted()).toEqual([200, 409, 409]);
+    expect((await must(b.get(`${at}/orders`))).data.orders).toHaveLength(1);
   });
 
   it('can be cancelled by the customer before it is paid', async () => {

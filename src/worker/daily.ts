@@ -5,10 +5,10 @@ import * as t from './db/schema.ts';
 import type { AppEnv } from './env.ts';
 import { connect, DAY, type Db, iso } from './lib/http.ts';
 import { type Mail, tryMail } from './lib/mail.ts';
-import { loadWorkspace, refreshForToday } from './lib/workspace.ts';
+import { claimDay, loadWorkspace, refreshForToday } from './lib/workspace.ts';
 
-/** A few hundred businesses comfortably fit in one run. Anyone left over is done the next time they open the app. */
-const AT_MOST = 400;
+/** What comfortably fits in one run. It runs several times each morning, and anyone still left is done the next time they open the app. */
+const AT_MOST = 150;
 const AT_ONCE = 5;
 
 /** Each morning: work out what the date has changed, send the reminders people asked for, and delete what is no longer needed. */
@@ -17,22 +17,27 @@ export async function everyMorning(env: AppEnv, now = Date.now()): Promise<{ bus
   const today = dayOf(new Date(now));
   await tidyUp(db, now);
 
-  const businesses = await db.select().from(t.businesses).where(lt(t.businesses.syncedOn, today)).orderBy(t.businesses.syncedOn).limit(AT_MOST);
+  // The ones that have waited longest go first, and the ones nobody has ever opened go last.
+  const businesses = await db.select().from(t.businesses).where(lt(t.businesses.syncedOn, today)).orderBy(sql`${t.businesses.syncedOn} = ''`, t.businesses.syncedOn).limit(AT_MOST);
   const monday = new Date(now).getUTCDay() === 1;
+  let done = 0;
   let emails = 0;
   let failed = 0;
   for (let i = 0; i < businesses.length; i += AT_ONCE) {
-    const results = await Promise.allSettled(businesses.slice(i, i + AT_ONCE).map(async (business) => {
+    const next = businesses.slice(i, i + AT_ONCE);
+    const claimed = new Set((await claimDay(db, next.map((b) => b.id), today)).map((b) => b.id));
+    const results = await Promise.allSettled(next.filter((b) => claimed.has(b.id)).map(async (business) => {
       const ws = await loadWorkspace(db, business, { userId: '', role: 'owner' });
       const mails = await refreshForToday(db, business, ws, today);
       if (monday) mails.push(...await weekly(db, business.id, openTasks(ws), today));
       await tryMail(env, mails);
       return mails.length;
     }));
+    done += results.length;
     for (const r of results) if (r.status === 'fulfilled') emails += r.value; else failed += 1;
   }
-  console.log(JSON.stringify({ event: 'daily', businesses: businesses.length, emails, failed, more: businesses.length === AT_MOST }));
-  return { businesses: businesses.length, emails, failed };
+  console.log(JSON.stringify({ event: 'daily', businesses: done, emails, failed, more: businesses.length === AT_MOST }));
+  return { businesses: done, emails, failed };
 }
 
 /** Counts only. The subject and the body never say what is wrong or with which account. */

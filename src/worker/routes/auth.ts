@@ -5,15 +5,15 @@ import { Hono } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
 import { brand } from '../../shared/brand.ts';
-import { email } from '../../shared/model.ts';
+import { email, STAFF_ROLES } from '../../shared/model.ts';
 import * as t from '../db/schema.ts';
 import { fingerprint, newId, newLoginCode, newRecoveryCode, newToken, sameText } from '../lib/crypto.ts';
 import {
-  type App, body, callerIp, cookieName, cookieOptions, type Ctx, currentSession, DAY, iso, MINUTE, notFound, Problem, requireRecent, signedIn, type User,
+  type App, body, callerIp, cookieName, cookieOptions, type Ctx, currentSession, DAY, iso, MINUTE, notFound, Problem, refuseSecrets, requireRecent, signedIn, turnedDown, type User,
 } from '../lib/http.ts';
 import { limit } from '../lib/limits.ts';
 import { sendMail, tryMail } from '../lib/mail.ts';
-import { run, type Statement } from '../lib/write.ts';
+import { actorName, audit, auditMe, run, type Statement } from '../lib/write.ts';
 
 const SESSION_DAYS = 30;
 const CODE_MINUTES = 10;
@@ -53,9 +53,17 @@ async function startSession(c: Ctx, user: User, method: 'code' | 'passkey' | 're
   // Signing in again takes the place of whatever this browser was signed in with, so no spare session is left behind.
   const old = getCookie(c, cookieName(c.env, 'session'));
   if (old) statements.push(db.delete(t.sessions).where(eq(t.sessions.tokenHash, await fingerprint(c.env, 'session', old))));
-  // The first administrators are named in a secret, and only an address that has just been proved can match.
-  const bootstrap = (c.env.STAFF_EMAILS ?? '').toLowerCase().split(',').map((x) => x.trim()).filter(Boolean);
-  if (bootstrap.includes(user.email)) statements.push(db.insert(t.staff).values({ userId: user.id, role: 'admin' }).onConflictDoNothing());
+  c.set('user', user);
+  if (method === 'recovery') statements.push(...await auditMe(c, 'me.recovery_used'));
+  // The first administrator is named in a secret, and only an address that has just been proved can match. Once there
+  // is one, the secret does nothing, so somebody who was removed can't come back by signing in again.
+  const named = (c.env.STAFF_EMAILS ?? '').toLowerCase().split(',').map((x) => x.trim()).filter(Boolean);
+  if (named.includes(user.email) && !(await db.select({ id: t.staff.userId }).from(t.staff).where(eq(t.staff.role, 'admin')).limit(1)).length) {
+    statements.push(
+      db.insert(t.staff).values({ userId: user.id, role: 'admin' }).onConflictDoUpdate({ target: t.staff.userId, set: { role: 'admin' } }),
+      audit(c, 'staff.add', `${actorName(c)} (${STAFF_ROLES.admin.label})`, { businessId: null, staff: true }),
+    );
+  }
   await run(c, statements);
   deleteCookie(c, cookieName(c.env, 'flow'), cookieOptions(c.env, 0));
   setCookie(c, cookieName(c.env, 'session'), token, cookieOptions(c.env, SESSION_DAYS * 86_400));
@@ -132,9 +140,12 @@ const passkeyResponse = z.object({ response: z.looseObject({ id: z.string().max(
 
 export const auth = new Hono<App>()
   .post('/code', async (c) => {
-    const { email: to } = await body(c, z.object({ email }));
     await limit(c, 'code-ip', callerIp(c), 20, 60);
-    await limit(c, 'code-email', to, 5, 60);
+    const { email: to } = await body(c, z.object({ email }));
+    // The small limit is for one address asked for from one place. If it were for the address alone, anyone who knew it could
+    // keep its owner out by using all of them up. The larger one is there so nobody's inbox can be filled.
+    await limit(c, 'code-both', `${to} ${callerIp(c)}`, 5, 60);
+    await limit(c, 'code-email', to, 30, 60);
     const [user] = await c.get('db').select().from(t.users).where(eq(t.users.email, to)).limit(1);
     if (user?.passkeyOnly) {
       // Same answer on screen either way, so nobody can use this page to find out who has an account.
@@ -147,8 +158,8 @@ export const auth = new Hono<App>()
   })
 
   .post('/code/verify', async (c) => {
-    const input = await body(c, z.object({ code }), { mayContainCodes: true });
     await limit(c, 'verify-ip', callerIp(c), 60, 60);
+    const input = await body(c, z.object({ code }), { mayContainCodes: true });
     const address = await useCode(c, input.code, 'sign_in');
     const db = c.get('db');
     const [created] = await db.insert(t.users).values({ id: newId('usr'), email: address }).onConflictDoNothing().returning();
@@ -174,9 +185,9 @@ export const auth = new Hono<App>()
   })
 
   .post('/recovery', async (c) => {
-    const input = await body(c, z.object({ email, code: z.string().trim().toLowerCase().max(40) }), { mayContainCodes: true });
+    // Only for each place, not each address. A code is far too long to guess, and this is the last way in for somebody who has lost everything else.
     await limit(c, 'recovery-ip', callerIp(c), 10, 60);
-    await limit(c, 'recovery-email', input.email, 5, 60);
+    const input = await body(c, z.object({ email, code: z.string().trim().toLowerCase().max(40) }), { mayContainCodes: true });
     const db = c.get('db');
     const [user] = await db.select().from(t.users).where(eq(t.users.email, input.email)).limit(1);
     const hash = await fingerprint(c.env, `recovery:${user?.id ?? ''}`, input.code.replace(/[^a-z0-9]/g, ''));
@@ -199,6 +210,12 @@ export const auth = new Hono<App>()
 const warn = (c: Ctx, subject: string, line: string) => c.executionCtx.waitUntil(tryMail(c.env, [{
   to: c.get('user').email, subject, lines: [line, 'If this wasn’t you, sign in now, end every other session and check your passkeys.'], button: { label: 'Check your sign-in settings', path: '/app/settings/sign-in' },
 }]));
+
+/** Before any change to how somebody signs in. Each one goes in the record of every business they can reach, so there's a limit to how many. */
+async function careful(c: Ctx) {
+  requireRecent(c);
+  await limit(c, 'sign-in-change', c.get('user').id, 30, 60);
+}
 
 async function replaceRecoveryCodes(c: Ctx): Promise<{ codes: string[]; statements: Statement[] }> {
   const db = c.get('db');
@@ -264,54 +281,64 @@ export const identity = new Hono<App>()
     return c.json(options);
   })
   .post('/passkeys', async (c) => {
-    requireRecent(c);
+    await careful(c);
     const input = await body(c, passkeyResponse.extend({ name: z.string().trim().max(60).default('') }), { mayContainCodes: true });
+    // The device's own answer is full of random text. The name is something a person typed.
+    refuseSecrets(input.name);
     const expectedChallenge = await takeChallenge(c, 'register', c.get('user').id);
     const result = await verifyRegistrationResponse({ response: input.response as unknown as RegistrationResponseJSON, expectedChallenge, expectedOrigin: c.env.APP_ORIGIN, expectedRPID: rpID(c), requireUserVerification: true }).catch(() => null);
     if (!result?.verified) throw new Problem(400, 'passkey_failed', 'That passkey could not be saved. Try again.');
     const { credential, credentialBackedUp } = result.registrationInfo;
-    const added = await c.get('db').insert(t.passkeys).values({
+    await run(c, [c.get('db').insert(t.passkeys).values({
       id: credential.id, userId: c.get('user').id, publicKey: isoBase64URL.fromBuffer(credential.publicKey), counter: credential.counter, transports: credential.transports ?? [], synced: credentialBackedUp,
       name: input.name || describeDevice(c.req.header('user-agent')),
-    }).onConflictDoNothing().returning({ id: t.passkeys.id });
-    if (!added.length) throw new Problem(409, 'passkey_exists', 'That passkey is already saved.');
+    }), ...await auditMe(c, 'me.passkey_add')]).catch((error: unknown) => {
+      throw turnedDown(error, 'UNIQUE constraint failed: passkeys.id') ? new Problem(409, 'passkey_exists', 'That passkey is already saved.') : error;
+    });
     warn(c, 'A passkey was added to your account', 'A new passkey can now be used to sign in as you.');
     return c.json({ ok: true });
   })
   .delete('/passkeys/:id', async (c) => {
-    requireRecent(c);
+    await careful(c);
     const db = c.get('db');
     const me = c.get('user').id;
     const mine = await db.select({ id: t.passkeys.id }).from(t.passkeys).where(eq(t.passkeys.userId, me));
     if (!mine.some((k) => k.id === c.req.param('id'))) throw notFound('That passkey');
     if (c.get('user').passkeyOnly && mine.length === 1) throw new Problem(409, 'last_passkey', 'This is your only passkey. Allow email codes again before you remove it.');
-    await db.delete(t.passkeys).where(and(eq(t.passkeys.id, c.req.param('id')), eq(t.passkeys.userId, me)));
+    await run(c, [db.delete(t.passkeys).where(and(eq(t.passkeys.id, c.req.param('id')), eq(t.passkeys.userId, me))), ...await auditMe(c, 'me.passkey_remove')]);
     warn(c, 'A passkey was removed from your account', 'One of your passkeys can no longer be used to sign in.');
     return c.json({ ok: true });
   })
 
   .post('/passkey-only', async (c) => {
-    requireRecent(c);
+    await careful(c);
     const { on } = await body(c, z.object({ on: z.boolean() }));
     const db = c.get('db');
     const me = c.get('user').id;
     if (!on) {
-      await db.update(t.users).set({ passkeyOnly: false }).where(eq(t.users.id, me));
+      // Recovery codes go as well. They'd still sign somebody in, and there'd be nowhere on screen to see or replace them.
+      await run(c, [db.update(t.users).set({ passkeyOnly: false }).where(eq(t.users.id, me)), db.delete(t.recoveryCodes).where(eq(t.recoveryCodes.userId, me)), ...await auditMe(c, 'me.codes_on')]);
       warn(c, 'Email codes can be used to sign in again', 'You turned off “passkeys only”, so your account now accepts emailed codes.');
       return c.json({ ok: true, codes: [] });
     }
     const [key] = await db.select({ id: t.passkeys.id }).from(t.passkeys).where(eq(t.passkeys.userId, me)).limit(1);
     if (!key) throw new Problem(409, 'no_passkey', 'Add a passkey first.');
     const { codes, statements } = await replaceRecoveryCodes(c);
-    await run(c, [...statements, db.update(t.users).set({ passkeyOnly: true }).where(eq(t.users.id, me))]);
+    await run(c, [
+      ...statements, db.update(t.users).set({ passkeyOnly: true }).where(eq(t.users.id, me)),
+      // Anywhere else that's signed in could have got there with an emailed code, so everywhere else starts again.
+      db.delete(t.sessions).where(and(eq(t.sessions.userId, me), ne(t.sessions.id, c.get('session').id))),
+      ...await auditMe(c, 'me.passkey_only'),
+    ]);
     warn(c, 'Your account now only accepts passkeys', 'Emailed codes no longer work for your account.');
     return c.json({ ok: true, codes });
   })
   .post('/recovery-codes', async (c) => {
-    requireRecent(c);
+    await careful(c);
     if (!c.get('user').passkeyOnly) throw new Problem(409, 'not_needed', 'Recovery codes are only needed when your account is set to passkeys only.');
     const { codes, statements } = await replaceRecoveryCodes(c);
-    await run(c, statements);
+    await run(c, [...statements, ...await auditMe(c, 'me.recovery_new')]);
+    warn(c, 'New recovery codes were made for your account', 'The recovery codes you had before no longer work.');
     return c.json({ codes });
   })
 
@@ -336,9 +363,9 @@ export const identity = new Hono<App>()
     const input = await body(c, z.object({ code }), { mayContainCodes: true });
     const address = await useCode(c, input.code, 'change_email', c.get('user').id);
     const before = c.get('user').email;
-    const db = c.get('db');
-    const changed = await db.update(t.users).set({ email: address }).where(and(eq(t.users.id, c.get('user').id), sql`not exists (select 1 from users u where u.email = ${address})`)).returning({ id: t.users.id });
-    if (!changed.length) throw new Problem(409, 'email_taken', 'That address already belongs to another account. Use a different one.');
+    await run(c, [c.get('db').update(t.users).set({ email: address }).where(eq(t.users.id, c.get('user').id)), ...await auditMe(c, 'me.email', before)]).catch((error: unknown) => {
+      throw turnedDown(error, 'UNIQUE constraint failed: users.email') ? new Problem(409, 'email_taken', 'That address already belongs to another account. Use a different one.') : error;
+    });
     c.executionCtx.waitUntil(tryMail(c.env, [{ to: before, subject: 'Your sign-in email address was changed', lines: ['Your account no longer uses this address to sign in.', 'If this wasn’t you, contact us straight away.'], button: { label: 'Contact us', path: '/contact' } }]));
     return c.json({ ok: true });
   });

@@ -48,11 +48,13 @@ export function PayButton({ path, body, label }: { path: string; body?: unknown;
 export function InvoiceNote({ order }: { order: Order }) {
   const { ws, can } = useInside();
   const client = useQueryClient();
+  const work = ws.requests.find((r) => r.id === order.requestId);
+  const started = work !== undefined && work.status !== 'authorised';
   return (
     <div className="note stack">
       <p><strong>You asked for an invoice for {pounds(order.pence)} on {formatDay(order.createdAt)}.</strong> We’ll send it by email, and record your payment here when it arrives.</p>
       <p>If you ever get an email changing the bank details, ask us here before you pay. That’s a common trick.</p>
-      {can.own && <AskFirst label="Cancel this order" title="Cancel this order?" confirm="Cancel the order" done="Order cancelled" work={async () => { await api('POST', `/b/${ws.business.id}/orders/${order.id}/cancel`, {}); await client.invalidateQueries({ queryKey: ['orders', ws.business.id] }); }}><p>You won’t owe anything. You can order again whenever you like.</p></AskFirst>}
+      {started ? <p>We’ve already started this work, so if you need to cancel it, send us a message.</p> : can.own && <AskFirst label="Cancel this order" title="Cancel this order?" confirm="Cancel the order" done="Order cancelled" work={async () => { await api('POST', `/b/${ws.business.id}/orders/${order.id}/cancel`, {}); await client.invalidateQueries({ queryKey: ['orders', ws.business.id] }); }}><p>You won’t owe anything. You can order again whenever you like.</p></AskFirst>}
     </div>
   );
 }

@@ -18,11 +18,14 @@ const KNOWN: [string, string, RegExp][] = [
   ['google', 'a Google key', /\bAIza[0-9A-Za-z_-]{30,}|\bya29\.[0-9A-Za-z_-]{20,}|\bGOCSPX-[0-9A-Za-z_-]{16,}/],
   ['ai_key', 'an AI service key', /\bsk-(?:ant-|proj-|svcacct-)?[0-9A-Za-z_-]{20,}/],
   ['slack', 'a Slack token', /\bxox[abeoprs]-[0-9A-Za-z-]{10,}/],
+  // Anyone who has one of these addresses can post in the channel, so the address itself is the secret.
+  ['webhook', 'a private address for posting messages', /\bhooks\.slack\.com\/(?:services|workflows|triggers)\/[\w/-]{16,}|\bdiscord(?:app)?\.com\/api\/(?:v\d+\/)?webhooks\/\d+\/[\w-]{16,}/i],
   ['email_key', 'an email service key', /\bSG\.[0-9A-Za-z_-]{16,}\.[0-9A-Za-z_-]{16,}|\bre_[0-9A-Za-z]{6,}_[0-9A-Za-z]{16,}|\bkey-[0-9a-f]{32}\b/],
   ['supabase', 'a Supabase key', /\bsb[ps]_(?:secret_)?[0-9A-Za-z_-]{20,}|\bsb_secret_[0-9A-Za-z_-]{16,}/],
   ['package_token', 'a package registry token', /\bnpm_[0-9A-Za-z]{30,}|\bpypi-[0-9A-Za-z_-]{30,}/],
   ['mapbox', 'a secret Mapbox token', /\bsk\.eyJ[0-9A-Za-z_-]{20,}/],
-  ['signed_token', 'an access token', /\beyJ[0-9A-Za-z_-]{8,}\.eyJ[0-9A-Za-z_-]{8,}\.[0-9A-Za-z_-]{8,}/],
+  // Only the second and third parts, because looking for the first one as well gets very slow on long text.
+  ['signed_token', 'an access token', /\.eyJ[0-9A-Za-z_-]{8,}\.[0-9A-Za-z_-]{8,}/],
   ['link_token', 'a link with an access token in it', /[?&](?:access_token|api_?key|token|secret|password|sig|signature)=[^\s&]{12,}/i],
 ];
 
@@ -33,7 +36,8 @@ const ORDINARY = /^(?:[a-z]+|[A-Z]?[a-z]+)[.!?)]*$/;
 function looksRandom(word: string): boolean {
   if (word.length < 28 || word.length > 512 || /[^0-9A-Za-z+/=_.-]/.test(word)) return false;
   if (/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(word)) return false;
-  if (/^[\w-]+(?:\.[\w-]+)+$/.test(word) && !/\d.*[a-z].*\d/i.test(word)) return false;
+  // A file or web address, unless there are letters between its first digit and its last.
+  if (/^[\w-]+(?:\.[\w-]+)+$/.test(word) && !/[a-z]/i.test(word.slice(word.search(/\d/), word.search(/\d\D*$/)))) return false;
   const kinds = [/[a-z]/, /[A-Z]/, /\d/].filter((r) => r.test(word)).length;
   if (kinds < 2 || !/\d/.test(word)) return false;
   const counts = new Map<string, number>();
@@ -60,7 +64,7 @@ export function findSecrets(input: string): SecretKind[] {
   for (const [kind, label, pattern] of KNOWN) if (pattern.test(input)) found.set(kind, label);
 
   // Addresses are full of long random-looking parts that are not secret, so look at the rest without them.
-  const prose = input.replace(/\bhttps?:\/\/\S+/gi, ' ').replace(/(?<=^|[\s<(])[^\s@]{1,128}@[^\s@]{1,255}/g, ' ');
+  const prose = input.replace(/\bhttps?:\/\/\S+/gi, ' ').replace(/(?<=^|[\s<(])[^\s@<(]{1,128}@[^\s@]{1,255}/g, ' ');
 
   for (const match of prose.matchAll(LABELLED)) {
     const value = match[1]!;

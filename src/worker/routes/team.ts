@@ -1,8 +1,8 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { addDays, dayOf } from '../../shared/dates.ts';
-import { inviteInput, ROLES, STEP_STATUS } from '../../shared/model.ts';
+import { day, inviteInput, ROLES, STEP_STATUS } from '../../shared/model.ts';
 import { planOffboarding } from '../../shared/offboarding.ts';
 import { PLANS } from '../../shared/plans.ts';
 import * as t from '../db/schema.ts';
@@ -12,8 +12,6 @@ import { limit } from '../lib/limits.ts';
 import { sendMail, tryMail } from '../lib/mail.ts';
 import { actorName, audit, commit, load, mustBelong, run, type Statement } from '../lib/write.ts';
 import { find } from './register.ts';
-
-const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter a date.');
 
 /* ---------- Access reviews ---------- */
 
@@ -135,11 +133,31 @@ export const offboardings = new Hono<App>().use(managers)
 
 const INVITE_DAYS = 7;
 
+/** Takes back invitations nobody has used yet. Anything given to the people they were for goes back to being nobody's. */
+export async function cancelInvites(c: Ctx, which: SQL): Promise<Statement[]> {
+  const db = c.get('db');
+  const sent = await db.select({ email: t.invites.email, businessId: t.invites.businessId }).from(t.invites).where(which);
+  // Chosen again as it's saved, so one sent a moment ago goes too.
+  const those = sql`(select id from invites where ${which})`;
+  return [
+    db.update(t.tasks).set({ assigneeId: null }).where(sql`${t.tasks.assigneeId} in ${those}`),
+    db.update(t.findings).set({ assigneeId: null }).where(sql`${t.findings.assigneeId} in ${those}`),
+    db.delete(t.invites).where(which),
+    ...sent.map((i) => audit(c, 'member.uninvite', i.email, { businessId: i.businessId })),
+  ];
+}
+
 export const invites = new Hono<App>().use(managers)
   .post('/', async (c) => {
     const input = await body(c, inviteInput);
-    if (input.role === 'admin' && c.get('role') !== 'owner') throw new Problem(403, 'not_allowed', 'Only an owner can invite an administrator.');
-    await limit(c, 'invite', c.get('business').id, 30, 24 * 60);
+    const own = c.get('role') === 'owner';
+    const forOwners = new Problem(403, 'not_allowed', 'Only an owner can invite an administrator, or change an invitation that was sent to one.');
+    if (input.role === 'admin') {
+      if (!own) throw forOwners;
+      requireRecent(c);
+    }
+    // Counted for each person, whichever business they do it from, because these go to people we don't know.
+    await limit(c, 'invite', c.get('user').id, 30, 24 * 60);
     await mustBelong(c, { people: [input.personId] });
     const db = c.get('db');
     const bid = c.get('business').id;
@@ -147,25 +165,26 @@ export const invites = new Hono<App>().use(managers)
     if (already) throw new Problem(409, 'already_member', 'That person is already in your team.');
     const token = newToken();
     const values = { role: input.role, personId: input.personId, tokenHash: await fingerprint(c.env, 'invite', token), invitedBy: c.get('user').id, expiresAt: iso(Date.now() + INVITE_DAYS * DAY) };
-    const [saved] = await db.insert(t.invites).values({ id: newId('inv'), businessId: bid, email: input.email, ...values }).onConflictDoUpdate({ target: [t.invites.businessId, t.invites.email], set: values }).returning({ id: t.invites.id });
+    // Checked as it's saved, so somebody who's being removed at this moment can't leave themselves a way back in.
+    const allowed = own ? sql`m.role = 'owner'` : sql`m.role = 'admin' and not exists (select 1 from invites i where i.business_id = m.business_id and i.email = ${input.email} and i.role = 'admin')`;
+    const [, saved] = await run(c, [
+      audit(c, 'member.invite', input.email, { onlyIf: sql`exists (select 1 from memberships m where m.business_id = ${bid} and m.user_id = ${c.get('user').id} and ${allowed})` }),
+      db.insert(t.invites).values({ id: newId('inv'), businessId: bid, email: input.email, ...values }).onConflictDoUpdate({ target: [t.invites.businessId, t.invites.email], set: values }).returning({ id: t.invites.id }),
+    ], forOwners) as [unknown, { id: string }[]];
     // The token sits after the # so it is never sent to a server or written to a log when the link is opened.
     await sendMail(c.env, {
-      to: input.email, subject: `${actorName(c)} invited you to help with ${c.get('business').name}`,
+      to: input.email, subject: 'You’ve been invited to help with a business',
       lines: [`${actorName(c)} would like your help keeping ${c.get('business').name} secure. You’ll be able to: ${ROLES[input.role].can.charAt(0).toLowerCase()}${ROLES[input.role].can.slice(1)}.`, `The invitation lasts ${INVITE_DAYS} days and only works with this email address.`],
       button: { label: 'Accept the invitation', path: `/app/invite#${token}` },
     });
-    return commit(c, [audit(c, 'member.invite', input.email)], { id: saved!.id });
+    return commit(c, [], { id: saved[0]!.id });
   })
   .delete('/:id', async (c) => {
-    const db = c.get('db');
-    const bid = c.get('business').id;
-    const [row] = await db.select().from(t.invites).where(and(eq(t.invites.id, c.req.param('id')), eq(t.invites.businessId, bid))).limit(1);
+    const which = and(eq(t.invites.id, c.req.param('id')), eq(t.invites.businessId, c.get('business').id))!;
+    const [row] = await c.get('db').select({ role: t.invites.role }).from(t.invites).where(which).limit(1);
     if (!row) throw notFound('That invitation');
-    return commit(c, [
-      db.update(t.tasks).set({ assigneeId: null }).where(and(eq(t.tasks.businessId, bid), eq(t.tasks.assigneeId, row.id))),
-      db.update(t.findings).set({ assigneeId: null }).where(and(eq(t.findings.businessId, bid), eq(t.findings.assigneeId, row.id))),
-      db.delete(t.invites).where(eq(t.invites.id, row.id)), audit(c, 'member.uninvite', row.email),
-    ]);
+    if (row.role === 'admin' && c.get('role') !== 'owner') throw new Problem(403, 'not_allowed', 'Only an owner can cancel an administrator’s invitation.');
+    return commit(c, await cancelInvites(c, which));
   });
 
 export const members = new Hono<App>()
@@ -173,9 +192,15 @@ export const members = new Hono<App>()
     requireRecent(c);
     const { role } = await body(c, z.object({ role: z.enum(['owner', 'admin', 'viewer', 'contributor']) }));
     const row = await memberOf(c);
-    if (row.role === 'owner' && role !== 'owner') await anotherOwner(c);
-    const res = await commit(c, [c.get('db').update(t.memberships).set({ role }).where(and(eq(t.memberships.businessId, c.get('business').id), eq(t.memberships.userId, row.userId))), audit(c, 'member.role', `${row.name || row.email} to ${ROLES[role].label}`)]);
-    if (role === 'owner') c.executionCtx.waitUntil(tryMail(c.env, [{ to: row.email, subject: 'You are now an owner', lines: [`${actorName(c)} made you an owner of ${c.get('business').name}. Owners can manage billing, support access and closing the account.`], button: { label: 'Open the workspace', path: '/app' } }]));
+    const bid = c.get('business').id;
+    // Nobody keeps an invitation that their new role couldn't have sent.
+    const sent = and(eq(t.invites.businessId, bid), eq(t.invites.invitedBy, row.userId), role === 'admin' ? eq(t.invites.role, 'admin') : undefined)!;
+    const res = await commit(c, [
+      audit(c, 'member.role', `${row.name || row.email} to ${ROLES[role].label}`, role === 'owner' ? {} : { onlyIf: ownerBesides(bid, row.userId) }),
+      c.get('db').update(t.memberships).set({ role }).where(and(eq(t.memberships.businessId, bid), eq(t.memberships.userId, row.userId))),
+      ...(role === 'owner' ? [] : await cancelInvites(c, sent)),
+    ], { refusal: onlyOwner() });
+    if (role === 'owner') c.executionCtx.waitUntil(tryMail(c.env, [{ to: row.email, subject: 'You are now an owner', lines: ['You’ve been made an owner of one of your businesses here. Owners can manage billing, support access and closing the account.'], button: { label: 'Open the workspace', path: '/app' } }]));
     return res;
   })
   .delete('/:user', async (c) => {
@@ -185,18 +210,19 @@ export const members = new Hono<App>()
       if (c.get('role') !== 'owner' && !(c.get('role') === 'admin' && row.role !== 'owner' && row.role !== 'admin')) throw new Problem(403, 'not_allowed', 'Only an owner can remove this person.');
       requireRecent(c);
     }
-    if (row.role === 'owner') await anotherOwner(c);
     const db = c.get('db');
     const bid = c.get('business').id;
     const statements: Statement[] = [
+      audit(c, leaving ? 'member.leave' : 'member.remove', leaving ? '' : row.name || row.email, { onlyIf: ownerBesides(bid, row.userId) }),
+      // An invitation they sent, perhaps to another address of their own, would be a way back in.
+      ...await cancelInvites(c, and(eq(t.invites.businessId, bid), eq(t.invites.invitedBy, row.userId))!),
       db.delete(t.memberships).where(and(eq(t.memberships.businessId, bid), eq(t.memberships.userId, row.userId))),
       db.update(t.tasks).set({ assigneeId: null }).where(and(eq(t.tasks.businessId, bid), eq(t.tasks.assigneeId, row.userId))),
       db.update(t.findings).set({ assigneeId: null }).where(and(eq(t.findings.businessId, bid), eq(t.findings.assigneeId, row.userId))),
       db.delete(t.notifications).where(and(eq(t.notifications.businessId, bid), eq(t.notifications.userId, row.userId))),
-      audit(c, leaving ? 'member.leave' : 'member.remove', row.name || row.email),
     ];
-    if (leaving) { await run(c, statements); return c.json({ ok: true, left: true }); }
-    return commit(c, statements);
+    if (leaving) { await run(c, statements, onlyOwner()); return c.json({ ok: true, left: true }); }
+    return commit(c, statements, { refusal: onlyOwner() });
   });
 
 async function memberOf(c: Ctx) {
@@ -205,7 +231,6 @@ async function memberOf(c: Ctx) {
   if (!row) throw notFound('That person');
   return row;
 }
-async function anotherOwner(c: Ctx) {
-  const [row] = await c.get('db').select({ n: sql<number>`count(*)` }).from(t.memberships).where(and(eq(t.memberships.businessId, c.get('business').id), eq(t.memberships.role, 'owner')));
-  if ((row?.n ?? 0) < 2) throw new Problem(409, 'only_owner', 'A business always needs an owner. Make someone else an owner first.');
-}
+/** Whether there would still be an owner without this person. Looked up as a change is saved, so two owners can't both step down at once. */
+export const ownerBesides = (businessId: string | SQLWrapper, userId: string) => sql`exists (select 1 from memberships o where o.business_id = ${businessId} and o.role = 'owner' and o.user_id <> ${userId})`;
+export const onlyOwner = () => new Problem(409, 'only_owner', 'A business always needs an owner. Make someone else an owner first.');

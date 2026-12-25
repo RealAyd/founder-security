@@ -47,7 +47,8 @@ export default defineConfig(({ mode }) => {
         SESSION_SECRET: bindings.secret(),
         ...(local ? localSecrets(mode) : {}),
       },
-      triggers: [triggers.scheduled({ schedule: '10 6 * * *' })],
+      // Every hour from 6:10 to 10:10 (UTC). Each run picks up where the last one stopped.
+      triggers: [triggers.scheduled({ schedule: '10 6-10 * * *' })],
       observability: {
         enabled: true,
         redactQueryString: true,

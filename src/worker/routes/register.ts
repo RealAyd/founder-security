@@ -7,11 +7,10 @@ import { dayOf } from '../../shared/dates.ts';
 import {
   accessInput, assetInput, assetListInput, backupInput, contactInput, CREDENTIAL_STAGES, credentialInput, evidenceInput, personInput, projectInput,
 } from '../../shared/model.ts';
-import { PLANS } from '../../shared/plans.ts';
 import * as t from '../db/schema.ts';
 import { newId } from '../lib/crypto.ts';
 import { type App, body, type Ctx, iso, managers, notFound, Problem } from '../lib/http.ts';
-import { actorName, audit, commit, mustBelong, type Statement } from '../lib/write.ts';
+import { actorName, audit, commit, mustBelong, room, type Statement } from '../lib/write.ts';
 
 type Table = typeof t.projects | typeof t.people | typeof t.assets | typeof t.access | typeof t.credentials | typeof t.backups | typeof t.contacts | typeof t.evidence;
 
@@ -23,16 +22,6 @@ export async function find<T extends Table>(c: Ctx, table: T, id: string, what: 
 }
 const mine = (c: Ctx, table: Table, id: string) => and(eq(table.id, id), eq(table.businessId, c.get('business').id));
 
-async function withinPlan(c: Ctx, kind: 'assets' | 'people', adding: number) {
-  const plan = PLANS[c.get('business').plan];
-  const table = kind === 'assets' ? t.assets : t.people;
-  const [row] = await c.get('db').select({ n: sql<number>`count(*)` }).from(table).where(and(eq(table.businessId, c.get('business').id), kind === 'people' ? ne(t.people.status, 'left') : undefined));
-  if ((row?.n ?? 0) + adding > plan[kind]) {
-    const what = kind === 'assets' ? 'accounts' : 'people';
-    throw new Problem(403, 'plan_limit', c.get('business').plan === 'free' ? `The free plan covers ${plan[kind]} ${what}. Founder Essentials covers as many as you are likely to need.` : `You have reached the limit of ${plan[kind]} ${what}. Contact us if you need more.`);
-  }
-}
-
 /** A task about something that has been deleted was not completed, so it is removed instead of closed. */
 const dropRuleTasks = (c: Ctx, ...patterns: string[]): Statement =>
   c.get('db').delete(t.tasks).where(and(eq(t.tasks.businessId, c.get('business').id), eq(t.tasks.kind, 'rule'), ne(t.tasks.status, 'done'), sql`exists (select 1 from json_each(${JSON.stringify(patterns)}) p where ${t.tasks.ruleKey} like p.value)`));
@@ -43,7 +32,8 @@ export const register = new Hono<App>().use(managers)
   .post('/projects', async (c) => {
     const input = await body(c, projectInput);
     const id = newId('prj');
-    return commit(c, [c.get('db').insert(t.projects).values({ id, businessId: c.get('business').id, ...input }), audit(c, 'project.create', input.name)], { id });
+    const { onlyIf, refusal } = room(c, 'projects');
+    return commit(c, [c.get('db').insert(t.projects).values({ id, businessId: c.get('business').id, ...input }), audit(c, 'project.create', input.name, { onlyIf })], { id, refusal });
   })
   .put('/projects/:id', async (c) => {
     const row = await find(c, t.projects, c.req.param('id'), 'That project');
@@ -65,9 +55,9 @@ export const register = new Hono<App>().use(managers)
   /* ---------- People ---------- */
   .post('/people', async (c) => {
     const input = await body(c, personInput);
-    await withinPlan(c, 'people', 1);
     const id = newId('per');
-    return commit(c, [c.get('db').insert(t.people).values({ id, businessId: c.get('business').id, ...input }), audit(c, 'person.create', input.name)], { id });
+    const { onlyIf, refusal } = room(c, 'people');
+    return commit(c, [c.get('db').insert(t.people).values({ id, businessId: c.get('business').id, ...input }), audit(c, 'person.create', input.name, { onlyIf })], { id, refusal });
   })
   .put('/people/:id', async (c) => {
     const row = await find(c, t.people, c.req.param('id'), 'That person');
@@ -81,11 +71,16 @@ export const register = new Hono<App>().use(managers)
     const rows = await db.select({ id: t.access.id }).from(t.access).where(and(eq(t.access.businessId, bid), eq(t.access.personId, row.id)));
     return commit(c, [
       dropRuleTasks(c, `person:${row.id}:%`, ...rows.map((a) => `access:${a.id}:%`)),
+      // Including the ones an access review made. What has been finished stays, as history.
+      db.delete(t.tasks).where(and(eq(t.tasks.businessId, bid), eq(t.tasks.personId, row.id), ne(t.tasks.status, 'done'))),
+      db.update(t.tasks).set({ personId: null }).where(and(eq(t.tasks.businessId, bid), eq(t.tasks.personId, row.id))),
+      db.delete(t.decisions).where(and(eq(t.decisions.businessId, bid), eq(t.decisions.personId, row.id))),
       db.delete(t.access).where(and(eq(t.access.businessId, bid), eq(t.access.personId, row.id))),
       db.delete(t.offboardings).where(and(eq(t.offboardings.businessId, bid), eq(t.offboardings.personId, row.id))),
       db.update(t.assets).set({ ownerPersonId: null }).where(and(eq(t.assets.businessId, bid), eq(t.assets.ownerPersonId, row.id))),
       db.update(t.assets).set({ responsiblePersonId: null }).where(and(eq(t.assets.businessId, bid), eq(t.assets.responsiblePersonId, row.id))),
       db.update(t.memberships).set({ personId: null }).where(and(eq(t.memberships.businessId, bid), eq(t.memberships.personId, row.id))),
+      db.update(t.invites).set({ personId: null }).where(and(eq(t.invites.businessId, bid), eq(t.invites.personId, row.id))),
       db.delete(t.people).where(mine(c, t.people, row.id)), audit(c, 'person.delete', row.name),
     ]);
   })
@@ -94,10 +89,10 @@ export const register = new Hono<App>().use(managers)
   .post('/assets', async (c) => {
     const input = await body(c, assetInput);
     if (input.serviceId && !serviceById(input.serviceId)) input.serviceId = null;
-    await withinPlan(c, 'assets', 1);
     await mustBelong(c, { projects: [input.projectId], people: [input.ownerPersonId, input.responsiblePersonId] });
     const id = newId('ast');
-    return commit(c, [c.get('db').insert(t.assets).values({ id, businessId: c.get('business').id, ...input }), audit(c, 'asset.create', input.name)], { id });
+    const { onlyIf, refusal } = room(c, 'assets');
+    return commit(c, [c.get('db').insert(t.assets).values({ id, businessId: c.get('business').id, ...input }), audit(c, 'asset.create', input.name, { onlyIf })], { id, refusal });
   })
   .post('/assets/bulk', async (c) => {
     const { items } = await body(c, assetListInput);
@@ -113,9 +108,9 @@ export const register = new Hono<App>().use(managers)
       return [{ ...item, serviceId: service?.id ?? null, name, category, criticality: item.criticality ?? (CATEGORIES[category].essential ? 'essential' as const : 'important' as const), id: newId('ast'), businessId: bid }];
     });
     if (!rows.length) throw new Problem(409, 'already_there', 'Those are already in your register.');
-    await withinPlan(c, 'assets', rows.length);
     await mustBelong(c, { projects: rows.map((r) => r.projectId), people: rows.flatMap((r) => [r.ownerPersonId, r.responsiblePersonId]) });
-    return commit(c, [...rows.map((r) => db.insert(t.assets).values(r)), audit(c, 'asset.bulk', rows.map((r) => r.name).join(', '))]);
+    const { onlyIf, refusal } = room(c, 'assets');
+    return commit(c, [...rows.map((r) => db.insert(t.assets).values(r)), audit(c, 'asset.bulk', rows.map((r) => r.name).join(', '), { onlyIf })], { refusal });
   })
   .put('/assets/:id', async (c) => {
     const row = await find(c, t.assets, c.req.param('id'), 'That account');
@@ -178,7 +173,8 @@ export const register = new Hono<App>().use(managers)
     const input = await body(c, credentialInput);
     await mustBelong(c, { assets: [input.assetId] });
     const id = newId('crd');
-    return commit(c, [c.get('db').insert(t.credentials).values({ id, businessId: c.get('business').id, ...input }), audit(c, 'credential.create', input.label)], { id });
+    const { onlyIf, refusal } = room(c, 'credentials');
+    return commit(c, [c.get('db').insert(t.credentials).values({ id, businessId: c.get('business').id, ...input }), audit(c, 'credential.create', input.label, { onlyIf })], { id, refusal });
   })
   .put('/credentials/:id', async (c) => {
     const row = await find(c, t.credentials, c.req.param('id'), 'That credential');
@@ -226,7 +222,8 @@ export const register = new Hono<App>().use(managers)
     await mustBelong(c, { assets: [input.assetId] });
     notInFuture(input.lastBackupOn, input.lastRestoreOn);
     const id = newId('bkp');
-    return commit(c, [c.get('db').insert(t.backups).values({ id, businessId: c.get('business').id, ...input }), audit(c, 'backup.create', input.what)], { id });
+    const { onlyIf, refusal } = room(c, 'backups');
+    return commit(c, [c.get('db').insert(t.backups).values({ id, businessId: c.get('business').id, ...input }), audit(c, 'backup.create', input.what, { onlyIf })], { id, refusal });
   })
   .put('/backups/:id', async (c) => {
     const row = await find(c, t.backups, c.req.param('id'), 'That backup');
@@ -242,7 +239,8 @@ export const register = new Hono<App>().use(managers)
   .post('/contacts', async (c) => {
     const input = await body(c, contactInput);
     const id = newId('con');
-    return commit(c, [c.get('db').insert(t.contacts).values({ id, businessId: c.get('business').id, ...input }), audit(c, 'contact.create', input.name)], { id });
+    const { onlyIf, refusal } = room(c, 'emergency_contacts');
+    return commit(c, [c.get('db').insert(t.contacts).values({ id, businessId: c.get('business').id, ...input }), audit(c, 'contact.create', input.name, { onlyIf })], { id, refusal });
   })
   .put('/contacts/:id', async (c) => {
     const row = await find(c, t.contacts, c.req.param('id'), 'That contact');

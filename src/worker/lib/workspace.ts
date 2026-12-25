@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, getTableColumns, isNotNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, getTableColumns, inArray, isNotNull, lt, sql } from 'drizzle-orm';
 import { dayOf } from '../../shared/dates.ts';
 import type { Role, Task, Workspace } from '../../shared/model.ts';
 import { deriveTasks, type Derived } from '../../shared/tasks.ts';
@@ -135,6 +135,13 @@ export async function syncTasks(db: Db, ws: Workspace, by: string | null, notes:
 const BY_DATE = /:(renewal|expired|leaving|review|running|restore)$/;
 
 /**
+ * Marks businesses as done for the day before the work starts, and says which ones this call may do. So two people
+ * opening one at the same moment don't both do it, and one that always goes wrong can't hold up the ones behind it.
+ */
+export const claimDay = (db: Db, ids: string[], today = dayOf()) =>
+  db.update(t.businesses).set({ syncedOn: today }).where(and(inArray(t.businesses.id, ids), lt(t.businesses.syncedOn, today))).returning({ id: t.businesses.id });
+
+/**
  * Works out what the calendar has changed: renewals, end dates, overdue reviews.
  * Runs each morning, and whenever someone opens a business that has not been
  * done yet that day. Returns the emails that should go out.
@@ -142,16 +149,15 @@ const BY_DATE = /:(renewal|expired|leaving|review|running|restore)$/;
 export async function refreshForToday(db: Db, business: Business, ws: Workspace, today = dayOf()): Promise<Mail[]> {
   const { created } = await syncTasks(db, ws, null, {}, today);
   const due = created.filter((x) => BY_DATE.test(x.ruleKey ?? ''));
-  const marked = db.update(t.businesses).set({ syncedOn: today }).where(eq(t.businesses.id, business.id));
-  if (!due.length) { await marked; return []; }
+  if (!due.length) return [];
 
   const recipients = await db.select({ userId: t.users.id, email: t.users.email, reminders: t.memberships.emailReminders }).from(t.memberships)
     .innerJoin(t.users, eq(t.users.id, t.memberships.userId)).where(and(eq(t.memberships.businessId, business.id), sql`${t.memberships.role} in ('owner', 'admin')`));
   const rows = recipients.flatMap((r) => due.slice(0, 20).map((x) => ({
     id: newId('ntf'), businessId: business.id, userId: r.userId, title: x.title, body: x.why, link: x.link ?? '/app/plan', dedupe: `${x.ruleKey}:${today}`,
   })));
-  const chunks = Array.from({ length: Math.ceil(rows.length / 10) }, (_, i) => rows.slice(i * 10, i * 10 + 10));
-  await db.batch([marked, ...chunks.map((values) => db.insert(t.notifications).values(values).onConflictDoNothing())]);
+  const [first, ...rest] = Array.from({ length: Math.ceil(rows.length / 10) }, (_, i) => db.insert(t.notifications).values(rows.slice(i * 10, i * 10 + 10)).onConflictDoNothing());
+  if (first) await db.batch([first, ...rest]);
 
   return recipients.filter((r) => r.reminders).map((r) => ({
     to: r.email, subject: due.length === 1 ? 'A date in your security plan needs attention' : `${due.length} dates in your security plan need attention`,

@@ -27,7 +27,7 @@ const protect: Page = {
         <Pairs rows={[
           ['Where it’s kept', 'In a database in the European Union. It’s encrypted while it’s stored and while it travels.'],
           ['Taking a copy', 'Download everything whenever you like, from Settings.'],
-          ['Deleting it', 'Delete your business and its records go at once. Copies in our database backups are gone within 30 days.'],
+          ['Deleting it', 'Delete your business and its records go at once. Copies in our database backups are gone within 30 days. Tax law makes us keep a note of anything you bought, without your name.'],
           ['Files', 'We don’t accept uploads, so a document full of passwords can’t end up here by accident.'],
         ]} />
       </Part>
@@ -36,7 +36,7 @@ const protect: Page = {
         <Pairs rows={Object.values(ROLES).map((r) => [r.label, `${r.can}.`])} />
         <h3>Our own team</h3>
         <p>Nobody here can open your register unless you allow it. You choose one, three or seven days and say what it’s for. Each time somebody looks, it’s written in your own record before anything is shown to them. You can end it at any moment.</p>
-        <p>If you ask us for help or a review, the people working on it can see that request, your messages and the findings. They still can’t see the rest.</p>
+        <p>If you ask us for help or a review, our team can see that request and your messages. What a review finds is only for our reviewers and administrators, unless you’ve let our support team look at your records. None of them can see the rest without that.</p>
       </Part>
       <Part title="Signing in" tint>
         <p>There’s no password to steal. You sign in with a passkey, which can’t be guessed or phished, or with a code we send to your email.</p>
@@ -46,7 +46,7 @@ const protect: Page = {
           'You can see every device that’s signed in and sign the others out.',
           'Our own staff can only get in with a passkey.',
         ]} />
-        <p>Emails from us never name an account, a weakness or a person. They only tell you to come and look.</p>
+        <p>Emails from us never name an account, a weakness or what anybody can reach. They only tell you to come and look. An invitation says who sent it and which business it’s for, so that the person knows it’s real.</p>
       </Part>
       <Part title="The AI assistant">
         <p>It explains and suggests. It can’t open, change, send or approve anything, because it has no tools to do that with.</p>

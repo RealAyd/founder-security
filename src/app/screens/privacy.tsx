@@ -33,7 +33,7 @@ export function Privacy() {
         <div className="row"><ActButton small look="plain" work={download} done="Saved to your downloads">Download everything</ActButton></div>
       </Sect>
       <Sect title="Delete this business">
-        <p>Everything recorded here goes at once, for everybody in your team. Copies in our backups are gone within 30 days.</p>
+        <p>Everything recorded here goes at once, for everybody in your team. Copies in our backups are gone within 30 days. If you’ve bought anything, tax law makes us keep a note of what it was, the price and the date. It won’t have your name on it.</p>
         {can.own ? <div className="row"><DialogButton small label={`Delete ${ws.business.name}`} title={`Delete ${ws.business.name}?`}>{(close) => <DeleteForm close={close} />}</DialogButton></div> : <p className="quiet">Only an owner can do this.</p>}
       </Sect>
     </Page>

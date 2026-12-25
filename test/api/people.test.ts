@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { founder, must } from './world.ts';
+import { founder, must, rows } from './world.ts';
 
 const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
 
@@ -34,9 +34,24 @@ describe('reviewing access', () => {
   });
 });
 
+describe('deleting somebody added by mistake', () => {
+  it('takes their open tasks and past decisions as well, and keeps only the record', async () => {
+    const { browser: b, at, bid, workspace, sam, hostAccess, codeAccess } = await team();
+    await must(b.post(`${at}/people/${sam}/review`, { decisions: [{ accessId: hostAccess, decision: 'remove', note: 'Project finished' }, { accessId: codeAccess, decision: 'reduce' }] }));
+    expect((await workspace()).tasks.some((t) => t.title.includes('Sam’s'))).toBe(true);
+    await must(b.del(`${at}/people/${sam}`));
+    const ws = await workspace();
+    expect(ws.tasks.filter((t) => t.status !== 'done' && `${t.title} ${t.why}`.includes('Sam'))).toEqual([]);
+    expect(ws.decisions).toEqual([]);
+    for (const table of ['tasks', 'access_decisions', 'asset_access', 'invites']) expect(await rows(`select 1 from ${table} where business_id = ? and person_id = ?`, bid, sam), table).toEqual([]);
+    expect((await must(b.get(`${at}/record`))).data.entries[0]).toMatchObject({ action: 'person.delete', subject: 'Sam' });
+  });
+});
+
 describe('someone leaving', () => {
   it('builds a checklist from what they can reach, and finishes only when every step is settled', async () => {
     const { browser: b, at, workspace, sam, host, hostAccess, key } = await team();
+    for (const endsOn of ['2026-99-99', '2026-02-30', 'soon']) expect((await b.post(`${at}/people/${sam}/offboarding`, { endsOn })).status, endsOn).toBe(422);
     const id = (await must(b.post(`${at}/people/${sam}/offboarding`, { endsOn: day(7) }))).data.id;
     expect((await b.post(`${at}/people/${sam}/offboarding`, { endsOn: day(7) })).data.error.code).toBe('already_started');
     let ws = await workspace();

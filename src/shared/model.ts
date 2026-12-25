@@ -180,17 +180,19 @@ export const AUDIT = {
   'contact.create': 'added the emergency contact', 'contact.update': 'changed the emergency contact', 'contact.delete': 'removed the emergency contact',
   'task.create': 'added a task:', 'task.update': 'changed a task:', 'task.done': 'completed a task:', 'task.submit': 'said this is done and asked for confirmation:', 'task.dismiss': 'marked as not needed:', 'task.reopen': 'reopened a task:', 'task.assign': 'gave someone a task:', 'task.delete': 'removed a task:',
   'offboarding.start': 'started offboarding', 'offboarding.step': 'updated the offboarding step', 'offboarding.complete': 'finished offboarding', 'offboarding.cancel': 'cancelled offboarding',
+  'me.name': 'changed their name to', 'me.email': 'changed their email address from', 'me.passkey_add': 'added a passkey', 'me.passkey_remove': 'removed a passkey', 'me.passkey_only': 'set their account to passkeys only', 'me.codes_on': 'allowed emailed codes to sign them in again', 'me.recovery_new': 'made new recovery codes', 'me.recovery_used': 'signed in with a recovery code',
   'member.invite': 'invited', 'member.uninvite': 'cancelled the invitation for', 'member.join': 'joined as', 'member.role': 'changed the role of', 'member.remove': 'removed', 'member.leave': 'left the business',
   'request.create': 'asked for help with', 'request.message': 'sent a message about', 'request.authorise': 'approved the scope and price for', 'request.update': 'updated the request for', 'request.cancel': 'withdrew the request for',
   'finding.publish': 'published a finding:', 'finding.update': 'updated a finding:', 'finding.withdraw': 'withdrew a finding:',
   'finding.draft': 'wrote a draft finding:', 'finding.edit': 'changed a draft finding:', 'finding.delete': 'deleted a draft finding:',
-  'order.create': 'ordered', 'order.paid': 'recorded the payment for', 'order.cancel': 'cancelled the order for', 'order.refund': 'recorded a refund for',
+  'order.create': 'ordered', 'order.paid': 'recorded the payment for', 'order.cancel': 'cancelled the order for', 'order.refund': 'recorded a refund for', 'order.keep': 'deleted their business, and we have to keep this order:',
   'support.grant': 'allowed our support team to look, until', 'support.revoke': 'ended support access', 'support.view': 'looked at your workspace with your permission',
   'assistant.settings': 'changed what the assistant can see',
   'staff.add': 'gave staff access to', 'staff.role': 'changed the staff role of', 'staff.remove': 'removed staff access from', 'staff.customer': 'opened the customer record for', 'incident.create': 'recorded an incident:', 'incident.update': 'updated an incident:', 'enquiry.update': 'marked an enquiry as', 'enquiry.delete': 'deleted an enquiry',
 } as const;
 export type AuditAction = keyof typeof AUDIT;
-export type AuditEntry = { id: string; actor: string; staff: boolean; action: AuditAction; subject: string; at: string };
+/** People can call themselves anything, so their email address goes with their name. Customers never get one that belongs to our staff. */
+export type AuditEntry = { id: string; actor: string; email: string | null; staff: boolean; action: AuditAction; subject: string; at: string };
 
 /* ---------- Our own staff ---------- */
 
@@ -255,7 +257,8 @@ const oneOf = <T extends Record<string, unknown>>(o: T) => z.enum(keys(o));
 
 const text = (max: number) => z.string().trim().max(max, `Keep this under ${max} characters.`);
 const name = (what: string, max = 80) => text(max).min(1, `Enter ${what}.`);
-const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter a date.').refine((d) => !Number.isNaN(Date.parse(d)), 'Enter a real date.');
+/** Turned into a date and back, because 30 February is read as 2 March. */
+export const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter a date.').refine((d) => !Number.isNaN(Date.parse(d)) && new Date(d).toISOString().startsWith(d), 'Enter a real date.');
 const id = z.string().regex(/^[a-z]{2,4}_[0-9a-z]{20}$/);
 const link = text(500).refine((u) => u === '' || /^https:\/\/[^\s@]+$/.test(u), 'Enter a web address that starts with https://');
 export const email = z.string().trim().toLowerCase().max(254).pipe(z.email('Enter an email address, like you@example.com.'));
@@ -268,9 +271,11 @@ export const contextInput = z.object({
   mobile: z.boolean(),
 }) satisfies z.ZodType<Context>;
 
+/** An invitation says who sent it and for which business, so neither name can carry a link, or characters that hide or reorder the words around it. */
+const shownToStrangers = (what: string) => name(what).refine((s) => !/:\/\/|\bwww\.|[\p{Cc}\p{Zl}\p{Zp}\u202A-\u202E\u2066-\u2069]/iu.test(s), 'Leave out web addresses and hidden characters.');
 /** What somebody calls themselves. Their team sees it next to what they do. */
-export const personName = z.string().trim().min(1, 'Enter your name.').max(80);
-export const businessInput = z.object({ name: name('your business name'), context: contextInput });
+export const personName = shownToStrangers('your name');
+export const businessInput = z.object({ name: shownToStrangers('your business name'), context: contextInput });
 
 export const projectInput = z.object({
   name: name('a project name'),
@@ -330,8 +335,9 @@ export const credentialInput = z.object({
 export const CREDENTIAL_STAGES = ['stored', 'replaced', 'revoked', 'verified', 'cleaned'] as const;
 export type CredentialStage = (typeof CREDENTIAL_STAGES)[number];
 
-export const evidenceInput = z.object({ note: text(600).default(''), url: link.default('') })
-  .refine((e) => e.note || e.url, { message: 'Add a note or a link.', path: ['note'] });
+/** What shows that something has been done. Optional when a task is finished. */
+export const proofInput = z.object({ note: text(600).default(''), url: link.default('') });
+export const evidenceInput = proofInput.refine((e) => e.note || e.url, { message: 'Add a note or a link.', path: ['note'] });
 
 export const backupInput = z.object({
   what: name('what is backed up'),

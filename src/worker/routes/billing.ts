@@ -1,63 +1,80 @@
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { brand } from '../../shared/brand.ts';
-import { REQUEST_KINDS } from '../../shared/model.ts';
-import { OFFERS, offer, PLAN_IDS, type PlanId } from '../../shared/plans.ts';
+import { REQUEST_KINDS, type StaffRole } from '../../shared/model.ts';
+import { type Offer, OFFERS, offer, PLAN_IDS } from '../../shared/plans.ts';
 import * as t from '../db/schema.ts';
 import { type AppEnv, features } from '../env.ts';
 import { newId } from '../lib/crypto.ts';
-import { type App, body, type Ctx, type Db, iso, managers, notFound, owners, Problem } from '../lib/http.ts';
+import { type App, body, callerIp, type Ctx, type Db, iso, managers, MINUTE, notFound, owners, Problem } from '../lib/http.ts';
+import { limit, within } from '../lib/limits.ts';
 import { type Mail, tryMail } from '../lib/mail.ts';
 import { createCheckout, readStripeEvent } from '../lib/stripe.ts';
-import { audit, run, type Statement } from '../lib/write.ts';
+import { audit, type By, changedSince, entry, refused, run, type Statement, still } from '../lib/write.ts';
 
 type Order = typeof t.orders.$inferSelect;
 export const orderName = (o: Pick<Order, 'item'>) => offer(o.item)?.name ?? (REQUEST_KINDS as Record<string, string>)[o.item] ?? 'Order';
 
-/** Tells our own administrators that something is waiting. No customer details beyond the business name. */
-export async function tellStaff(env: AppEnv, db: Db, subject: string, line: string, path: string): Promise<void> {
-  const admins = await db.select({ email: t.users.email }).from(t.staff).innerJoin(t.users, eq(t.users.id, t.staff.userId));
-  await tryMail(env, admins.map((a): Mail => ({ to: a.email, subject, lines: [line], button: { label: 'Open the staff console', path }, footer: 'Sent to staff only.' })));
+/** Emails the people here who deal with this kind of thing. Administrators always hear. It never says which customer it's about. */
+export async function emailStaff(env: AppEnv, db: Db, roles: StaffRole[], subject: string, line: string, path: string): Promise<void> {
+  const people = await db.select({ email: t.users.email }).from(t.staff).innerJoin(t.users, eq(t.users.id, t.staff.userId)).where(inArray(t.staff.role, ['admin', ...roles]));
+  await tryMail(env, people.map((p): Mail => ({ to: p.email, subject, lines: [line], button: { label: 'Open the staff console', path }, footer: 'Sent to staff only.' })));
+}
+/** The same, for something a customer or a visitor has just done. After twenty in an hour the emails stop. The console still shows all of it. */
+export async function tellStaff(c: Ctx, roles: StaffRole[], subject: string, line: string, path: string): Promise<void> {
+  if (await within(c, 'tell-staff', c.get('user')?.id ?? callerIp(c), 20, 60)) c.executionCtx.waitUntil(emailStaff(c.env, c.get('db'), roles, subject, line, path));
 }
 
-/** Records a payment once, however many times we are told about it, and gives the customer what they bought. */
-export async function markPaid(db: Db, order: Order, actor: string): Promise<boolean> {
-  const now = iso();
-  const [changed] = await db.update(t.orders).set({ status: 'paid', paidAt: now }).where(and(eq(t.orders.id, order.id), eq(t.orders.status, 'pending'))).returning({ id: t.orders.id });
-  if (!changed) return false;
-  const grants = offer(order.item)?.grants;
-  const statements: Statement[] = [
-    db.insert(t.auditLog).values({ id: newId('log'), businessId: order.businessId, actor, staff: actor !== 'Stripe', action: 'order.paid', subject: orderName(order) }),
-  ];
-  if (grants) {
-    // A payment can only move a business up. Buying a smaller plan later never takes anything away.
-    const lower = PLAN_IDS.slice(0, PLAN_IDS.indexOf(grants)) as PlanId[];
-    statements.push(db.update(t.businesses).set({ plan: grants }).where(and(eq(t.businesses.id, order.businessId), sql`${t.businesses.plan} in ${lower}`)));
+/** Saves all of it or none of it. False when the order had already moved on, so there was nothing left to do. */
+async function settle(db: Db, statements: Statement[]): Promise<boolean> {
+  try {
+    await db.batch(statements as [Statement, ...Statement[]]);
+    return true;
+  } catch (error) {
+    if (refused(error)) return false;
+    throw error;
   }
-  // Founder Secure includes a guided session, so it joins the queue as soon as it is paid for.
-  if (order.item === 'secure') statements.push(db.insert(t.requests).values({ id: newId('req'), businessId: order.businessId, kind: 'setup', details: 'The guided session included with Founder Secure.', paidAt: now }));
-  if (order.requestId) statements.push(db.update(t.requests).set({ paidAt: now }).where(and(eq(t.requests.id, order.requestId), eq(t.requests.businessId, order.businessId))));
-  await db.batch(statements as [Statement, ...Statement[]]);
-  return true;
+}
+
+/** Records a payment once, however many times we're told about it, and gives the customer what they bought. */
+export function markPaid(db: Db, order: Order, by: By): Promise<boolean> {
+  const { id, businessId, requestId } = order;
+  const now = iso();
+  const grants = offer(order.item)?.grants;
+  // Founder Secure includes a guided session, so it joins the queue as soon as it's paid for.
+  const session = order.item === 'secure' ? newId('req') : null;
+  return settle(db, [
+    entry(db, businessId, by, 'order.paid', orderName(order), still(t.orders, id, 'pending')),
+    ...(session ? [db.insert(t.requests).values({ id: session, businessId, kind: 'setup', details: 'The guided session included with Founder Secure.', paidAt: now })] : []),
+    db.update(t.orders).set({ status: 'paid', paidAt: now, ...(session ? { requestId: session } : {}) }).where(eq(t.orders.id, id)),
+    // A payment can only move a business up. Buying a smaller plan later never takes anything away.
+    ...(grants ? [db.update(t.businesses).set({ plan: grants }).where(and(eq(t.businesses.id, businessId), inArray(t.businesses.plan, PLAN_IDS.slice(0, PLAN_IDS.indexOf(grants)))))] : []),
+    ...(requestId ? [db.update(t.requests).set({ paidAt: now }).where(and(eq(t.requests.id, requestId), eq(t.requests.businessId, businessId)))] : []),
+  ]);
 }
 
 /** Records that money was returned. The business keeps the best plan it has still paid for. */
-export async function markRefunded(db: Db, order: Order, actor: string): Promise<boolean> {
-  const [changed] = await db.update(t.orders).set({ status: 'refunded' }).where(and(eq(t.orders.id, order.id), eq(t.orders.status, 'paid'))).returning({ id: t.orders.id });
-  if (!changed) return false;
-  const paid = await db.select({ item: t.orders.item }).from(t.orders).where(and(eq(t.orders.businessId, order.businessId), eq(t.orders.status, 'paid')));
-  const plan = PLAN_IDS.findLast((p) => paid.some((o) => offer(o.item)?.grants === p)) ?? 'free';
-  await db.batch([
-    ...(offer(order.item)?.grants ? [db.update(t.businesses).set({ plan }).where(eq(t.businesses.id, order.businessId))] : []),
-    ...(order.requestId ? [db.update(t.requests).set({ paidAt: null }).where(eq(t.requests.id, order.requestId))] : []),
-    db.insert(t.auditLog).values({ id: newId('log'), businessId: order.businessId, actor, staff: true, action: 'order.refund', subject: orderName(order) }),
-  ] as unknown as [Statement, ...Statement[]]);
-  return true;
+export function markRefunded(db: Db, order: Order, by: By): Promise<boolean> {
+  const { id, businessId, requestId } = order;
+  const grants = offer(order.item)?.grants;
+  // Worked out as it's saved, best plan first, so two refunds at once can't leave behind a plan that nobody has paid for.
+  const stillPaid = PLAN_IDS.toReversed().flatMap((plan) => (Object.values(OFFERS) as Offer[]).filter((o) => o.grants === plan)
+    .map((o) => sql`when exists (select 1 from orders where business_id = ${businessId} and item = ${o.id} and status = 'paid') then ${plan}`));
+  return settle(db, [
+    entry(db, businessId, by, 'order.refund', orderName(order), still(t.orders, id, 'paid')),
+    db.update(t.orders).set({ status: 'refunded' }).where(eq(t.orders.id, id)),
+    ...(grants ? [db.update(t.businesses).set({ plan: sql`case ${sql.join(stillPaid, sql` `)} else 'free' end` }).where(eq(t.businesses.id, businessId))] : []),
+    // Another payment for the same work might still stand.
+    ...(requestId ? [db.update(t.requests).set({ paidAt: null }).where(and(eq(t.requests.id, requestId), sql`not exists (select 1 from orders where request_id = ${requestId} and status = 'paid')`))] : []),
+    // The session that came with the plan goes with it, unless we've already started.
+    ...(grants && requestId ? [db.update(t.requests).set({ status: 'closed' }).where(and(eq(t.requests.id, requestId), inArray(t.requests.status, ['requested', 'scoping', 'quoted', 'authorised'])))] : []),
+  ]);
 }
 
 /** Starts a payment: by card if Stripe is set up, otherwise as a request for an invoice. */
 export async function placeOrder(c: Ctx, order: { item: string; pence: number; requestId?: string; back: string }) {
+  await limit(c, 'order', c.get('user').id, 20, 60);
   const db = c.get('db');
   const bid = c.get('business').id;
   const id = newId('ord');
@@ -65,9 +82,10 @@ export async function placeOrder(c: Ctx, order: { item: string; pence: number; r
   const session = card ? await createCheckout(c.env, { id, pence: order.pence, name: `${brand.name}: ${orderName(order)}`, email: c.get('user').email, back: order.back }) : null;
   await run(c, [
     db.insert(t.orders).values({ id, businessId: bid, item: order.item, requestId: order.requestId ?? null, pence: order.pence, method: card ? 'card' : 'invoice', stripeSession: session?.id ?? null, orderedBy: c.get('user').id }),
-    audit(c, 'order.create', orderName(order)),
-  ]);
-  if (!card) c.executionCtx.waitUntil(tellStaff(c.env, db, 'An invoice is needed', `A customer has ordered ${orderName(order)} and asked for an invoice.`, '/app/staff/orders'));
+    // One unpaid invoice for each thing. A card payment that was started and never finished doesn't count.
+    audit(c, 'order.create', orderName(order), card ? {} : { onlyIf: sql`(select count(*) from orders where business_id = ${bid} and item = ${order.item} and request_id is ${order.requestId ?? null} and method = 'invoice' and status = 'pending') = 1` }),
+  ], new Problem(409, 'invoice_sent', 'You’ve already asked for an invoice for this.'));
+  if (!card) await tellStaff(c, ['support'], 'An invoice is needed', `A customer has ordered ${orderName(order)} and asked for an invoice.`, '/app/staff/orders');
   return { orderId: id, url: session?.url ?? null };
 }
 
@@ -84,9 +102,17 @@ export const billing = new Hono<App>()
     return c.json(await placeOrder(c, { item, pence: chosen.pence, back: '/app/settings/billing' }));
   })
   .post('/:id/cancel', owners, async (c) => {
-    const [row] = await c.get('db').update(t.orders).set({ status: 'cancelled' }).where(and(eq(t.orders.id, c.req.param('id')), eq(t.orders.businessId, c.get('business').id), eq(t.orders.status, 'pending'), eq(t.orders.method, 'invoice'))).returning();
+    const db = c.get('db');
+    const [row] = await db.select({ order: t.orders, step: t.requests.status }).from(t.orders).leftJoin(t.requests, eq(t.requests.id, t.orders.requestId))
+      .where(and(eq(t.orders.id, c.req.param('id')), eq(t.orders.businessId, c.get('business').id), eq(t.orders.status, 'pending'), eq(t.orders.method, 'invoice'))).limit(1);
     if (!row) throw notFound('That order');
-    await run(c, [audit(c, 'order.cancel', orderName(row))]);
+    const { id, requestId } = row.order;
+    // Once the work has begun, what's owed is something for two people to talk about.
+    if (requestId && row.step !== 'authorised') throw new Problem(409, 'under_way', 'We’ve already started this work, so it can’t be cancelled here. Send us a message about it instead.');
+    await run(c, [
+      audit(c, 'order.cancel', orderName(row.order), { onlyIf: requestId ? sql`${still(t.orders, id, 'pending')} and ${still(t.requests, requestId, 'authorised')}` : still(t.orders, id, 'pending') }),
+      db.update(t.orders).set({ status: 'cancelled' }).where(eq(t.orders.id, id)),
+    ], changedSince());
     return c.json({ ok: true });
   });
 
@@ -100,13 +126,19 @@ export const stripeWebhook = new Hono<App>().post('/', async (c) => {
   if (paid) {
     const db = c.get('db');
     const [order] = await db.select().from(t.orders).where(eq(t.orders.stripeSession, session.id)).limit(1);
-    // Payment can arrive a moment before our own record is saved. An error makes Stripe try again shortly.
-    if (!order) throw notFound('That order');
+    if (!order) {
+      // Payment can arrive a moment before our own record is saved, and an error makes Stripe try again shortly. When it
+      // still can't be found minutes later, the customer has probably deleted their business. Somebody has to return the money.
+      if (Date.now() - event.created * 1000 < 10 * MINUTE) throw notFound('That order');
+      console.error(JSON.stringify({ event: 'payment_unknown' }));
+      await emailStaff(c.env, db, ['support'], 'A payment doesn’t match any order', 'Stripe has taken a payment for an order we no longer have. Find it in Stripe, and refund it if the customer has gone.', '/app/staff/orders');
+      return c.json({ received: true });
+    }
     if (session.amount_total !== order.pence || session.currency !== 'gbp') {
       console.error(JSON.stringify({ event: 'payment_mismatch', order: order.id }));
       throw new Problem(409, 'mismatch', 'The amount does not match the order.');
     }
-    if (await markPaid(db, order, 'Stripe')) c.executionCtx.waitUntil(tellStaff(c.env, db, 'A payment was received', `${orderName(order)} has been paid for.`, '/app/staff/orders'));
+    if (await markPaid(db, order, { actorId: null, actor: 'Stripe', staff: false })) c.executionCtx.waitUntil(emailStaff(c.env, db, ['support'], 'A payment was received', `${orderName(order)} has been paid for.`, '/app/staff/orders'));
   }
   return c.json({ received: true });
 });

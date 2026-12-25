@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SoftKey } from './authenticator.ts';
-import { Browser, db, emailsTo, founder, lastCode, must, rows, settle, unique } from './world.ts';
+import { Browser, db, emailsTo, founder, join, lastCode, must, rows, settle, unique } from './world.ts';
 
 describe('signing in with an emailed code', () => {
   it('works once, and only in the browser that asked', async () => {
@@ -55,13 +55,32 @@ describe('signing in with an emailed code', () => {
     expect((await b.post('/api/auth/code/verify', { code: lastCode(email) })).status).toBe(400);
   });
 
-  it('limits how many codes one address can be sent, and forgets the address itself', async () => {
+  it('limits how many codes one person can ask for, without letting a stranger keep the owner of the address out', async () => {
+    const email = unique();
+    const stranger = new Browser();
+    const replies = [];
+    for (let i = 0; i < 6; i += 1) replies.push((await stranger.post('/api/auth/code', { email })).status);
+    expect(replies).toEqual([200, 200, 200, 200, 200, 429]);
+    expect(emailsTo(email)).toHaveLength(5);
+    await new Browser().signIn(email);
+    expect(JSON.stringify(await rows('select * from rate_limits'))).not.toContain(email);
+  });
+
+  it('never fills somebody’s inbox, however many places ask', async () => {
     const email = unique();
     const replies = [];
-    for (let i = 0; i < 6; i += 1) replies.push(await new Browser().post('/api/auth/code', { email }));
-    expect(replies.map((r) => r.status)).toEqual([200, 200, 200, 200, 200, 429]);
-    expect(emailsTo(email)).toHaveLength(5);
-    expect(JSON.stringify(await rows('select * from rate_limits'))).not.toContain(email);
+    for (let i = 0; i < 31; i += 1) replies.push((await new Browser().post('/api/auth/code', { email })).status);
+    expect(replies.filter((s) => s === 200)).toHaveLength(30);
+    expect(replies.at(-1)).toBe(429);
+  });
+
+  it('counts a home or an office as one place, whichever of its addresses is used', async () => {
+    const from = async (ip: string) => (await new Browser().send('POST', '/api/auth/code', { email: unique() }, { 'cf-connecting-ip': ip })).status;
+    const replies = [];
+    for (let i = 0; i < 21; i += 1) replies.push(await from(`2001:db8:12:34:${(i + 1).toString(16)}::${i}`));
+    expect(replies.filter((s) => s === 200)).toHaveLength(20);
+    expect(replies.at(-1)).toBe(429);
+    expect(await from('2001:db8:12:35::1')).toBe(200);
   });
 
   it('gives the same answer whether or not the address has an account', async () => {
@@ -240,6 +259,34 @@ describe('passkeys only', () => {
     expect((await waiting.get('/api/me')).status).toBe(401);
   });
 
+  it('signs out everywhere else, because somebody could already be in with an emailed code', async () => {
+    const b = await new Browser().signIn();
+    await b.addPasskey();
+    const intruder = await new Browser().signIn(b.email);
+    await must(b.post('/api/me/security/passkey-only', { on: true }));
+    expect((await intruder.get('/api/me')).status).toBe(401);
+    expect((await b.get('/api/me')).status).toBe(200);
+  });
+
+  it('leaves no recovery codes behind when emailed codes are allowed again', async () => {
+    const b = await new Browser().signIn();
+    await b.addPasskey();
+    const { data } = await must(b.post('/api/me/security/passkey-only', { on: true }));
+    await must(b.post('/api/me/security/passkey-only', { on: false }));
+    expect((await new Browser().post('/api/auth/recovery', { email: b.email, code: data.codes[0] })).status).toBe(400);
+  });
+
+  it('sends an email whenever new recovery codes are made', async () => {
+    const b = await new Browser().signIn();
+    await b.addPasskey();
+    const { data: first } = await must(b.post('/api/me/security/passkey-only', { on: true }));
+    const { data: next } = await must(b.post('/api/me/security/recovery-codes'));
+    await settle();
+    expect(emailsTo(b.email).at(-1)!.subject).toBe('New recovery codes were made for your account');
+    expect((await new Browser().post('/api/auth/recovery', { email: b.email, code: first.codes[0] })).status).toBe(400);
+    await must(new Browser().post('/api/auth/recovery', { email: b.email, code: next.codes[0] }));
+  });
+
   it('will not let you remove your only passkey', async () => {
     const b = await new Browser().signIn();
     await b.addPasskey();
@@ -258,7 +305,7 @@ describe('proving it is still you', () => {
     const asks: [string, string, unknown][] = [
       ['POST', '/api/me/security/passkeys/options', {}], ['POST', '/api/me/security/passkey-only', { on: true }], ['POST', '/api/me/security/recovery-codes', {}],
       ['POST', '/api/me/security/email', { email: unique() }], ['DELETE', '/api/me', { email: browser.email }], ['DELETE', at, { name: 'Stale Ltd' }],
-      ['GET', `${at}/export`, undefined], ['POST', `${at}/support-access`, { days: 1 }],
+      ['GET', `${at}/export`, undefined], ['POST', `${at}/support-access`, { days: 1 }], ['POST', `${at}/invites`, { email: unique(), role: 'admin' }],
     ];
     for (const [method, path, body] of asks) expect((await browser.send(method, path, body)).data.error?.code, `${method} ${path}`).toBe('confirm_identity');
 
@@ -287,6 +334,45 @@ describe('proving it is still you', () => {
     const taken = await new Browser().signIn();
     await must(b.post('/api/me/security/email', { email: taken.email }));
     expect((await b.post('/api/me/security/email/verify', { code: lastCode(taken.email) })).data.error.code).toBe('email_taken');
+  });
+});
+
+describe('changes to how somebody signs in', () => {
+  it('are written down in every business they can reach', async () => {
+    const who = await founder();
+    const viewer = await join(who, 'viewer');
+    const before = viewer.email;
+    await viewer.addPasskey();
+    const { data } = await must(viewer.post('/api/me/security/passkey-only', { on: true }));
+    await must(viewer.post('/api/me/security/recovery-codes'));
+    await must(viewer.post('/api/me/security/passkey-only', { on: false }));
+    await must(viewer.del(`/api/me/security/passkeys/${(await must(viewer.get('/api/me/security'))).data.passkeys[0].id}`));
+    const next = unique('new');
+    await must(viewer.post('/api/me/security/email', { email: next }));
+    await must(viewer.post('/api/me/security/email/verify', { code: lastCode(next) }));
+    const entries = (await must(who.browser.get(`${who.at}/record`))).data.entries.filter((e: { action: string }) => e.action.startsWith('me.')).toReversed();
+    expect(entries.map((e: { action: string }) => e.action)).toEqual(['me.passkey_add', 'me.passkey_only', 'me.recovery_new', 'me.codes_on', 'me.passkey_remove', 'me.email']);
+    expect(entries.at(-1)).toMatchObject({ subject: before, email: next, staff: false });
+    expect(JSON.stringify(entries)).not.toContain(data.codes[0]);
+  });
+
+  it('include signing in with a recovery code', async () => {
+    const { browser: b, at } = await founder();
+    await b.addPasskey();
+    const { data } = await must(b.post('/api/me/security/passkey-only', { on: true }));
+    const elsewhere = new Browser();
+    await must(elsewhere.post('/api/auth/recovery', { email: b.email, code: data.codes[0] }));
+    expect((await must(elsewhere.get(`${at}/record`))).data.entries[0]).toMatchObject({ action: 'me.recovery_used', actor: 'Ngozi' });
+  });
+
+  it('refuse a passkey name that looks like a key', async () => {
+    const b = await new Browser().signIn();
+    const key = await SoftKey.make();
+    const { data } = await must(b.post('/api/me/security/passkeys/options'));
+    // Put together from pieces so that nothing in this file looks like a real key to a scanner.
+    const res = await b.post('/api/me/security/passkeys', { response: await key.register(data), name: ['sk', 'live', '51HxYzAbCdEfGhIjKlMnOpQrStUvWx'].join('_') });
+    expect(res.data.error.code).toBe('secret');
+    expect(await rows('select id from passkeys where user_id = (select id from users where email = ?)', b.email)).toEqual([]);
   });
 });
 

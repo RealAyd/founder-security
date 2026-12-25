@@ -2,11 +2,12 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { dayOf } from '../../shared/dates.ts';
-import { evidenceInput, taskInput, type Task } from '../../shared/model.ts';
+import { proofInput, taskInput, type Task } from '../../shared/model.ts';
 import { deriveTasks, type Resolve } from '../../shared/tasks.ts';
 import * as t from '../db/schema.ts';
 import { newId } from '../lib/crypto.ts';
 import { type App, body, type Ctx, iso, managers, notFound, Problem } from '../lib/http.ts';
+import { within } from '../lib/limits.ts';
 import { tryMail } from '../lib/mail.ts';
 import { actorName, audit, commit, load, mustBelong, notify, type Statement } from '../lib/write.ts';
 import { find } from './register.ts';
@@ -20,9 +21,6 @@ async function task(c: Ctx): Promise<Task> {
   if (c.get('role') === 'viewer') throw new Problem(403, 'not_allowed', 'Your role can see tasks but not change them.');
   return row;
 }
-
-const doneInput = z.object({ note: z.string().trim().max(600).default(''), url: z.string().trim().default('') });
-const proof = (input: z.output<typeof doneInput>) => (input.note || input.url ? evidenceInput.parse(input) : null);
 
 /** Completing a task updates the record behind it. The change is worked out here, never taken from the browser. */
 function apply(c: Ctx, resolve: Resolve): Statement {
@@ -70,7 +68,8 @@ export const taskRoutes = new Hono<App>()
   .post('/:id/done', async (c) => {
     const row = await task(c);
     if (row.status === 'done') throw new Problem(409, 'already_done', 'This task is already done.');
-    const evidence = proof(await body(c, doneInput));
+    const proof = await body(c, proofInput);
+    const evidence = proof.note || proof.url ? proof : null;
     const db = c.get('db');
     const bid = c.get('business').id;
     const by = actorName(c);
@@ -143,9 +142,11 @@ export async function assignable(c: Ctx, id: string | null) {
 
 async function tell(c: Ctx, assigneeId: string) {
   const { statements, emails } = await notify(c, { userId: assigneeId }, { title: 'You have a new task', body: `${actorName(c)} gave you something to do.`, link: '/app/plan' });
+  // Somebody handing out a long list doesn't need to fill an inbox. All of it is in the app.
+  const quiet = emails.length > 0 && !(await within(c, 'tell-team', c.get('user').id, 40, 60));
   return {
     statements,
-    send: () => c.executionCtx.waitUntil(tryMail(c.env, emails.map((to) => ({ to, subject: 'You have a new task', lines: [`${actorName(c)} has given you a security task for ${c.get('business').name}.`, 'Sign in to see what it is and how to do it.'], button: { label: 'See your tasks', path: '/app/plan' } })))),
+    send: () => { if (!quiet) c.executionCtx.waitUntil(tryMail(c.env, emails.map((to) => ({ to, subject: 'You have a new task', lines: ['Someone in your team has given you something to do.', 'We leave the details out of emails. Sign in to see what it is and how to do it.'], button: { label: 'See your tasks', path: '/app/plan' } })))); },
   };
 }
 

@@ -121,6 +121,16 @@ describe('asking a question', () => {
     expect(Object.keys((await rows('select * from assistant_usage where business_id = ?', who.bid))[0]!).toSorted()).toEqual(['asked', 'business_id', 'day']);
   });
 
+  it('is limited for each person too, however many businesses they belong to', async () => {
+    reply(() => streamed(answer(['ok'])));
+    const who = await founder();
+    await must(ask(who, 'One'));
+    await db.prepare(`update rate_limits set hits = 100 where key like 'assistant-day:%'`).run();
+    const other = (await must(who.browser.post('/api/businesses', { name: 'Second', context: { builtBy: 'me', people: [], live: true, payments: false, mobile: false }, yourName: 'Ngozi' }))).data.id;
+    expect((await who.browser.post(`/api/b/${other}/assistant`, { messages: [{ role: 'user', text: 'And here?' }] })).status).toBe(429);
+    expect(sent).toHaveLength(1);
+  });
+
   it('accepts only a real conversation', async () => {
     reply(() => streamed(answer(['ok'])));
     const { browser: b, at } = await founder();

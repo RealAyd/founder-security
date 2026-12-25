@@ -11,7 +11,7 @@ import { newId } from '../lib/crypto.ts';
 import { type App, body, type Ctx, iso, notFound, Problem, requireRecent, signedIn, staffOnly, staffRole } from '../lib/http.ts';
 import { tryMail } from '../lib/mail.ts';
 import { loadWorkspace, syncTasks } from '../lib/workspace.ts';
-import { actorName, addNote, audit, recordPage, run, type Statement } from '../lib/write.ts';
+import { actorName, addNote, audit, type By, changedSince, recordPage, run, type Statement, still } from '../lib/write.ts';
 import { markPaid, markRefunded, orderName } from './billing.ts';
 
 /**
@@ -22,12 +22,15 @@ import { markPaid, markRefunded, orderName } from './billing.ts';
 
 const activeGrant = (businessId: string) => and(eq(t.supportGrants.businessId, businessId), isNull(t.supportGrants.revokedAt), sql`${t.supportGrants.expiresAt} > ${iso()}`);
 
-/** Changes something a customer can see: recorded in their log, reflected in their action plan, and they are told. */
+/**
+ * Changes something a customer can see: recorded in their log, reflected in their action plan, and they are told.
+ * The entry carries what has to be true at the moment it's saved, so two of us can't act on the same step at once.
+ */
 async function change(c: Ctx, businessId: string, statements: Statement[], note?: { title: string; link: string }) {
   const db = c.get('db');
   const managers = note ? await db.select({ userId: t.users.id, email: t.users.email }).from(t.memberships).innerJoin(t.users, eq(t.users.id, t.memberships.userId))
     .where(and(eq(t.memberships.businessId, businessId), inArray(t.memberships.role, ['owner', 'admin']))) : [];
-  await run(c, [...statements, ...managers.map((m) => db.insert(t.notifications).values({ id: newId('ntf'), businessId, userId: m.userId, title: note!.title, link: note!.link }))]);
+  await run(c, [...statements, ...managers.map((m) => db.insert(t.notifications).values({ id: newId('ntf'), businessId, userId: m.userId, title: note!.title, link: note!.link }))], changedSince());
   const [business] = await db.select().from(t.businesses).where(eq(t.businesses.id, businessId)).limit(1);
   if (business) await syncTasks(db, await loadWorkspace(db, business, { userId: '', role: 'owner' }), null);
   if (note) {
@@ -50,8 +53,15 @@ async function finding(c: Ctx) {
   return row;
 }
 const forCustomer = (businessId: string) => ({ businessId, staff: true });
-/** Drafts are ours until they are published, so they go in our own record and not the customer's. */
+/**
+ * Drafts are ours until they are published, so they go in our own record and not the customer's. That record outlives
+ * the customer, so it's given the id of a draft or a customer and never the name.
+ */
 const forUs = { businessId: null, staff: true };
+const us = (c: Ctx): By => ({ actorId: c.get('user').id, actor: actorName(c), staff: true });
+/** The version somebody read is the one that's there now. */
+const unchanged = (row: { id: string; updatedAt: string }) => sql`exists (select 1 from findings where id = ${row.id} and updated_at = ${row.updatedAt})`;
+const readsFindings = (c: Ctx) => c.get('staffRole') !== 'support';
 /** The steps of a finding where the customer is waiting for one of us. */
 const OUR_TURN = (Object.keys(FINDING_MOVES) as (keyof typeof FINDING_MOVES)[]).filter((s) => FINDING_MOVES[s].some((m) => m.by === 'us'));
 /** An invoice is a promise to pay. A card payment that was started and abandoned is not. */
@@ -100,7 +110,11 @@ export const staffRoutes = new Hono<App>().use(signedIn, staffOnly)
       db.select({ expiresAt: t.supportGrants.expiresAt }).from(t.supportGrants).where(activeGrant(row.businessId)),
       db.select({ id: t.orders.id }).from(t.orders).where(invoiced(row.id)),
     ]);
-    return c.json({ request: row, business: business[0], project: project[0] ?? null, messages, findings, staff: team, reviewers: reviewers.map((r) => r.name), grantUntil: grants[0]?.expiresAt ?? null, invoiced: invoices.length > 0 });
+    return c.json({
+      request: row, business: business[0], project: project[0] ?? null, messages, staff: team, reviewers: reviewers.map((r) => r.name), grantUntil: grants[0]?.expiresAt ?? null, invoiced: invoices.length > 0,
+      // What's wrong with a customer's application is only for the people who review it. Everybody else sees how far it has got.
+      findings: readsFindings(c) ? findings : [], progress: findings.map(({ status, publishedAt }) => ({ status, publishedAt })),
+    });
   })
   .put('/requests/:id', staffRole('reviewer'), async (c) => {
     const row = await request(c);
@@ -114,7 +128,7 @@ export const staffRoutes = new Hono<App>().use(signedIn, staffOnly)
     if (agreed && (input.scopeText !== row.scopeText || input.quotePence !== row.quotePence || input.reviewer !== row.reviewer)) {
       throw new Problem(409, 'already_sent', 'The customer has been sent this scope. Move the request back to agreeing the scope before you change it.');
     }
-    return change(c, row.businessId, [db.update(t.requests).set(input).where(eq(t.requests.id, row.id)), audit(c, 'request.update', REQUEST_KINDS[row.kind], forCustomer(row.businessId))]);
+    return change(c, row.businessId, [audit(c, 'request.update', REQUEST_KINDS[row.kind], { ...forCustomer(row.businessId), onlyIf: still(t.requests, row.id, row.status) }), db.update(t.requests).set(input).where(eq(t.requests.id, row.id))]);
   })
   .post('/requests/:id/move', staffRole('reviewer'), async (c) => {
     const row = await request(c);
@@ -134,7 +148,9 @@ export const staffRoutes = new Hono<App>().use(signedIn, staffOnly)
     // Going back to the scope means the customer has to approve it again.
     const values = { status: to, ...(to === 'scoping' ? { authorisedAt: null, authorisedBy: null } : {}) };
     return change(c, row.businessId, [
-      db.update(t.requests).set(values).where(and(eq(t.requests.id, row.id), eq(t.requests.status, row.status))), audit(c, 'request.update', `${REQUEST_KINDS[row.kind]} (${REQUEST_STATUS[to]})`, forCustomer(row.businessId)),
+      // Including the scope and price that were just checked, in case somebody is saving new ones right now.
+      audit(c, 'request.update', `${REQUEST_KINDS[row.kind]} (${REQUEST_STATUS[to]})`, { ...forCustomer(row.businessId), onlyIf: sql`exists (select 1 from service_requests where id = ${row.id} and status = ${row.status} and scope_text = ${row.scopeText} and quote_pence is ${row.quotePence} and reviewer = ${row.reviewer})` }),
+      db.update(t.requests).set(values).where(eq(t.requests.id, row.id)),
     ], { title: to === 'quoted' ? 'A quote is ready for you to read' : `Your request is now: ${REQUEST_STATUS[to]}`, link: `/app/help/${row.id}` });
   })
   .post('/requests/:id/messages', async (c) => {
@@ -152,7 +168,7 @@ export const staffRoutes = new Hono<App>().use(signedIn, staffOnly)
     if (!['active', 'delivered'].includes(row.status)) throw new Problem(409, 'not_started', 'Findings can only be written once the customer has approved the work and it has started.');
     const input = await body(c, findingInput.omit({ projectId: true }));
     const id = newId('fnd');
-    await run(c, [c.get('db').insert(t.findings).values({ id, businessId: row.businessId, requestId: row.id, projectId: row.projectId, writtenBy: c.get('user').id, ...input }), audit(c, 'finding.draft', input.title, forUs)]);
+    await run(c, [c.get('db').insert(t.findings).values({ id, businessId: row.businessId, requestId: row.id, projectId: row.projectId, writtenBy: c.get('user').id, ...input }), audit(c, 'finding.draft', id, { ...forUs, onlyIf: still(t.requests, row.id, row.status) })], changedSince());
     return c.json({ id });
   })
   .put('/findings/:id', staffRole('reviewer'), async (c) => {
@@ -160,7 +176,7 @@ export const staffRoutes = new Hono<App>().use(signedIn, staffOnly)
     if (row.publishedAt) throw new Problem(409, 'published', 'The customer can already see this finding. Withdraw it first if it is wrong.');
     const input = await body(c, findingInput.omit({ projectId: true }));
     // Whoever changes the words becomes the author, so nobody can edit a finding and then approve their own edit.
-    await run(c, [c.get('db').update(t.findings).set({ ...input, writtenBy: c.get('user').id, updatedAt: iso() }).where(and(eq(t.findings.id, row.id), isNull(t.findings.publishedAt))), audit(c, 'finding.edit', input.title, forUs)]);
+    await run(c, [audit(c, 'finding.edit', row.id, { ...forUs, onlyIf: unchanged(row) }), c.get('db').update(t.findings).set({ ...input, writtenBy: c.get('user').id, updatedAt: iso() }).where(eq(t.findings.id, row.id))], changedSince());
     return c.json({ id: row.id });
   })
   .post('/findings/:id/publish', staffRole('reviewer'), async (c) => {
@@ -168,21 +184,22 @@ export const staffRoutes = new Hono<App>().use(signedIn, staffOnly)
     if (row.publishedAt) throw new Problem(409, 'published', 'This finding is already published.');
     if (row.writtenBy === c.get('user').id) throw new Problem(403, 'second_person', 'Someone other than the author has to check a finding before the customer sees it.');
     // The version being published must be the one that was read, not something edited a moment ago.
-    const { updatedAt } = await body(c, z.object({ updatedAt: z.string() }));
+    const { updatedAt } = await body(c, z.object({ updatedAt: z.string().max(40) }));
+    if (updatedAt !== row.updatedAt) throw new Problem(409, 'changed', 'This finding has changed since you opened it. Read it again before you publish it.');
     const now = iso();
-    const [published] = await c.get('db').update(t.findings).set({ publishedAt: now, publishedBy: c.get('user').id, updatedAt: now })
-      .where(and(eq(t.findings.id, row.id), isNull(t.findings.publishedAt), eq(t.findings.updatedAt, updatedAt), sql`${t.findings.writtenBy} != ${c.get('user').id}`)).returning({ id: t.findings.id });
-    if (!published) throw new Problem(409, 'changed', 'This finding has changed since you opened it. Read it again before you publish it.');
-    return change(c, row.businessId, [audit(c, 'finding.publish', row.title, forCustomer(row.businessId))], { title: 'A review finding is ready for you to read', link: `/app/help/findings/${row.id}` });
+    return change(c, row.businessId, [
+      audit(c, 'finding.publish', row.title, { ...forCustomer(row.businessId), onlyIf: unchanged(row) }),
+      c.get('db').update(t.findings).set({ publishedAt: now, publishedBy: c.get('user').id, updatedAt: now }).where(eq(t.findings.id, row.id)),
+    ], { title: 'A review finding is ready for you to read', link: `/app/help/findings/${row.id}` });
   })
   .post('/findings/:id/withdraw', staffRole('reviewer'), async (c) => {
     const row = await finding(c);
     if (!row.publishedAt) throw new Problem(409, 'not_published', 'The customer can’t see this finding yet.');
     const db = c.get('db');
     return change(c, row.businessId, [
+      audit(c, 'finding.withdraw', row.title, { ...forCustomer(row.businessId), onlyIf: unchanged(row) }),
       db.update(t.findings).set({ publishedAt: null, publishedBy: null, updatedAt: iso() }).where(eq(t.findings.id, row.id)),
       db.delete(t.tasks).where(and(eq(t.tasks.businessId, row.businessId), eq(t.tasks.ruleKey, `finding:${row.id}`), sql`${t.tasks.status} != 'done'`)),
-      audit(c, 'finding.withdraw', row.title, forCustomer(row.businessId)),
     ], { title: 'We have withdrawn a finding while we check it again', link: row.requestId ? `/app/help/${row.requestId}` : '/app/help' });
   })
   .post('/findings/:id/move', staffRole('reviewer'), async (c) => {
@@ -193,14 +210,14 @@ export const staffRoutes = new Hono<App>().use(signedIn, staffOnly)
     if (!move) throw new Problem(409, 'wrong_step', 'That isn’t the next step for this finding.');
     if (move.needs && input.note.length < 10) throw new Problem(422, 'invalid', 'Say what you tested and what you saw.', { fields: { note: 'Say what you tested and what you saw.' } });
     return change(c, row.businessId, [
-      c.get('db').update(t.findings).set({ status: input.to, verification: addNote(c, row.verification, input.note), updatedAt: iso() }).where(and(eq(t.findings.id, row.id), eq(t.findings.status, row.status))),
-      audit(c, 'finding.update', `${row.title} (${FINDING_STATUS[input.to]})`, forCustomer(row.businessId)),
+      audit(c, 'finding.update', `${row.title} (${FINDING_STATUS[input.to]})`, { ...forCustomer(row.businessId), onlyIf: unchanged(row) }),
+      c.get('db').update(t.findings).set({ status: input.to, verification: addNote(c, row.verification, input.note), updatedAt: iso() }).where(eq(t.findings.id, row.id)),
     ], { title: `A review finding is now: ${FINDING_STATUS[input.to]}`, link: `/app/help/findings/${row.id}` });
   })
   .delete('/findings/:id', staffRole('reviewer'), async (c) => {
     const row = await finding(c);
     if (row.publishedAt) throw new Problem(409, 'published', 'Withdraw the finding before you delete it.');
-    await run(c, [c.get('db').delete(t.findings).where(and(eq(t.findings.id, row.id), isNull(t.findings.publishedAt))), audit(c, 'finding.delete', row.title, forUs)]);
+    await run(c, [audit(c, 'finding.delete', row.id, { ...forUs, onlyIf: unchanged(row) }), c.get('db').delete(t.findings).where(eq(t.findings.id, row.id))], changedSince());
     return c.json({ ok: true });
   })
 
@@ -223,7 +240,7 @@ export const staffRoutes = new Hono<App>().use(signedIn, staffOnly)
       db.select({ expiresAt: t.supportGrants.expiresAt, reason: t.supportGrants.reason }).from(t.supportGrants).where(activeGrant(id)),
     ]);
     if (!business[0]) throw notFound('That customer');
-    await run(c, [audit(c, 'staff.customer', business[0].name, { businessId: null, staff: true })]);
+    await run(c, [audit(c, 'staff.customer', id, forUs)]);
     return c.json({ business: business[0], members, requests, orders: orders.map((o) => ({ id: o.id, name: orderName(o), pence: o.pence, status: o.status, createdAt: o.createdAt })), grant: grants[0] ?? null });
   })
   .get('/customers/:id/workspace', staffRole('support', 'reviewer'), async (c) => {
@@ -240,13 +257,13 @@ export const staffRoutes = new Hono<App>().use(signedIn, staffOnly)
   .get('/enquiries', staffRole('support'), async (c) => c.json({ enquiries: await c.get('db').select().from(t.enquiries).orderBy(sql`${t.enquiries.status} = 'closed'`, desc(t.enquiries.createdAt)).limit(300) }))
   .patch('/enquiries/:id', staffRole('support'), async (c) => {
     const { status } = await body(c, z.object({ status: z.enum(['new', 'replied', 'closed']) }));
-    const [row] = await c.get('db').update(t.enquiries).set({ status }).where(eq(t.enquiries.id, c.req.param('id'))).returning({ id: t.enquiries.id });
-    if (!row) throw notFound('That enquiry');
-    await run(c, [audit(c, 'enquiry.update', status, { businessId: null, staff: true })]);
+    const id = c.req.param('id');
+    await run(c, [audit(c, 'enquiry.update', status, { ...forUs, onlyIf: still(t.enquiries, id) }), c.get('db').update(t.enquiries).set({ status }).where(eq(t.enquiries.id, id))], notFound('That enquiry'));
     return c.json({ ok: true });
   })
   .delete('/enquiries/:id', staffRole('support'), async (c) => {
-    await run(c, [c.get('db').delete(t.enquiries).where(eq(t.enquiries.id, c.req.param('id'))), audit(c, 'enquiry.delete', '', { businessId: null, staff: true })]);
+    const id = c.req.param('id');
+    await run(c, [audit(c, 'enquiry.delete', '', { ...forUs, onlyIf: still(t.enquiries, id) }), c.get('db').delete(t.enquiries).where(eq(t.enquiries.id, id))], notFound('That enquiry'));
     return c.json({ ok: true });
   })
   .get('/orders', staffRole('support'), async (c) => {
@@ -257,12 +274,12 @@ export const staffRoutes = new Hono<App>().use(signedIn, staffOnly)
     requireRecent(c);
     const row = await order(c);
     if (row.method !== 'invoice' || row.status !== 'pending') throw new Problem(409, 'wrong_step', 'Only an unpaid invoice can be marked as paid.');
-    await markPaid(c.get('db'), row, actorName(c));
+    if (!(await markPaid(c.get('db'), row, us(c)))) throw changedSince();
     return c.json({ ok: true });
   })
   .post('/orders/:id/refunded', staffRole(), async (c) => {
     requireRecent(c);
-    if (!(await markRefunded(c.get('db'), await order(c), actorName(c)))) throw new Problem(409, 'wrong_step', 'Only a paid order can be refunded.');
+    if (!(await markRefunded(c.get('db'), await order(c), us(c)))) throw new Problem(409, 'wrong_step', 'Only a paid order can be refunded.');
     return c.json({ ok: true });
   })
 
@@ -271,18 +288,17 @@ export const staffRoutes = new Hono<App>().use(signedIn, staffOnly)
   .post('/incidents', staffRole(), async (c) => {
     const input = await body(c, incidentInput);
     const id = newId('inc');
-    await run(c, [c.get('db').insert(t.incidents).values({ id, createdBy: c.get('user').id, ...input, closedAt: input.status === 'resolved' ? iso() : null }), audit(c, 'incident.create', input.title, { businessId: null, staff: true })]);
+    await run(c, [c.get('db').insert(t.incidents).values({ id, createdBy: c.get('user').id, ...input, closedAt: input.status === 'resolved' ? iso() : null }), audit(c, 'incident.create', input.title, forUs)]);
     return c.json({ id });
   })
   .put('/incidents/:id', staffRole(), async (c) => {
     const input = await body(c, incidentInput);
-    const [row] = await c.get('db').update(t.incidents).set({ ...input, updatedAt: iso(), closedAt: input.status === 'resolved' ? iso() : null }).where(eq(t.incidents.id, c.req.param('id'))).returning({ id: t.incidents.id });
-    if (!row) throw notFound('That incident');
-    await run(c, [audit(c, 'incident.update', input.title, { businessId: null, staff: true })]);
-    return c.json({ id: row.id });
+    const id = c.req.param('id');
+    await run(c, [audit(c, 'incident.update', input.title, { ...forUs, onlyIf: still(t.incidents, id) }), c.get('db').update(t.incidents).set({ ...input, updatedAt: iso(), closedAt: input.status === 'resolved' ? iso() : null }).where(eq(t.incidents.id, id))], notFound('That incident'));
+    return c.json({ id });
   })
-  /** What our own people have done. Customers' own activity is not shown here. */
-  .get('/record', staffRole(), async (c) => c.json(await recordPage(c, eq(t.auditLog.staff, true))))
+  /** What our own people have done, and the orders we keep after a customer has gone. Customers' own activity is not shown here. */
+  .get('/record', staffRole(), async (c) => c.json(await recordPage(c, or(eq(t.auditLog.staff, true), isNull(t.auditLog.businessId))!, { ours: true })))
   .get('/team', staffRole(), async (c) => c.json({
     staff: await c.get('db').select({ userId: t.users.id, name: t.users.name, email: t.users.email, role: t.staff.role, since: t.staff.createdAt, lastSeenAt: t.users.lastSeenAt, passkeyOnly: t.users.passkeyOnly }).from(t.staff).innerJoin(t.users, eq(t.users.id, t.staff.userId)).orderBy(t.staff.createdAt),
   }))
@@ -292,9 +308,10 @@ export const staffRoutes = new Hono<App>().use(signedIn, staffOnly)
     const db = c.get('db');
     const [user] = await db.select({ id: t.users.id, name: t.users.name, email: t.users.email }).from(t.users).where(eq(t.users.email, input.email)).limit(1);
     if (!user) throw new Problem(404, 'no_account', 'Nobody has signed in with that address yet. Ask them to sign in once, then add them.');
-    const added = await db.insert(t.staff).values({ userId: user.id, role: input.role }).onConflictDoNothing().returning({ id: t.staff.userId });
-    if (!added.length) throw new Problem(409, 'already_there', 'That person already has staff access.');
-    await run(c, [audit(c, 'staff.add', `${user.name || user.email} (${STAFF_ROLES[input.role].label})`, { businessId: null, staff: true })]);
+    await run(c, [
+      audit(c, 'staff.add', `${user.name || user.email} (${STAFF_ROLES[input.role].label})`, { ...forUs, onlyIf: sql`not exists (select 1 from staff where user_id = ${user.id})` }),
+      db.insert(t.staff).values({ userId: user.id, role: input.role }),
+    ], new Problem(409, 'already_there', 'That person already has staff access.'));
     return c.json({ ok: true });
   })
   .patch('/team/:user', staffRole(), async (c) => {
@@ -322,6 +339,10 @@ async function changeStaff(c: Ctx, make: (db: App['Variables']['db'], id: string
   if (id === c.get('user').id) throw new Problem(409, 'yourself', 'Ask another administrator to change your own access.');
   const [user] = await db.select({ name: t.users.name, email: t.users.email }).from(t.staff).innerJoin(t.users, eq(t.users.id, t.staff.userId)).where(eq(t.staff.userId, id)).limit(1);
   if (!user) throw notFound('That person');
-  await run(c, [make(db, id), audit(c, action, `${user.name || user.email}${role ? ` to ${STAFF_ROLES[role].label}` : ''}`, { businessId: null, staff: true })]);
+  await run(c, [
+    // Checked as it's saved, so two administrators can't remove each other at once and leave nobody in charge.
+    audit(c, action, `${user.name || user.email}${role ? ` to ${STAFF_ROLES[role].label}` : ''}`, { ...forUs, onlyIf: sql`exists (select 1 from staff where user_id = ${c.get('user').id} and role = 'admin')` }),
+    make(db, id),
+  ], new Problem(403, 'not_allowed', 'You’re not an administrator any more.'));
   return c.json({ ok: true });
 }

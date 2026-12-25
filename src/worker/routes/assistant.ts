@@ -19,9 +19,11 @@ const question = z.object({
 
 export const assistant = new Hono<App>().use(readers).post('/', async (c) => {
   if (!features(c.env).assistant) throw new Problem(503, 'assistant_off', 'Free-text questions aren’t switched on yet. The questions on this page still work.');
+  // Each question costs money. The daily limit for a business is below. This one is for a person who belongs to many of them.
+  await limit(c, 'assistant', c.get('user').id, 12, 5);
+  await limit(c, 'assistant-day', c.get('user').id, 100, 24 * 60);
   // Anything that looks like a password or key is refused here, before it could be sent anywhere.
   const { messages } = await body(c, question);
-  await limit(c, 'assistant', c.get('user').id, 12, 5);
 
   const db = c.get('db');
   const { id: businessId, plan } = c.get('business');

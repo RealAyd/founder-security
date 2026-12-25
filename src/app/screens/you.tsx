@@ -99,14 +99,14 @@ export function SignInSettings() {
             <p className={left < 4 ? 'note is-warning' : undefined}>You have {plural(left, 'recovery code')} left. They’re the only way back in if you lose every passkey.</p>
             <div className="row">
               <AskFirst look="plain" small safe label="Make new recovery codes" title="Make new recovery codes?" confirm="Make new codes" work={() => newCodes('/recovery-codes')} after={show}><p>Any codes you’ve saved before will stop working.</p></AskFirst>
-              <AskFirst label="Allow emailed codes again" title="Allow emailed codes again?" confirm="Allow emailed codes" done="Emailed codes work again" work={() => newCodes('/passkey-only', { on: false })} after={show}><p>Anyone who can read your email would be able to sign in as you. Your passkeys will still work.</p></AskFirst>
+              <AskFirst label="Allow emailed codes again" title="Allow emailed codes again?" confirm="Allow emailed codes" done="Emailed codes work again" work={() => newCodes('/passkey-only', { on: false })} after={show}><p>Anyone who can read your email would be able to sign in as you. Your passkeys will still work. Your recovery codes won’t, because you’d no longer need them.</p></AskFirst>
             </div>
           </>
         ) : (
           <>
             <p>Stop accepting emailed codes, so that someone who gets into your email still can’t get in here. We’ll give you ten recovery codes in case you lose your passkeys.</p>
             {passkeys.length
-              ? <div className="row"><AskFirst look="plain" small safe label="Accept only passkeys" title="Accept only passkeys?" confirm="Yes, only passkeys" work={() => newCodes('/passkey-only', { on: true })} after={show}><p>Emailed codes will stop working straight away. Next we’ll show you ten recovery codes, once, so have somewhere ready to keep them.</p>{passkeys.length === 1 && <p>You have one passkey. If it’s only on one device, consider adding a second one first.</p>}</AskFirst></div>
+              ? <div className="row"><AskFirst look="plain" small safe label="Accept only passkeys" title="Accept only passkeys?" confirm="Yes, only passkeys" work={() => newCodes('/passkey-only', { on: true })} after={show}><p>Emailed codes will stop working straight away, and you’ll be signed out everywhere except here. Next we’ll show you ten recovery codes, once, so have somewhere ready to keep them.</p>{passkeys.length === 1 && <p>You have one passkey. If it’s only on one device, consider adding a second one first.</p>}</AskFirst></div>
               : <p className="quiet">Add a passkey first.</p>}
           </>
         )}

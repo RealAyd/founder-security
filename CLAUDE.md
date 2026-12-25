@@ -33,6 +33,8 @@ Run both before you say something works. Look at changed screens yourself, on a 
 - **Saving something:** use `commit()` or `run()` from `src/worker/lib/write.ts`, with an `audit()` entry in the same call.
 - **A new route:** anything about one business goes under `/api/b/:bid`, where membership is checked first. Find records with both the id and the business. Add the route to `test/api/tenants.test.ts`, which fails if you don't.
 - **Something serious:** call `requireRecent()`, so the person confirms it's them.
+- **A rule that has to hold**, such as a limit, the step something is at, or there always being an owner: check it as it's saved, with `onlyIf` on the `audit()` entry. Two people can press a button at once.
+- **Anything a stranger can call, or that sends an email or costs money:** call `limit()`. For strangers, do it before `body()`, so requests we turn down count too.
 - **Emails** never name an account, a weakness, a finding or what somebody can reach. They say something is waiting.
 - **Changing the database:** edit `src/worker/db/schema.ts`, run `npm run db:generate`, and commit the new file in `migrations`. Never edit one that's already been used.
 - **Plans and prices** are only in `src/shared/plans.ts`. What differs between copies of the service is only in `settings.ts`.

@@ -34,7 +34,8 @@ export async function createCheckout(env: AppEnv, order: { id: string; pence: nu
   return { id: session.id, url: session.url };
 }
 
-export type StripeEvent = { id: string; type: string; data: { object: { id: string; client_reference_id?: string | null; payment_status?: string; amount_total?: number | null; currency?: string | null } } };
+/** `created` is in seconds. */
+export type StripeEvent = { id: string; type: string; created: number; data: { object: { id: string; client_reference_id?: string | null; payment_status?: string; amount_total?: number | null; currency?: string | null } } };
 
 /** Checks that a message really came from Stripe, and recently, before anything in it is believed. */
 export async function readStripeEvent(secret: string, header: string | undefined, payload: string, nowSeconds = Math.floor(Date.now() / 1000)): Promise<StripeEvent | null> {

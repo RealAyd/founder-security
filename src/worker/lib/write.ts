@@ -2,11 +2,12 @@ import { and, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import { dayOf, formatDay } from '../../shared/dates.ts';
 import type { AuditAction, Workspace } from '../../shared/model.ts';
+import { PLANS, ROOM_FOR } from '../../shared/plans.ts';
 import * as t from '../db/schema.ts';
 import { newId } from './crypto.ts';
-import { type Ctx, Problem } from './http.ts';
+import { type Ctx, type Db, Problem, turnedDown } from './http.ts';
 import { tryMail } from './mail.ts';
-import { forContributor, loadWorkspace, refreshForToday, syncTasks } from './workspace.ts';
+import { claimDay, forContributor, loadWorkspace, refreshForToday, syncTasks } from './workspace.ts';
 
 export type Statement = BatchItem<'sqlite'>;
 
@@ -14,13 +15,65 @@ export const actorName = (c: Ctx) => c.get('user').name || c.get('user').email;
 /** Adds a note under the ones already there, saying who wrote it and when. */
 export const addNote = (c: Ctx, notes: string, note: string) => (note ? [notes, `${formatDay(dayOf())}, ${actorName(c)}: ${note}`].filter(Boolean).join('\n\n') : notes);
 
-export const audit = (c: Ctx, action: AuditAction, subject = '', options: { businessId?: string | null; staff?: boolean } = {}): Statement =>
-  c.get('db').insert(t.auditLog).values({
-    id: newId('log'), businessId: options.businessId === undefined ? (c.get('business')?.id ?? null) : options.businessId,
-    actorId: c.get('user').id, actor: actorName(c), staff: options.staff ?? false, action, subject: subject.slice(0, 200),
-  });
+/** Who did something: one of us, a customer, or a company such as Stripe, which has no account here. */
+export type By = { actorId: string | null; actor: string; staff: boolean };
 
-export const run = (c: Ctx, statements: Statement[]) => c.get('db').batch(statements as [Statement, ...Statement[]]);
+/**
+ * A line in the record. With `onlyIf`, the database refuses to write the line unless that is true at the very
+ * moment of saving. Everything sent with it is then undone, so two people acting at once can't both succeed.
+ */
+export const entry = (db: Db, businessId: string | null, by: By, action: AuditAction, subject: string, onlyIf?: SQL): Statement =>
+  db.insert(t.auditLog).values({ id: newId('log'), businessId, ...by, action, subject: onlyIf ? sql`case when ${onlyIf} then ${subject.slice(0, 200)} end` : subject.slice(0, 200) });
+
+export const audit = (c: Ctx, action: AuditAction, subject = '', options: { businessId?: string | null; staff?: boolean; onlyIf?: SQL } = {}): Statement =>
+  entry(c.get('db'), options.businessId === undefined ? (c.get('business')?.id ?? null) : options.businessId, { actorId: c.get('user').id, actor: actorName(c), staff: options.staff ?? false }, action, subject, options.onlyIf);
+
+/** For `onlyIf`: the row is still there, and still at the step it was at when somebody decided what to do with it. */
+export const still = (table: typeof t.requests | typeof t.findings | typeof t.orders | typeof t.enquiries | typeof t.incidents, id: string, status?: string) =>
+  sql`exists (select 1 from ${table} where ${table.id} = ${id}${status === undefined ? sql`` : sql` and ${table.status} = ${status}`})`;
+export const changedSince = () => new Problem(409, 'changed', 'This changed while you had it open. Reload the page, then try again.');
+
+const ROOM = { assets: 'accounts', people: 'people', projects: 'projects', credentials: 'credentials', backups: 'backups', emergency_contacts: 'emergency contacts', service_requests: 'requests' };
+/**
+ * Whether one more fits, counted as it is saved, so that several sent at the same moment can't slip past.
+ * The entry that carries `onlyIf` goes after whatever is being added.
+ */
+export function room(c: Ctx, table: keyof typeof ROOM): { onlyIf: SQL; refusal: Problem } {
+  const { id, plan } = c.get('business');
+  const byPlan = table === 'assets' || table === 'people';
+  const most = byPlan ? PLANS[plan][table] : ROOM_FOR;
+  // Somebody who has left stays on the list as history, and doesn't count.
+  const counted = table === 'people' ? sql`status <> 'left'` : sql`true`;
+  return {
+    onlyIf: sql`(select count(*) from ${sql.raw(table)} where business_id = ${id} and ${counted}) <= ${most}`,
+    refusal: byPlan && plan === 'free'
+      ? new Problem(403, 'plan_limit', `The free plan covers ${most} ${ROOM[table]}. Founder Essentials covers as many as you’re likely to need.`)
+      : new Problem(403, 'full', `You’ve reached the limit of ${most} ${ROOM[table]}. Contact us if you need more.`),
+  };
+}
+
+/** Something a person changed about themselves. Every business they can reach has it in its record, and so do we if they work here. */
+export async function auditMe(c: Ctx, action: AuditAction, subject = ''): Promise<Statement[]> {
+  const db = c.get('db');
+  const me = c.get('user').id;
+  const [mine, staff] = await db.batch([
+    db.select({ id: t.memberships.businessId }).from(t.memberships).where(eq(t.memberships.userId, me)),
+    db.select({ id: t.staff.userId }).from(t.staff).where(eq(t.staff.userId, me)),
+  ]);
+  return [...mine.map((b) => audit(c, action, subject, { businessId: b.id })), ...staff.map(() => audit(c, action, subject, { businessId: null, staff: true }))];
+}
+
+/** Saves all of it or none of it. `refusal` is the answer when an entry's `onlyIf` turned out not to be true. */
+export async function run(c: Ctx, statements: Statement[], refusal?: Problem) {
+  if (!statements.length) return [];
+  try {
+    return await c.get('db').batch(statements as [Statement, ...Statement[]]);
+  } catch (error) {
+    if (refusal && refused(error)) throw refusal;
+    throw error;
+  }
+}
+export const refused = (error: unknown) => turnedDown(error, 'NOT NULL constraint failed: audit_log.subject');
 
 export const load = (c: Ctx) => loadWorkspace(c.get('db'), c.get('business'), { userId: c.get('user').id, role: c.get('role') });
 
@@ -31,8 +84,8 @@ export const view = (c: Ctx, ws: Workspace) => (c.get('role') === 'contributor' 
  * saved together or not at all, the action plan is brought up to date, and the
  * whole workspace goes back so the screen never shows something stale.
  */
-export async function commit(c: Ctx, statements: Statement[], options: { id?: string; notes?: Record<string, string> } = {}) {
-  await run(c, statements);
+export async function commit(c: Ctx, statements: Statement[], options: { id?: string; notes?: Record<string, string>; refusal?: Problem } = {}) {
+  await run(c, statements, options.refusal);
   const ws = await load(c);
   await syncTasks(c.get('db'), ws, actorName(c), options.notes);
   return c.json({ id: options.id ?? null, workspace: view(c, ws) });
@@ -41,7 +94,8 @@ export async function commit(c: Ctx, statements: Statement[], options: { id?: st
 /** The first look at a business each day also works out what the date has changed. */
 export async function openWorkspace(c: Ctx): Promise<Workspace> {
   const ws = await load(c);
-  if (c.get('business').syncedOn !== dayOf()) {
+  const { id, syncedOn } = c.get('business');
+  if (syncedOn !== dayOf() && (await claimDay(c.get('db'), [id])).length) {
     const mails = await refreshForToday(c.get('db'), c.get('business'), ws);
     c.executionCtx.waitUntil(tryMail(c.env, mails));
   }
@@ -63,15 +117,36 @@ const PAGE = 100;
 /**
  * One page of the record of who did what, newest first. Things saved together
  * share a time, so a page carries on from a time and an id, and nothing is missed.
+ * People can call themselves anything, so their email address is shown as well.
+ * Customers never see one that belongs to our staff.
  */
-export async function recordPage(c: Ctx, where: SQL) {
+export async function recordPage(c: Ctx, where: SQL, options: { ours?: boolean } = {}) {
   const [at = '', id = ''] = (c.req.query('before') || '9999~').split('~');
   const a = t.auditLog;
-  const entries = await c.get('db').select({ id: a.id, actor: a.actor, staff: a.staff, action: a.action, subject: a.subject, at: a.at, business: t.businesses.name }).from(a)
-    .leftJoin(t.businesses, eq(t.businesses.id, a.businessId)).where(and(where, sql`(${a.at}, ${a.id}) < (${at}, ${id})`)).orderBy(desc(a.at), desc(a.id)).limit(PAGE);
+  const entries = await c.get('db').select({
+    id: a.id, actor: a.actor, staff: a.staff, action: a.action, subject: a.subject, at: a.at, business: t.businesses.name,
+    email: options.ours ? t.users.email : sql<string | null>`case when ${a.staff} then null else ${t.users.email} end`,
+  }).from(a).leftJoin(t.businesses, eq(t.businesses.id, a.businessId)).leftJoin(t.users, eq(t.users.id, a.actorId))
+    .where(and(where, sql`(${a.at}, ${a.id}) < (${at}, ${id})`)).orderBy(desc(a.at), desc(a.id)).limit(PAGE);
   const last = entries.at(-1);
-  return { entries, next: entries.length === PAGE ? `${last!.at}~${last!.id}` : null };
+  return { entries: options.ours ? await withNames(c.get('db'), entries) : entries, next: entries.length === PAGE ? `${last!.at}~${last!.id}` : null };
 }
+
+/**
+ * Our own record keeps the ids of customers and draft findings, not their names, because it outlives them.
+ * The names are looked up when somebody reads it, so they go when the customer does.
+ */
+async function withNames<E extends { subject: string }>(db: Db, entries: E[]): Promise<E[]> {
+  const ids = JSON.stringify(entries.map((e) => e.subject).filter((s) => OURS.test(s)));
+  if (ids === '[]') return entries;
+  const [customers, findings] = await db.batch([
+    db.select({ id: t.businesses.id, name: t.businesses.name }).from(t.businesses).where(sql`${t.businesses.id} in (select value from json_each(${ids}))`),
+    db.select({ id: t.findings.id, name: t.findings.title }).from(t.findings).where(sql`${t.findings.id} in (select value from json_each(${ids}))`),
+  ]);
+  const names = new Map([...customers, ...findings].map((x) => [x.id, x.name]));
+  return entries.map((e) => (OURS.test(e.subject) ? { ...e, subject: names.get(e.subject) ?? '(name not kept)' } : e));
+}
+const OURS = /^(?:biz|fnd)_[0-9a-z]{20}$/;
 
 /** People who can be told about something, other than the one who did it. */
 export async function notify(c: Ctx, who: { userId?: string; managers?: boolean }, note: { title: string; body?: string; link: string }): Promise<{ statements: Statement[]; emails: string[] }> {

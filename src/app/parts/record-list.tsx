@@ -29,7 +29,7 @@ export function RecordList({ path, ours }: { path: string; ours?: boolean }) {
         <Sect key={day} title={day}>
           <ul className="lines">{entries.map((e) => (
             <li key={e.id}>
-              <span className="grow"><strong>{e.actor}</strong>{e.staff && !ours && ' from our team'} {words(e, ours)} {subject(e.subject)}{ours && e.business && <span className="under">{e.business}</span>}</span>
+              <span className="grow"><strong>{e.actor}</strong>{e.email && e.email !== e.actor && <span className="quiet"> ({e.email})</span>}{e.staff && !ours && ' from our team'} {words(e, ours)} {subject(e.subject)}{ours && e.business && <span className="under">{e.business}</span>}</span>
               <span className="quiet"><time dateTime={e.at}>{clock.format(new Date(e.at))}</time></span>
             </li>
           ))}</ul>

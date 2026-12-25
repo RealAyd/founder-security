@@ -83,7 +83,7 @@ function OneMember({ member: m }: { member: Member }) {
         {can.own && <DialogButton look="link" label={<>Change role<span className="sr"> of {name}</span></>} title={you ? 'Change your own role' : `What should ${name} be able to do?`}>{(close) => <RoleForm member={m} close={close} />}</DialogButton>}
         {removable && (
           <AskFirst label={<>Remove<span className="sr"> {name}</span></>} title={`Remove ${name}?`} confirm="Remove them" done="Removed" work={() => change('DELETE', `/members/${m.userId}`)}>
-            <p>They won’t be able to open {ws.business.name} here from now on. What they’ve done stays in your record.</p>
+            <p>They won’t be able to open {ws.business.name} here from now on. What they’ve done stays in your record. If they’ve invited anyone who hasn’t joined yet, those invitations stop working too.</p>
             <p>This doesn’t touch your other accounts. {m.personId ? <>Check what they can still reach on <Link to={`/app/people/${m.personId}`}>their page</Link>.</> : <>Check those under <Link to="/app/people">People and access</Link>.</>}</p>
           </AskFirst>
         )}

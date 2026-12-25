@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FINDING_FLOW, FINDING_MOVES, FINDING_STATUS, FINDING_STEPS, findingTurn, REQUEST_MOVES, requestInput } from '../../src/shared/model.ts';
+import { businessInput, day, evidenceInput, FINDING_FLOW, FINDING_MOVES, FINDING_STATUS, FINDING_STEPS, findingTurn, personName, proofInput, REQUEST_MOVES, requestInput } from '../../src/shared/model.ts';
 
 type Status = keyof typeof FINDING_STATUS;
 
@@ -15,6 +15,30 @@ describe('asking for professional help', () => {
     const into = (to: string) => Object.entries(REQUEST_MOVES).filter(([, next]) => (next as string[]).includes(to)).map(([from]) => from);
     expect(into('authorised')).toEqual([]);
     expect(into('active').sort()).toEqual(['authorised', 'delivered']);
+  });
+});
+
+describe('what people can call themselves and their business', () => {
+  const context = { builtBy: 'me', people: [], live: true, payments: false, mobile: false };
+  const accepted = (name: string) => [personName.safeParse(name).success, businessInput.safeParse({ name, context }).success];
+  it('allows any ordinary name, in any language', () => {
+    for (const name of ['Ẹniọlá Ọláìyá', 'O’Neill & Sons Ltd.', 'محمد', '山田 太郎', 'Site.co', 'Awww.', 'R/GA: London', '  Larkrise  ']) expect(accepted(name), name).toEqual([true, true]);
+  });
+  it('allows nothing that could be a link, or change how the words around it are read', () => {
+    for (const name of ['Go to https://evil.example', 'HTTP://evil.example', 'www.evil.example', 'One\nTwo', 'One\u2028Two', 'gnp.\u202Eexe', '\u2066hidden\u2069', 'Bell\u0007', '   ', 'x'.repeat(81)]) expect(accepted(name), JSON.stringify(name)).toEqual([false, false]);
+  });
+});
+
+describe('dates and links', () => {
+  it('takes only days that exist', () => {
+    for (const real of ['2026-12-31', '2028-02-29']) expect(day.safeParse(real).success, real).toBe(true);
+    for (const wrong of ['2026-99-99', '2026-02-30', '2027-02-29', '31/12/2026', '2026-1-1', '2026-12-31T00:00:00Z', '']) expect(day.safeParse(wrong).success, wrong).toBe(false);
+  });
+  it('takes only secure links, and needs something to show for evidence', () => {
+    expect(proofInput.parse({})).toEqual({ note: '', url: '' });
+    expect(proofInput.safeParse({ url: 'https://example.test/a' }).success).toBe(true);
+    for (const url of ['http://example.test/a', 'javascript:alert(1)', 'https://me@example.test', 'https://a b']) expect(proofInput.safeParse({ url }).success, url).toBe(false);
+    expect(evidenceInput.safeParse({}).success).toBe(false);
   });
 });
 

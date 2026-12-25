@@ -27,6 +27,8 @@ export class Problem extends Error {
   }
 }
 export const notFound = (what = 'That') => new Problem(404, 'not_found', `${what} could not be found. It may have been removed.`);
+/** Whether the database itself turned a change down, and for this reason. Nothing that was sent with it has been saved. */
+export const turnedDown = (error: unknown, why: string): boolean => error instanceof Error && (error.message.includes(why) || turnedDown(error.cause, why));
 export const iso = (at = Date.now()) => new Date(at).toISOString();
 export const MINUTE = 60_000;
 export const DAY = 86_400_000;
@@ -60,11 +62,9 @@ export const securityHeaders: MiddlewareHandler<App> = async (c, next) => {
 /** Reads, checks and tidies a request body. Anything that looks like a password or key is refused. */
 export async function body<T extends z.ZodType>(c: Ctx, schema: T, options: { mayContainCodes?: boolean } = {}): Promise<z.output<T>> {
   if (!c.req.header('content-type')?.startsWith('application/json')) throw new Problem(415, 'not_json', 'Send this as JSON.');
-  const raw = await c.req.text();
-  if (raw.length > 200_000) throw new Problem(413, 'too_large', 'That is too much to send in one go.');
   let value: unknown;
   try {
-    value = JSON.parse(raw);
+    value = JSON.parse(await c.req.text());
   } catch {
     throw new Problem(400, 'not_json', 'That request could not be read.');
   }
@@ -73,14 +73,14 @@ export async function body<T extends z.ZodType>(c: Ctx, schema: T, options: { ma
     const fields = Object.fromEntries(parsed.error.issues.map((i) => [i.path.join('.') || 'form', i.message]));
     throw new Problem(422, 'invalid', parsed.error.issues[0]?.message ?? 'Check what you entered.', { fields });
   }
-  if (!options.mayContainCodes) {
-    const found = findSecretsIn(parsed.data);
-    if (found.length) {
-      console.log(JSON.stringify({ event: 'secret_refused', kinds: found.map((f) => f.kind) }));
-      throw new Problem(422, 'secret', secretMessage(found));
-    }
-  }
+  if (!options.mayContainCodes) refuseSecrets(parsed.data);
   return parsed.data;
+}
+export function refuseSecrets(value: unknown) {
+  const found = findSecretsIn(value);
+  if (!found.length) return;
+  console.log(JSON.stringify({ event: 'secret_refused', kinds: found.map((f) => f.kind) }));
+  throw new Problem(422, 'secret', secretMessage(found));
 }
 
 /* ---------- Who is asking ---------- */
@@ -166,4 +166,13 @@ export const staffRole = (...roles: StaffRole[]): MiddlewareHandler<App> => asyn
   await next();
 };
 
-export const callerIp = (c: Ctx) => c.req.header('cf-connecting-ip') ?? 'local';
+/** Where a request came from. A home or an office is given a whole block of IPv6 addresses, so the block counts as one caller. */
+export function callerIp(c: Ctx): string {
+  const ip = (c.req.header('cf-connecting-ip') ?? 'local').toLowerCase();
+  if (!ip.includes(':')) return ip;
+  const old = /^::ffff:([\d.]+)$/.exec(ip);
+  if (old) return old[1]!;
+  // "::" stands for as many zeros as are missing.
+  const [front = [], back = []] = ip.split('::').map((half) => half.split(':').filter(Boolean));
+  return [...front, ...Array<string>(Math.max(0, 8 - front.length - back.length)).fill('0'), ...back].slice(0, 4).map((group) => group.replace(/^0+(?=.)/, '')).join(':');
+}

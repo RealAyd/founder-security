@@ -1,7 +1,7 @@
-import { env } from 'cloudflare:workers';
+import { env, exports } from 'cloudflare:workers';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { everyMorning } from '../../src/worker/daily.ts';
-import { Browser, db, emailsTo, founder, inbox, join, lastCode, must, rows, unique } from './world.ts';
+import { Browser, db, emailsTo, founder, inbox, join, must, ORIGIN, rows, settle, unique } from './world.ts';
 
 const DAY = 86_400_000;
 const day = (offset: number, from = Date.now()) => new Date(from + offset * DAY).toISOString().slice(0, 10);
@@ -32,6 +32,30 @@ describe('each morning', () => {
     const again = await everyMorning(env, tuesday);
     expect(again.businesses).toBe(0);
     expect(inbox).toEqual([]);
+  });
+
+  it('looks at each business once, even if two runs overlap', async () => {
+    const who = await founder();
+    await must(who.browser.post(`${who.at}/assets`, { name: 'Host', category: 'hosting', owner: 'business', twoStep: 'on', recovery: 'ready', storage: 'vault', renewsOn: day(soon, tuesday + DAY) }));
+    const [{ n }] = await rows<{ n: number }>('select count(*) as n from businesses') as [{ n: number }];
+    inbox.length = 0;
+    const [one, two] = await Promise.all([everyMorning(env, tuesday + DAY), everyMorning(env, tuesday + DAY)]);
+    expect(one.businesses + two.businesses).toBe(n);
+    expect(emailsTo(who.browser.email)).toHaveLength(1);
+  });
+
+  it('puts businesses nobody has ever opened behind everybody who’s waiting', async () => {
+    const who = await founder();
+    await who.workspace();
+    const unused = Array.from({ length: 170 }, (_, i) => db.prepare(`insert into businesses (id, name, context, created_at) values (?, 'Unused', '{"builtBy":"me","people":[],"live":false,"payments":false,"mobile":false}', '2026-01-05T09:00:00.000Z')`).bind(`biz_${String(i).padStart(20, '0')}`));
+    await db.batch(unused);
+    const synced = async () => (await rows<{ synced_on: string }>('select synced_on from businesses where id = ?', who.bid))[0]!.synced_on;
+    await everyMorning(env, tuesday + 2 * DAY);
+    expect(await synced()).toBe(day(2, tuesday));
+    // The next run that morning takes the ones that didn't fit.
+    await everyMorning(env, tuesday + 2 * DAY);
+    expect(await rows('select id from businesses where synced_on <> ?', day(2, tuesday))).toEqual([]);
+    await db.exec(`delete from businesses where name = 'Unused'`);
   });
 
   it('sends a weekly count on Mondays, only to managers who want it', async () => {
@@ -69,6 +93,21 @@ describe('each morning', () => {
   });
 });
 
+describe('emails between people in a team', () => {
+  it('name nobody, and stop long before they could fill an inbox', async () => {
+    const who = await founder({ name: 'Marigold Ltd' });
+    const helper = await join(who, 'contributor');
+    const helperId = (await must(helper.get('/api/me'))).data.user.id;
+    inbox.length = 0;
+    for (let i = 0; i < 43; i += 1) await must(who.browser.post(`${who.at}/tasks`, { title: `Job ${i}`, area: 'continuity', assigneeId: helperId }));
+    await settle();
+    const mail = emailsTo(helper.email);
+    expect(mail).toHaveLength(40);
+    expect(`${mail[0]!.subject} ${mail[0]!.text}`).not.toMatch(/marigold|ngozi|job 0/i);
+    expect((await must(helper.get(`${who.at}/workspace`))).data.tasks).toHaveLength(43);
+  });
+});
+
 describe('when something breaks', () => {
   afterEach(async () => { await db.exec('drop trigger if exists break_people'); await db.exec('drop trigger if exists break_enquiries'); });
 
@@ -103,8 +142,26 @@ describe('the open doors', () => {
     expect(await rows('select id from enquiries where email = ?', email)).toHaveLength(1);
     expect((await b.post('/api/enquiries', { ...enquiry, email: 'nope' })).data.error.fields).toHaveProperty('email');
     const replies = [];
-    for (let i = 0; i < 6; i += 1) replies.push((await b.post('/api/enquiries', enquiry)).status);
+    for (let i = 0; i < 8; i += 1) replies.push((await b.post('/api/enquiries', enquiry)).status);
     expect(replies.at(-1)).toBe(429);
+    expect(replies.slice(0, -1).every((s) => s === 200)).toBe(true);
+  });
+
+  it('counts requests before reading them, so rubbish runs out of tries as well', async () => {
+    const tries: Record<string, number> = { '/api/enquiries': 10, '/api/auth/code': 20, '/api/auth/recovery': 10, '/api/auth/code/verify': 60 };
+    for (const [path, most] of Object.entries(tries)) {
+      const b = new Browser();
+      for (let i = 0; i < most; i += 1) expect((await b.post(path, { nothing: 'useful' })).status, path).toBe(422);
+      expect((await b.post(path, { nothing: 'useful' })).status, path).toBe(429);
+    }
+  });
+
+  it('slows down somebody who changes things faster than any person could', async () => {
+    const { browser: b, at } = await founder();
+    await must(b.post(`${at}/people`, { name: 'Sam', kind: 'developer' }));
+    await db.prepare(`update rate_limits set hits = 600 where key like 'change:%'`).run();
+    expect((await b.post(`${at}/people`, { name: 'Ada', kind: 'developer' })).status).toBe(429);
+    expect((await b.get(`${at}/workspace`)).status).toBe(200);
   });
 
   it('answers a health check, and says "nothing here" for anything unknown', async () => {
@@ -123,7 +180,12 @@ describe('the open doors', () => {
 
   it('refuses bodies that are too large or are not what they say', async () => {
     const { browser: b, at } = await founder();
-    expect((await b.post(`${at}/people`, { name: 'x'.repeat(400_000), kind: 'developer' })).status).toBe(413);
+    expect((await b.post(`${at}/people`, { name: 'x'.repeat(601_000), kind: 'developer' })).status).toBe(413);
+    expect((await new Browser().send('POST', '/api/stripe/webhook', 'x'.repeat(601_000), {})).status).toBe(413);
+    // A body that doesn't say how long it is gets no further.
+    const endless = new ReadableStream({ pull: (controller) => controller.enqueue(new Uint8Array(100_000)) });
+    const res = await exports.default.fetch(new Request(`${ORIGIN}/api/enquiries`, { method: 'POST', headers: { origin: ORIGIN, 'content-type': 'application/json' }, body: endless }));
+    expect(res.status).toBe(413);
     expect((await b.send('POST', `${at}/people`, '{"name": ')).status).toBeGreaterThanOrEqual(400);
     expect((await b.send('POST', `${at}/people`, '{"name": ')).status).toBeLessThan(500);
     expect((await b.send('POST', `${at}/people`, '[]')).status).toBe(422);
@@ -131,9 +193,13 @@ describe('the open doors', () => {
 
   it('limits guesses at recovery codes', async () => {
     const target = await new Browser().signIn();
-    const replies = [];
-    for (let i = 0; i < 6; i += 1) replies.push((await new Browser().post('/api/auth/recovery', { email: target.email, code: 'aaaa-bbbb-cccc-dddd' })).status);
-    expect(replies.at(-1)).toBe(429);
-    expect(lastCode(target.email)).toMatch(/^\d{8}$/);
+    await target.addPasskey();
+    const { data } = await must(target.post('/api/me/security/passkey-only', { on: true }));
+    const guesser = new Browser();
+    const guess = async () => (await guesser.post('/api/auth/recovery', { email: target.email, code: 'aaaa-bbbb-cccc-dddd' })).status;
+    for (let i = 0; i < 10; i += 1) expect(await guess()).toBe(400);
+    expect(await guess()).toBe(429);
+    // Whoever is guessing hasn't shut the real owner out.
+    await must(new Browser().post('/api/auth/recovery', { email: target.email, code: data.codes[0] }));
   });
 });

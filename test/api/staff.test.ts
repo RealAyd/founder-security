@@ -55,6 +55,25 @@ describe('who can open the staff console', () => {
     expect((await b.get('/api/staff')).data.role).toBe('admin');
   });
 
+  it('takes its first administrator from a secret, and never lets one who was removed back in that way', async () => {
+    await db.prepare('delete from staff').run();
+    await db.prepare(`update users set passkey_only = 0 where email = 'staff@example.test'`).run();
+    const named = async () => (await (await new Browser().signIn('staff@example.test')).get('/api/me')).data;
+    const first = await named();
+    expect(first.staffRole).toBe('admin');
+    expect(await rows('select action, staff from audit_log where actor_id = ? and business_id is null', first.user.id)).toContainEqual({ action: 'staff.add', staff: 1 });
+
+    const admin = await staffMember('admin');
+    await must(admin.patch(`/api/staff/team/${first.user.id}`, { role: 'support' }));
+    expect((await named()).staffRole).toBe('support');
+    await must(admin.del(`/api/staff/team/${first.user.id}`));
+    expect((await named()).staffRole).toBeNull();
+
+    // With no administrator left at all, the secret is the way back in.
+    await db.prepare('delete from staff').run();
+    expect((await named()).staffRole).toBe('admin');
+  });
+
   it('limits each role to its own work', async () => {
     const reviewer = await staffMember('reviewer');
     const support = await staffMember('support');
@@ -151,8 +170,100 @@ describe('a paid review from start to finish', () => {
     expect((await must(reviewer.get(`/api/staff/requests/${id}`))).data.invoiced).toBe(true);
     expect((await who.browser.post(`${who.at}/requests/${id}/pay`)).data.error.code).toBe('invoice_sent');
     await must(reviewer.post(`/api/staff/requests/${id}/move`, { to: 'active' }));
-    const [order] = await rows('select item, pence, method, status from orders where request_id = ?', id);
-    expect(order).toEqual({ item: 'review', pence: 49900, method: 'invoice', status: 'pending' });
+    const [order] = await rows('select id, item, pence, method, status from orders where request_id = ?', id);
+    expect(order).toMatchObject({ item: 'review', pence: 49900, method: 'invoice', status: 'pending' });
+    // Now that we've begun, the invoice can't quietly disappear.
+    expect((await who.browser.post(`${who.at}/orders/${order!.id}/cancel`)).data.error.code).toBe('under_way');
+    expect(await rows('select status from orders where id = ?', order!.id)).toEqual([{ status: 'pending' }]);
+  });
+
+  it('lets a customer change their mind about an invoice until the work starts', async () => {
+    team.push({ name: 'Test Reviewer', role: 'Reviewer', background: '', qualifications: [] });
+    const who = await founder();
+    const reviewer = await staffMember('reviewer');
+    const id = await askForReview(who);
+    await must(reviewer.post(`/api/staff/requests/${id}/move`, { to: 'scoping' }));
+    await must(reviewer.put(`/api/staff/requests/${id}`, { scopeText: SCOPE, quotePence: 49900, reviewer: 'Test Reviewer', assignedTo: null }));
+    await must(reviewer.post(`/api/staff/requests/${id}/move`, { to: 'quoted' }));
+    await must(who.browser.post(`${who.at}/requests/${id}/authorise`, { scopeText: SCOPE, quotePence: 49900, permission: true }));
+    const { orderId } = (await must(who.browser.post(`${who.at}/requests/${id}/pay`))).data;
+    await must(who.browser.post(`${who.at}/orders/${orderId}/cancel`));
+    expect((await reviewer.post(`/api/staff/requests/${id}/move`, { to: 'active' })).data.error.code).toBe('not_paid');
+    await must(who.browser.post(`${who.at}/requests/${id}/pay`));
+  });
+
+  it('is told to us if the customer deletes their business part-way, and only what they bought is kept', async () => {
+    const who = await founder({ name: 'Marzipan Bakery' });
+    team.push({ name: 'Test Reviewer', role: 'Reviewer', background: '', qualifications: [] });
+    const reviewer = await staffMember('reviewer');
+    const admin = await staffMember('admin');
+    const id = await askForReview(who);
+    await must(reviewer.post(`/api/staff/requests/${id}/move`, { to: 'scoping' }));
+    await must(reviewer.put(`/api/staff/requests/${id}`, { scopeText: SCOPE, quotePence: 49900, reviewer: 'Test Reviewer', assignedTo: null }));
+    await must(reviewer.post(`/api/staff/requests/${id}/move`, { to: 'quoted' }));
+    await must(who.browser.post(`${who.at}/requests/${id}/authorise`, { scopeText: SCOPE, quotePence: 49900, permission: true }));
+    await must(who.browser.post(`${who.at}/requests/${id}/pay`));
+    await must(reviewer.post(`/api/staff/requests/${id}/move`, { to: 'active' }));
+    const finding = (await must(reviewer.post(`/api/staff/requests/${id}/findings`, FINDING))).data.id;
+    await must(reviewer.put(`/api/staff/findings/${finding}`, FINDING));
+    await must(admin.get(`/api/staff/customers/${who.bid}`));
+    const record = async () => (await must(admin.get('/api/staff/record'))).data.entries as { action: string; subject: string }[];
+    expect((await record()).slice(0, 2)).toMatchObject([{ action: 'staff.customer', subject: 'Marzipan Bakery' }, { action: 'finding.edit', subject: FINDING.title }]);
+
+    inbox.length = 0;
+    await must(who.browser.del(who.at, { name: 'Marzipan Bakery' }));
+    await settle();
+    expect(emailsTo(admin.email).at(-1)!.subject).toBe('A customer has deleted their business');
+    const after = await record();
+    expect(after[0]).toMatchObject({ action: 'order.keep', actor: 'A customer' });
+    expect(after[0]!.subject).toMatch(/^Application Review, £499, invoice asked for on .* and not paid \(ord_\w+\)$/);
+    expect(after.slice(1, 3)).toMatchObject([{ action: 'staff.customer', subject: '(name not kept)' }, { action: 'finding.edit', subject: '(name not kept)' }]);
+    // Nothing anywhere still says who they were or what was wrong.
+    const tables = await rows<{ name: string }>(`select name from sqlite_master where type = 'table' and name not like 'sqlite_%' and name not like '_cf_%'`);
+    for (const { name } of tables) expect(JSON.stringify(await rows(`select * from "${name}"`)), name).not.toMatch(/Marzipan|each other’s bookings/);
+  });
+
+  it('keeps what’s in a finding from support staff, who see only how far it has got', async () => {
+    const { reviewer, id } = await activeReview();
+    await must(reviewer.post(`/api/staff/requests/${id}/findings`, FINDING));
+    const { data } = await must((await staffMember('support')).get(`/api/staff/requests/${id}`));
+    expect(data).toMatchObject({ findings: [], progress: [{ status: 'confirmed', publishedAt: null }] });
+    expect(JSON.stringify(data)).not.toContain('bookings list');
+    expect((await must(reviewer.get(`/api/staff/requests/${id}`))).data.findings).toHaveLength(1);
+  });
+
+  it('lets only one of two people take the same step', async () => {
+    const { who, reviewer, id } = await activeReview();
+    const finding = (await must(reviewer.post(`/api/staff/requests/${id}/findings`, FINDING))).data.id;
+    const second = await staffMember('reviewer');
+    const third = await staffMember('admin');
+    const { updatedAt } = (await must(second.get(`/api/staff/requests/${id}`))).data.findings[0];
+    const steps: Record<string, () => ReturnType<Browser['post']>[]> = {
+      publish: () => [second, third].map((b) => b.post(`/api/staff/findings/${finding}/publish`, { updatedAt })),
+      propose: () => [second, third].map((b) => b.post(`/api/staff/findings/${finding}/move`, { to: 'proposed' })),
+      deliver: () => [second, third].map((b) => b.post(`/api/staff/requests/${id}/move`, { to: 'delivered' })),
+    };
+    for (const [step, both] of Object.entries(steps)) {
+      const replies = await Promise.all(both());
+      expect(replies.map((r) => r.status).toSorted(), step).toEqual([200, 409]);
+    }
+    const counts = await rows('select action, count(*) as n from audit_log where business_id = ? and action in (\'finding.publish\', \'finding.update\') group by action order by action', who.bid);
+    expect(counts).toEqual([{ action: 'finding.publish', n: 1 }, { action: 'finding.update', n: 1 }]);
+  });
+
+  it('won’t accept an approval of a quote we’re taking back at that moment', async () => {
+    team.push({ name: 'Test Reviewer', role: 'Reviewer', background: '', qualifications: [] });
+    const who = await founder();
+    const reviewer = await staffMember('reviewer');
+    const id = await askForReview(who);
+    await must(reviewer.post(`/api/staff/requests/${id}/move`, { to: 'scoping' }));
+    await must(reviewer.put(`/api/staff/requests/${id}`, { scopeText: SCOPE, quotePence: 49900, reviewer: 'Test Reviewer', assignedTo: null }));
+    await must(reviewer.post(`/api/staff/requests/${id}/move`, { to: 'quoted' }));
+    const [approved, taken] = await Promise.all([
+      who.browser.post(`${who.at}/requests/${id}/authorise`, { scopeText: SCOPE, quotePence: 49900, permission: true }), reviewer.post(`/api/staff/requests/${id}/move`, { to: 'scoping' }),
+    ]);
+    expect([approved.status, taken.status].toSorted()).toEqual([200, 409]);
+    expect(await rows('select status, authorised_at is not null as approved from service_requests where id = ?', id)).toEqual([approved.status === 200 ? { status: 'authorised', approved: 1 } : { status: 'scoping', approved: 0 }]);
   });
 
   it('shows a finding only after a second person has checked the version they read', async () => {
@@ -177,7 +288,7 @@ describe('a paid review from start to finish', () => {
     const job = (await must(reviewer.get('/api/staff/requests'))).data.requests.find((r: { id: string }) => r.id === id);
     expect(job).toMatchObject({ toCheck: 0, toMove: 1 });
     // Our drafts are our business: they're in our own record, and the customer's shows only what was published.
-    const ours = (await rows<{ action: string }>('select action from audit_log where subject = ? and business_id is null', FINDING.title)).map((r) => r.action);
+    const ours = (await rows<{ action: string }>('select action from audit_log where subject = ? and business_id is null', finding)).map((r) => r.action);
     expect(ours).toEqual(expect.arrayContaining(['finding.draft', 'finding.edit']));
     const theirs = (await must(who.browser.get(`${who.at}/record`))).data.entries.map((e: { action: string }) => e.action);
     expect(theirs).toContain('finding.publish');
@@ -239,6 +350,20 @@ describe('a paid review from start to finish', () => {
     expect((await who.browser.post(`${who.at}/findings/${finding}/move`, { to: 'accepted' })).status).toBe(422);
     await must(who.browser.post(`${who.at}/findings/${finding}/move`, { to: 'accepted', note: 'We are closing this product next month.' }));
     expect((await who.workspace()).findings[0]!.status).toBe('accepted');
+  });
+});
+
+describe('emails to our own staff', () => {
+  it('go to the people who deal with it, and stop after twenty in an hour', async () => {
+    const [reviewer, support, admin] = [await staffMember('reviewer'), await staffMember('support'), await staffMember('admin')];
+    const who = await founder();
+    inbox.length = 0;
+    for (let i = 0; i < 24; i += 1) await askForReview(who);
+    await settle();
+    expect(emailsTo(reviewer.email)).toHaveLength(20);
+    expect(emailsTo(admin.email)).toHaveLength(20);
+    expect(emailsTo(support.email)).toEqual([]);
+    expect((await who.workspace()).requests).toHaveLength(24);
   });
 });
 

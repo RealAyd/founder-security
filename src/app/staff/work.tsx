@@ -62,7 +62,9 @@ export type Detail = {
   business: { id: string; name: string; plan: PlanId };
   project: { id: string; name: string; kind: keyof typeof PROJECT_KINDS; url: string; description: string } | null;
   messages: Message[];
+  /** Empty for support staff, who can only see how far the findings have got. */
   findings: StaffFinding[];
+  progress: Pick<Finding, 'status' | 'publishedAt'>[];
   staff: { id: string; name: string; role: StaffRole }[];
   reviewers: string[];
   grantUntil: string | null;
@@ -74,14 +76,14 @@ export function OneJob() {
   return <Load<Detail> key={id} path={`/requests/${id}`}>{(d) => <JobPage d={d} />}</Load>;
 }
 
-const drafts = (d: Detail) => d.findings.filter((f) => !f.publishedAt).length;
-const ourTurn = (f: Finding) => f.publishedAt !== null && FINDING_MOVES[f.status].some((m) => m.by === 'us');
+const drafts = (d: Detail) => d.progress.filter((f) => !f.publishedAt).length;
+const ourTurn = (f: Detail['progress'][number]) => f.publishedAt !== null && FINDING_MOVES[f.status].some((m) => m.by === 'us');
 const price = (pence: number | null) => (pence === null ? 'Not set yet' : pence === 0 ? 'No charge' : pounds(pence));
 
 function JobPage({ d }: { d: Detail }) {
   const { can, change, me } = useDesk();
   const { request: r, business } = d;
-  const next = nextStep({ ...r, invoiced: d.invoiced, toCheck: drafts(d), toMove: d.findings.filter(ourTurn).length, waiting: d.messages.at(-1)?.staff === false });
+  const next = nextStep({ ...r, invoiced: d.invoiced, toCheck: drafts(d), toMove: d.progress.filter(ourTurn).length, waiting: d.messages.at(-1)?.staff === false });
   const settled = !['requested', 'scoping'].includes(r.status);
   const looking = d.staff.find((s) => s.id === r.assignedTo)?.name;
   return (
@@ -112,7 +114,7 @@ function JobPage({ d }: { d: Detail }) {
           </div>
         )}
       </Sect>
-      {(d.findings.length > 0 || r.kind === 'review') && settled && r.status !== 'quoted' && <Sect wide title="Findings" action={can.review && ['active', 'delivered'].includes(r.status) && <Go small look="plain" to={`/app/staff/requests/${r.id}/findings/new`}>Write a finding</Go>}><FindingList d={d} /></Sect>}
+      {(d.progress.length > 0 || r.kind === 'review') && settled && r.status !== 'quoted' && <Sect wide title="Findings" action={can.review && ['active', 'delivered'].includes(r.status) && <Go small look="plain" to={`/app/staff/requests/${r.id}/findings/new`}>Write a finding</Go>}><FindingList d={d} /></Sect>}
       <Messages d={d} />
       <Sect title="Their records">
         {d.grantUntil ? (
@@ -186,8 +188,12 @@ function ScopeForm({ d }: { d: Detail }) {
 /* ---------- Findings and messages ---------- */
 
 function FindingList({ d }: { d: Detail }) {
-  const { me } = useDesk();
-  if (!d.findings.length) return <p className="quiet">None written yet.</p>;
+  const { can, me } = useDesk();
+  if (!d.progress.length) return <p className="quiet">None written yet.</p>;
+  if (!can.review) {
+    const left = drafts(d);
+    return <p>{plural(d.progress.length, 'finding')} so far{left > 0 && `, including ${plural(left, 'draft')} the customer can’t see yet`}. What’s in them is only for reviewers and administrators.</p>;
+  }
   return (
     <table className="cells">
       <thead><tr><th scope="col">Finding</th><th scope="col">How serious</th><th scope="col">Where it’s up to</th></tr></thead>
