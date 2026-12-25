@@ -2,6 +2,7 @@ import { brand } from '../../shared/brand.ts';
 import { isLocal, type AppEnv } from '../env.ts';
 import { fingerprint, newId } from './crypto.ts';
 import { Problem } from './http.ts';
+import { LOGO } from './mail-logo.ts';
 
 /**
  * Emails are easy for other people to read, so they never name an account, a
@@ -29,7 +30,7 @@ export function render(env: AppEnv, mail: Mail): { text: string; html: string } 
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${escape(mail.subject)}</title></head>
 <body style="margin:0;background:#f3f6f8;font-family:Arial,Helvetica,sans-serif"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-top:6px solid #0f2c4a"><tr><td style="padding:32px">
-<p style="margin:0 0 24px;font-size:18px;font-weight:bold;color:#0f2c4a">${escape(brand.name)}</p>
+<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 24px"><tr><td style="padding:0 12px 0 0"><img src="cid:logo" width="36" height="36" alt="" style="display:block;border:0"></td><td style="font-size:18px;font-weight:bold;color:#0f2c4a">${escape(brand.name)}</td></tr></table>
 ${mail.lines.map(p).join('\n')}
 ${mail.code ? `<p style="margin:0 0 24px;font-size:32px;font-weight:bold;letter-spacing:4px;color:#0f2c4a">${escape(mail.code)}</p>` : ''}
 ${mail.button ? `<p style="margin:0 0 24px"><a href="${escape(url!)}" style="display:inline-block;padding:12px 20px;background:#17457a;color:#ffffff;font-size:16px;text-decoration:none;border-radius:4px">${escape(mail.button.label)}</a></p>` : ''}
@@ -57,7 +58,8 @@ export async function sendMail(env: AppEnv, mail: Mail): Promise<void> {
       'content-type': 'application/json',
       'idempotency-key': mail.key ? await fingerprint(env, 'mail', mail.key) : newId('eml'),
     },
-    body: JSON.stringify({ from: env.EMAIL_FROM, to: [mail.to], subject: mail.subject, text, html }),
+    // The logo travels inside the email. Fetching it from our website would tell us who had opened it, and when.
+    body: JSON.stringify({ from: env.EMAIL_FROM, to: [mail.to], subject: mail.subject, text, html, attachments: [{ filename: 'logo.png', content: LOGO, content_type: 'image/png', content_id: 'logo' }] }),
     signal: AbortSignal.timeout(10_000),
   });
   if (!res.ok) {
