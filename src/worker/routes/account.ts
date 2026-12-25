@@ -4,16 +4,15 @@ import { deleteCookie } from 'hono/cookie';
 import { z } from 'zod';
 import { cleanAnswers } from '../../shared/assessment/engine.ts';
 import { question, type QuestionId } from '../../shared/assessment/questions.ts';
-import { businessInput, type Role } from '../../shared/model.ts';
+import { businessInput, personName, type Role } from '../../shared/model.ts';
 import * as t from '../db/schema.ts';
 import { features } from '../env.ts';
 import { fingerprint, newId } from '../lib/crypto.ts';
 import { type App, body, callerIp, cookieName, cookieOptions, iso, managers, notFound, owners, Problem, requireRecent, signedIn } from '../lib/http.ts';
 import { limit } from '../lib/limits.ts';
-import { audit, commit, load, openWorkspace, run, type Statement, view } from '../lib/write.ts';
+import { audit, commit, load, openWorkspace, recordPage, run, type Statement, view } from '../lib/write.ts';
 
 const answersInput = z.record(z.string(), z.unknown()).default({});
-const personName = z.string().trim().min(1, 'Enter your name.').max(80);
 
 /** Answers from a free check become the first facts about a business. */
 const factStatements = (db: App['Variables']['db'], businessId: string, input: unknown): Statement[] =>
@@ -63,6 +62,8 @@ export const newBusiness = new Hono<App>().use(signedIn).post('/', async (c) => 
   await limit(c, 'new-business', user.id, 10, 24 * 60);
   const id = newId('biz');
   const personId = newId('per');
+  // So the first line of their record has the name they just gave, not an email address.
+  c.set('user', { ...user, name: input.yourName });
   await run(c, [
     db.insert(t.businesses).values({ id, name: input.name, context: input.context }),
     db.update(t.users).set({ name: input.yourName }).where(eq(t.users.id, user.id)),
@@ -132,12 +133,7 @@ export const business = new Hono<App>()
     return commit(c, [c.get('db').update(t.businesses).set({ assistantServices: services }).where(eq(t.businesses.id, c.get('business').id)), audit(c, 'assistant.settings', services ? 'service names shown' : 'service names hidden')]);
   })
 
-  .get('/record', managers, async (c) => {
-    const before = c.req.query('before') ?? '9999';
-    const rows = await c.get('db').select({ id: t.auditLog.id, actor: t.auditLog.actor, staff: t.auditLog.staff, action: t.auditLog.action, subject: t.auditLog.subject, at: t.auditLog.at })
-      .from(t.auditLog).where(and(eq(t.auditLog.businessId, c.get('business').id), sql`${t.auditLog.at} < ${before}`)).orderBy(sql`${t.auditLog.at} desc`).limit(100);
-    return c.json({ entries: rows, more: rows.length === 100 });
-  })
+  .get('/record', managers, async (c) => c.json(await recordPage(c, eq(t.auditLog.businessId, c.get('business').id))))
 
   .get('/notifications', async (c) => {
     const rows = await c.get('db').select({ id: t.notifications.id, title: t.notifications.title, body: t.notifications.body, link: t.notifications.link, createdAt: t.notifications.createdAt, readAt: t.notifications.readAt })

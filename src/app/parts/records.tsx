@@ -28,5 +28,5 @@ export function DialogButton({ label, title, look = 'plain', small, children }: 
 }
 
 /** An exact moment, in the reader's own time zone. */
-const moment = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+const moment = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 export const When = ({ at }: { at: string }) => <time dateTime={at}>{at.length > 10 ? moment.format(new Date(at)) : formatDay(at, 'short')}</time>;

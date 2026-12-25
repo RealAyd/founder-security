@@ -56,9 +56,13 @@ export function Sect({ title, note, action, children, id, wide }: { title: React
   );
 }
 
-export const Tabs = ({ label, items }: { label: string; items: [to: string, label: string, count?: number][] }) => (
-  <nav className="tabs no-print" aria-label={label}><ul>{items.map(([to, text, count]) => <li key={to}><NavLink to={to} end>{text}{count ? <span className="count">{count}</span> : null}</NavLink></li>)}</ul></nav>
-);
+export function Tabs({ label, items }: { label: string; items: [to: string, label: string, count?: number][] }) {
+  const strip = useRef<HTMLElement>(null);
+  const { pathname } = useLocation();
+  // On a phone the strip can be wider than the screen, so bring the open one into sight.
+  useEffect(() => { const here = strip.current?.querySelector<HTMLElement>('[aria-current="page"]'); if (here) strip.current!.scrollLeft = here.offsetLeft - strip.current!.offsetLeft - 24; }, [pathname]);
+  return <nav ref={strip} className="tabs no-print" aria-label={label}><ul>{items.map(([to, text, count]) => <li key={to}><NavLink to={to} end>{text}{count ? <span className="count">{count}</span> : null}</NavLink></li>)}</ul></nav>;
+}
 
 export const Facts = ({ items }: { items: (readonly [label: string, value: ReactNode] | false | null | undefined)[] }) => (
   <dl className="pairs">{items.filter((x) => x !== false && x != null).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || <span className="quiet">Not recorded</span>}</dd></div>)}</dl>

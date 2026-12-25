@@ -2,15 +2,14 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { z } from 'zod';
-import { email } from '../../shared/model.ts';
-import { ROLES, type Role } from '../../shared/model.ts';
-import { ApiError, post } from '../api.ts';
+import { email, personName, ROLES, type Role } from '../../shared/model.ts';
+import { api, ApiError, post } from '../api.ts';
 import { ActButton, Button, Problem, useAct } from '../parts/act.tsx';
 import { CodeForm } from '../parts/code.tsx';
 import { FormBox, TextField, useForm } from '../parts/form.tsx';
 import { Go, Loading, Page } from '../parts/page.tsx';
 import { passkeysWork, signWithPasskey } from '../passkeys.ts';
-import { openNext, queries, useMe } from '../session.tsx';
+import { type Me, openNext, queries, useMe } from '../session.tsx';
 
 /** Only ever goes to a page inside the app, whatever the address says. */
 export const safeNext = (next: string | null) => (next && /^\/app(?:[/?]|$)/.test(next) ? next : '/app');
@@ -86,7 +85,6 @@ export function Invitation() {
   // The invitation is after the # in the address, which browsers never send to a server.
   const [token] = useState(hash.slice(1));
   const me = useMe();
-  const navigate = useNavigate();
   const look = useQuery({ queryKey: ['invitation', token], queryFn: () => post<Look>('/invitations/look', { token }, { mayContainCodes: true }), retry: false, enabled: Boolean(token) });
 
   if (!token || look.error) {
@@ -98,12 +96,6 @@ export function Invitation() {
   }
   if (look.isPending || me.isPending) return <Loading what="Reading your invitation" />;
   const { business, role, sentTo } = look.data;
-  const accept = async () => {
-    const joined = await post<{ businessId: string }>('/invitations/accept', { token }, { mayContainCodes: true });
-    openNext(joined.businessId);
-    await queries.invalidateQueries();
-    void navigate('/app', { replace: true });
-  };
   const signedOut = me.error instanceof ApiError && me.error.code === 'signed_out';
   return (
     <Page title="You’ve been invited" intro={<p><strong>{business}</strong> would like your help keeping the business secure.</p>}>
@@ -112,15 +104,24 @@ export function Invitation() {
         <div><dt>You’ll be able to</dt><dd>{ROLES[role].can}</dd></div>
         <div><dt>Sent to</dt><dd>{sentTo}</dd></div>
       </dl>
-      {signedOut ? <SignInForm hint="Use the address the invitation was sent to." done={async () => { await me.refetch(); }} /> : me.data && (
-        <div className="stack">
-          <p>You’re signed in as <strong>{me.data.user.email}</strong>.</p>
-          <div className="row">
-            <ActButton work={accept}>Accept the invitation</ActButton>
-            <ActButton look="link" work={async () => { await post('/auth/sign-out'); queries.removeQueries({ queryKey: ['me'] }); await me.refetch(); }}>Use another address</ActButton>
-          </div>
-        </div>
-      )}
+      {signedOut ? <SignInForm hint="Use the address the invitation was sent to." done={async () => { await me.refetch(); }} /> : me.data && <Accept key={me.data.user.id} me={me.data} token={token} other={async () => { await post('/auth/sign-out'); queries.removeQueries({ queryKey: ['me'] }); await me.refetch(); }} />}
     </Page>
+  );
+}
+
+function Accept({ me, token, other }: { me: Me; token: string; other: () => Promise<void> }) {
+  const navigate = useNavigate();
+  const form = useForm(z.object({ name: personName }), { name: me.user.name }, async ({ name }) => {
+    if (name !== me.user.name) await api('PATCH', '/me', { name });
+    const joined = await post<{ businessId: string }>('/invitations/accept', { token }, { mayContainCodes: true });
+    openNext(joined.businessId);
+    await queries.invalidateQueries();
+    void navigate('/app', { replace: true });
+  });
+  return (
+    <FormBox form={form} button="Accept the invitation" working="Joining" extra={<ActButton look="link" work={other}>Use another address</ActButton>}>
+      <p>You’re signed in as <strong>{me.user.email}</strong>.</p>
+      {!me.user.name && <TextField form={form} name="name" label="Your name" autoComplete="name" hint="So your new team can see who’s who." />}
+    </FormBox>
   );
 }

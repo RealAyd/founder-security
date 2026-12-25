@@ -184,7 +184,7 @@ export const AUDIT = {
   'request.create': 'asked for help with', 'request.message': 'sent a message about', 'request.authorise': 'approved the scope and price for', 'request.update': 'updated the request for', 'request.cancel': 'withdrew the request for',
   'finding.publish': 'published the finding', 'finding.update': 'updated the finding',
   'finding.withdraw': 'withdrew the finding',
-  'order.create': 'ordered', 'order.paid': 'payment received for', 'order.cancel': 'cancelled the order for', 'order.refund': 'recorded a refund for',
+  'order.create': 'ordered', 'order.paid': 'recorded the payment for', 'order.cancel': 'cancelled the order for', 'order.refund': 'recorded a refund for',
   'support.grant': 'allowed our support team to look, until', 'support.revoke': 'ended support access', 'support.view': 'looked at your workspace with your permission',
   'assistant.settings': 'changed what the assistant can see',
   'staff.add': 'gave staff access to', 'staff.role': 'changed the staff role of', 'staff.remove': 'removed staff access from', 'staff.customer': 'opened the customer record for', 'incident.create': 'recorded the incident', 'incident.update': 'updated the incident', 'enquiry.update': 'updated an enquiry', 'enquiry.delete': 'deleted an enquiry',
@@ -268,6 +268,8 @@ export const contextInput = z.object({
   mobile: z.boolean(),
 }) satisfies z.ZodType<Context>;
 
+/** What somebody calls themselves. Their team sees it next to what they do. */
+export const personName = z.string().trim().min(1, 'Enter your name.').max(80);
 export const businessInput = z.object({ name: name('your business name'), context: contextInput });
 
 export const projectInput = z.object({
@@ -503,7 +505,7 @@ export type ServiceRequest = {
 };
 
 export type Member = { userId: string; name: string; email: string; role: Role; personId: string | null; joinedAt: string };
-export type Invite = { id: string; email: string; role: Role; expiresAt: string };
+export type Invite = { id: string; email: string; role: Role; personId: string | null; expiresAt: string };
 
 export type Workspace = {
   business: { id: string; name: string; plan: PlanId; context: Context; assistantServices: boolean; createdAt: string };

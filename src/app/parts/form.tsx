@@ -64,7 +64,7 @@ export function useForm<S extends z.ZodType>(schema: S, initial: z.input<S>, sav
   };
 }
 
-export function FormBox<V>({ form, button, working = 'Saving', cancel, children, extra }: { form: Form<V>; button: string; working?: string; cancel?: () => void; children: ReactNode; extra?: ReactNode }) {
+export function FormBox<V>({ form, button, working = 'Saving', look, cancel, children, extra }: { form: Form<V>; button: string; working?: string; look?: 'main' | 'danger'; cancel?: () => void; children: ReactNode; extra?: ReactNode }) {
   const box = useRef<HTMLFormElement>(null);
   useEffect(() => { if (form.failed) box.current?.querySelector<HTMLElement>('[aria-invalid="true"], [data-wrong] input')?.focus(); }, [form.failed]);
   const general = form.errors.form;
@@ -73,7 +73,7 @@ export function FormBox<V>({ form, button, working = 'Saving', cancel, children,
       {children}
       {general && <p className="note is-error" role="alert">{general}</p>}
       <Problem error={form.problem} />
-      <div className="row"><Button submit busy={form.busy}>{form.busy ? working : button}</Button>{cancel && <Button look="plain" onClick={cancel}>Cancel</Button>}{extra}</div>
+      <div className="row"><Button submit look={look} busy={form.busy}>{form.busy ? working : button}</Button>{cancel && <Button look="plain" onClick={cancel}>Cancel</Button>}{extra}</div>
     </form>
   );
 }

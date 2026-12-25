@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import { dayOf } from '../../shared/dates.ts';
 import type { AuditAction, Workspace } from '../../shared/model.ts';
@@ -55,6 +55,20 @@ export async function mustBelong(c: Ctx, refs: Partial<Record<Owned, (string | n
   if (!checks.length) return;
   const results = (await run(c, checks.map(({ table, ids }) => db.select({ id: table.id }).from(table).where(and(eq(table.businessId, c.get('business').id), sql`${table.id} in (select value from json_each(${JSON.stringify(ids)}))`))))) as { id: string }[][];
   if (results.some((rows, i) => rows.length !== checks[i]!.ids.length)) throw new Problem(422, 'unknown_reference', 'Something you chose is no longer there. Reload the page and try again.');
+}
+
+const PAGE = 100;
+/**
+ * One page of the record of who did what, newest first. Things saved together
+ * share a time, so a page carries on from a time and an id, and nothing is missed.
+ */
+export async function recordPage(c: Ctx, where: SQL) {
+  const [at = '', id = ''] = (c.req.query('before') || '9999~').split('~');
+  const a = t.auditLog;
+  const entries = await c.get('db').select({ id: a.id, actor: a.actor, staff: a.staff, action: a.action, subject: a.subject, at: a.at, business: t.businesses.name }).from(a)
+    .leftJoin(t.businesses, eq(t.businesses.id, a.businessId)).where(and(where, sql`(${a.at}, ${a.id}) < (${at}, ${id})`)).orderBy(desc(a.at), desc(a.id)).limit(PAGE);
+  const last = entries.at(-1);
+  return { entries, next: entries.length === PAGE ? `${last!.at}~${last!.id}` : null };
 }
 
 /** People who can be told about something, other than the one who did it. */

@@ -28,6 +28,11 @@ const help = from(() => import('./screens/help.tsx'));
 const findings = from(() => import('./screens/findings.tsx'));
 const reports = from(() => import('./screens/reports.tsx'));
 const assistant = from(() => import('./screens/assistant.tsx'));
+const notifications = from(() => import('./screens/notifications.tsx'));
+const settings = from(() => import('./screens/settings.tsx'));
+const billing = from(() => import('./screens/billing.tsx'));
+const privacy = from(() => import('./screens/privacy.tsx'));
+const you = from(() => import('./screens/you.tsx'));
 
 function Broken() {
   const error = useRouteError();
@@ -75,6 +80,13 @@ const router = createBrowserRouter([
           { path: 'reports', ...reports('Reports') },
           { path: 'reports/:id', ...reports('OneReport') },
           { path: 'assistant', ...assistant('Assistant') },
+          { path: 'notifications', ...notifications('Notifications') },
+          { path: 'settings', ...settings('BusinessSettings') },
+          { path: 'settings/team', ...settings('Team') },
+          { path: 'settings/billing', ...billing('Billing') },
+          { path: 'settings/privacy', ...privacy('Privacy') },
+          { path: 'settings/record', ...privacy('ActivityRecord') },
+          { path: 'settings/sign-in', ...you('You') },
           { path: '*', Component: NotThere },
         ],
       },

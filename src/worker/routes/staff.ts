@@ -11,7 +11,7 @@ import { newId } from '../lib/crypto.ts';
 import { type App, body, type Ctx, iso, notFound, Problem, requireRecent, signedIn, staffOnly, staffRole } from '../lib/http.ts';
 import { tryMail } from '../lib/mail.ts';
 import { loadWorkspace, syncTasks } from '../lib/workspace.ts';
-import { actorName, audit, run, type Statement } from '../lib/write.ts';
+import { actorName, audit, recordPage, run, type Statement } from '../lib/write.ts';
 import { markPaid, markRefunded, orderName } from './billing.ts';
 
 /**
@@ -221,7 +221,7 @@ export const staffRoutes = new Hono<App>().use(signedIn, staffOnly)
     const db = c.get('db');
     const [row] = await db.select({ business: t.businesses, until: t.supportGrants.expiresAt }).from(t.businesses).innerJoin(t.supportGrants, eq(t.supportGrants.businessId, t.businesses.id))
       .where(and(eq(t.businesses.id, c.req.param('id')), activeGrant(c.req.param('id')))).limit(1);
-    if (!row) throw new Problem(403, 'no_permission', 'This customer hasn’t given us permission to look, or it has run out. They can allow it in Settings, under Security and privacy.');
+    if (!row) throw new Problem(403, 'no_permission', 'This customer hasn’t given us permission to look, or it has run out. They can allow it in Settings, under Privacy and data.');
     // Written before anything is read, so there is no way to look without leaving a trace.
     await run(c, [audit(c, 'support.view', '', forCustomer(row.business.id))]);
     return c.json({ workspace: await loadWorkspace(db, row.business, { userId: c.get('user').id, role: 'viewer' }), until: row.until });
@@ -273,12 +273,7 @@ export const staffRoutes = new Hono<App>().use(signedIn, staffOnly)
     return c.json({ id: row.id });
   })
   /** What our own people have done. Customers' own activity is not shown here. */
-  .get('/record', staffRole(), async (c) => {
-    const before = c.req.query('before') ?? '9999';
-    const rows = await c.get('db').select({ id: t.auditLog.id, actor: t.auditLog.actor, staff: t.auditLog.staff, action: t.auditLog.action, subject: t.auditLog.subject, at: t.auditLog.at, business: t.businesses.name }).from(t.auditLog)
-      .leftJoin(t.businesses, eq(t.businesses.id, t.auditLog.businessId)).where(and(eq(t.auditLog.staff, true), sql`${t.auditLog.at} < ${before}`)).orderBy(desc(t.auditLog.at)).limit(100);
-    return c.json({ entries: rows, more: rows.length === 100 });
-  })
+  .get('/record', staffRole(), async (c) => c.json(await recordPage(c, eq(t.auditLog.staff, true))))
   .get('/team', staffRole(), async (c) => c.json({
     staff: await c.get('db').select({ userId: t.users.id, name: t.users.name, email: t.users.email, role: t.staff.role, since: t.staff.createdAt, lastSeenAt: t.users.lastSeenAt, passkeyOnly: t.users.passkeyOnly }).from(t.staff).innerJoin(t.users, eq(t.users.id, t.staff.userId)).orderBy(t.staff.createdAt),
   }))

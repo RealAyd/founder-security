@@ -16,7 +16,7 @@ export async function loadWorkspace(db: Db, business: Business, me: { userId: st
   const [members, invites, projects, people, assets, access, facts, credentials, evidence, backups, contacts, tasks, offboardings, steps, decisions, findings, requests, messages] = await db.batch([
     db.select({ userId: t.users.id, name: t.users.name, email: t.users.email, role: t.memberships.role, personId: t.memberships.personId, joinedAt: t.memberships.createdAt })
       .from(t.memberships).innerJoin(t.users, eq(t.users.id, t.memberships.userId)).where(eq(t.memberships.businessId, bid)).orderBy(asc(t.memberships.createdAt)),
-    db.select({ id: t.invites.id, email: t.invites.email, role: t.invites.role, expiresAt: t.invites.expiresAt }).from(t.invites).where(eq(t.invites.businessId, bid)).orderBy(asc(t.invites.createdAt)),
+    db.select({ id: t.invites.id, email: t.invites.email, role: t.invites.role, personId: t.invites.personId, expiresAt: t.invites.expiresAt }).from(t.invites).where(eq(t.invites.businessId, bid)).orderBy(asc(t.invites.createdAt)),
     db.select().from(t.projects).where(eq(t.projects.businessId, bid)).orderBy(asc(t.projects.createdAt)),
     db.select().from(t.people).where(eq(t.people.businessId, bid)).orderBy(asc(t.people.createdAt)),
     db.select().from(t.assets).where(eq(t.assets.businessId, bid)).orderBy(asc(t.assets.createdAt), asc(t.assets.name)),

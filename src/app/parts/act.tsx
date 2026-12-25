@@ -72,6 +72,19 @@ export function Button({ children, onClick, busy, look = 'main', small, submit, 
   );
 }
 
+/** A setting that is saved as soon as it is changed, and goes back to how it was if it can't be. */
+export function Toggle({ on, label, hint, save, done }: { on: boolean; label: ReactNode; hint?: ReactNode; save: (on: boolean) => Promise<unknown>; done?: string }) {
+  const { act, busy, problem } = useAct();
+  const [want, setWant] = useState<boolean | null>(null);
+  const change = async (next: boolean) => { setWant(next); await act(() => save(next), done); setWant(null); };
+  return (
+    <div className="field">
+      <label className="choice"><input type="checkbox" checked={want ?? on} aria-disabled={busy || undefined} onChange={(e) => { if (!busy) void change(e.target.checked); }} /><span>{label}</span>{hint && <span className="hint">{hint}</span>}</label>
+      <Problem error={problem} />
+    </div>
+  );
+}
+
 /** One button that does one thing on the server, and explains itself if it can't. */
 export function ActButton({ work, done, children, ...look }: { work: () => Promise<unknown>; done?: string } & Omit<ButtonProps, 'onClick' | 'busy' | 'submit'>) {
   const { act, busy, problem } = useAct();

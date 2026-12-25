@@ -246,6 +246,19 @@ describe('the record of changes', () => {
     expect(await rows('select id from audit_log where business_id = ?', bid)).toHaveLength(0);
   });
 
+  it('comes in pages without missing anything that happened in the same instant', async () => {
+    const { browser: b, at, bid } = await founder();
+    const same = Array.from({ length: 130 }, (_, i) => db.prepare(`insert into audit_log (id, business_id, actor, action, subject, at) values (?, ?, 'Ngozi', 'asset.create', ?, '2026-01-05T09:00:00.000Z')`).bind(`log_${String(i).padStart(20, '0')}`, bid, `Account ${i}`));
+    await db.batch(same);
+    const first = (await must(b.get(`${at}/record`))).data;
+    expect(first.entries).toHaveLength(100);
+    const second = (await must(b.get(`${at}/record?before=${encodeURIComponent(first.next)}`))).data;
+    expect(second.next).toBeNull();
+    const all = [...first.entries, ...second.entries].map((e: { id: string }) => e.id);
+    expect(new Set(all).size).toBe(all.length);
+    expect(all).toHaveLength((await rows('select id from audit_log where business_id = ?', bid)).length);
+  });
+
   it('gives you a copy of everything', async () => {
     const { browser: b, at } = await founder();
     await must(b.post(`${at}/people`, { name: 'Sam', kind: 'developer' }));
