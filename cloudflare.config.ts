@@ -20,7 +20,8 @@ export default defineConfig(({ mode }) => {
 
   return {
     worker: {
-      name: staging ? 'founder-security-staging' : 'founder-security',
+      // The test copy keeps the name it was made with. Another name would be another copy, with an address and an empty database of its own.
+      name: staging ? 'founder-security-staging' : 'silverknight',
       compatibilityDate: '2026-12-17',
       // The second one sends the website check in by a website's front door, like any visitor, even for one kept in the same Cloudflare account.
       compatibilityFlags: ['nodejs_compat', 'global_fetch_strictly_public'],
@@ -38,7 +39,7 @@ export default defineConfig(({ mode }) => {
       },
       env: {
         DB: bindings.d1({
-          name: staging ? 'founder-security-staging' : 'founder-security',
+          name: staging ? 'founder-security-staging' : 'silverknight',
           // Make the database first, as the README describes. Without its id a deploy stops, so it can't quietly start again with an empty one.
           id: local ? LOCAL_DATABASE_ID : databaseId || undefined,
           // Customer records are kept in the EU. That's fixed when the database is made.

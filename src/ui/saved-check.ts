@@ -6,7 +6,7 @@ import type { Context } from '../shared/assessment/types.ts';
  * Answers to the free checks stay in this browser. They reach our server only if
  * the visitor makes an account and chooses to bring them along.
  */
-const KEY = 'founder-security:answers';
+const KEY = 'silverknight:answers';
 export type Saved = { answers: Answers; context: Context | null; finished: CheckId[] };
 const NOTHING: Saved = { answers: {}, context: null, finished: [] };
 

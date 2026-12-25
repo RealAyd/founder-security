@@ -33,7 +33,7 @@ export async function signOut() {
 
 /* ---------- Which business is open ---------- */
 
-const KEY = 'founder-security:business';
+const KEY = 'silverknight:business';
 const remember = (id: string) => { try { localStorage.setItem(KEY, id); } catch { /* it just opens the first one next time */ } };
 const remembered = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
 

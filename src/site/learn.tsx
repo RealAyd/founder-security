@@ -30,7 +30,7 @@ const checkPage = (check: Check): Page => ({
 const sample: Page = {
   path: '/sample-report',
   title: 'Sample security report',
-  description: 'See what a Founder Security action plan looks like: where a fictional business stands, what to fix first and how to do it.',
+  description: 'See what a Silverknight action plan looks like: where a fictional business stands, what to fix first and how to do it.',
   body: (
     <>
       <Opening title="What you’ll get" lead="Larkrise Bookings isn’t a real business. We made it up, along with everyone in it, so you can see a whole report before you start.">

@@ -5,7 +5,7 @@ import { addRecord, cutOff, everySize, expect, NOT_THERE, press, test, underNet 
 /* These look at the pretend internet in test/internet.ts. Nothing here touches a real website. */
 
 type Saved = { host: string; code: string; proof: string | null } | null;
-const saved = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('founder-security:website') ?? 'null') as Saved);
+const saved = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('silverknight:website') ?? 'null') as Saved);
 const check = async (page: Page, address: string) => { await page.getByLabel('Your website’s address').fill(address); await press(page, 'Check my website'); };
 
 test('a website is checked from the home page, shown to be theirs, and then looked at properly', async ({ page, context }) => {
@@ -34,8 +34,8 @@ test('a website is checked from the home page, shown to be theirs, and then look
   await everySize(page);
 
   // They copy the value from the page, and add it where their domain is kept.
-  const value = await page.locator('#prove .record code', { hasText: 'founder-security=' }).innerText();
-  expect(value).toBe(`founder-security=${(await saved(page))!.code}`);
+  const value = await page.locator('#prove .record code', { hasText: 'silverknight=' }).innerText();
+  expect(value).toBe(`silverknight=${(await saved(page))!.code}`);
   await addRecord(context, 'example.com', value);
   await press(page, 'Look for my code');
   await expect(page.getByRole('heading', { level: 1, name: 'We found 35 things to put right' })).toBeVisible();
@@ -78,7 +78,7 @@ test('a line on one address covers that one, and a record on the domain covers t
   await check(page, 'shop.example.net');
   await expect(page.getByText('The first two cover shop.example.net and nothing else. The third covers everything under example.net.')).toBeVisible();
   const { code } = (await saved(page))!;
-  await underNet(context, 'shop', `<meta name="founder-security" content="${code}">`);
+  await underNet(context, 'shop', `<meta name="silverknight" content="${code}">`);
   await press(page, 'Look for my code');
   const rest = page.locator('#cover');
   await expect(rest.getByRole('heading', { name: 'Now cover the rest of example.net' })).toBeVisible();
@@ -88,7 +88,7 @@ test('a line on one address covers that one, and a record on the domain covers t
   // The line is still there, but that isn't what they're asking about.
   await press(page, 'Look for my record');
   await expect(rest.locator('.prove > [role=status]')).toContainText('The record isn’t on your domain yet');
-  await addRecord(context, 'example.net', await rest.locator('code', { hasText: 'founder-security=' }).innerText());
+  await addRecord(context, 'example.net', await rest.locator('code', { hasText: 'silverknight=' }).innerText());
   await press(page, 'Look for my record');
   await expect(page.locator('.founds').getByText('staging.example.net').first()).toBeVisible();
   await expect(rest).toHaveCount(0);
@@ -156,7 +156,7 @@ test('a door that goes wrong on our side doesn’t stop the others, and only tha
   // They can still show us it's theirs. Then we go on to everything that's missing.
   await check(page, 'forge.example.net');
   await expect(trouble).toBeVisible();
-  await addRecord(context, 'example.net', `founder-security=${(await saved(page))!.code}`);
+  await addRecord(context, 'example.net', `silverknight=${(await saved(page))!.code}`);
   looks.steps = ['scripts'];
   looks.asked.length = 0;
   await press(page, 'Look for my code');
@@ -181,7 +181,7 @@ test('when the code has gone, it’s there to be put back', async ({ page, conte
   await check(page, 'kiln.example.net');
   await expect(page.locator('#prove')).toBeVisible();
   const { code } = (await saved(page))!;
-  await underNet(context, 'kiln', `<meta name="founder-security" content="${code}">`);
+  await underNet(context, 'kiln', `<meta name="silverknight" content="${code}">`);
   await press(page, 'Look for my code');
   await expect(page.locator('#cover')).toBeVisible();
   await underNet(context, 'kiln');
@@ -189,7 +189,7 @@ test('when the code has gone, it’s there to be put back', async ({ page, conte
   await expect(page.locator('.note.is-error')).toContainText('Your code isn’t on the website, so we stopped there. Put it back, then try again.');
   await expect(page.locator('#prove')).toContainText(code);
   await everySize(page);
-  await underNet(context, 'kiln', `<meta name="founder-security" content="${code}">`);
+  await underNet(context, 'kiln', `<meta name="silverknight" content="${code}">`);
   await press(page, 'Try again');
   await expect(page.locator('#cover')).toBeVisible();
   await expect(page.locator('.note.is-error')).toHaveCount(0);

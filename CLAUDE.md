@@ -1,6 +1,6 @@
 # Rules for working on this code
 
-Founder Security helps founders who built their business with AI keep control of it: a public website, free checks, a checker that looks at their websites from outside every day, a personal check, a customer app and a staff console. One Cloudflare Worker, a D1 database, React and TypeScript. README.md explains running and releasing it, and SECURITY.md explains how it protects people.
+Silverknight helps founders who built their business with AI keep control of it: a public website, free checks, a checker that looks at their websites from outside every day, a personal check, a customer app and a staff console. One Cloudflare Worker, a D1 database, React and TypeScript. README.md explains running and releasing it, and SECURITY.md explains how it protects people.
 
 The founder isn't a developer. Explain what you changed and why in plain words, and say what you didn't test.
 

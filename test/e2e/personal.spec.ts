@@ -3,7 +3,7 @@ import { accessible, changeOutside, codeIn, email, everySize, expect, now, PHONE
 
 /* These use the pretend internet in test/internet.ts. No real person, address or company is ever looked up. */
 
-const ticks = (page: Page) => page.evaluate(() => localStorage.getItem('founder-security:personal'));
+const ticks = (page: Page) => page.evaluate(() => localStorage.getItem('silverknight:personal'));
 const drawn = (page: Page, label: string) => page.locator('.window', { hasText: label }).getAttribute('data-drawn');
 const open = (page: Page, title: string) => page.locator('summary', { hasText: title }).click();
 const tick = (page: Page, title: string) => page.getByRole('checkbox', { name: `Done: ${title}` });

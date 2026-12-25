@@ -4,7 +4,7 @@ import { cleanTicks, type Ticks } from '../shared/personal/parts.ts';
  * Which steps of the personal check somebody has finished, when they've no account. Only the ids of the steps are kept,
  * in this browser and nowhere else. What they typed and what they found are never saved at all.
  */
-const KEY = 'founder-security:personal';
+const KEY = 'silverknight:personal';
 
 export function readTicks(): Ticks {
   try { return cleanTicks(JSON.parse(localStorage.getItem(KEY) ?? 'null')); } catch { return {}; }

@@ -147,7 +147,7 @@ export async function everySize(page: Page) {
 
 const OUTSIDE = 'http://127.0.0.1:4182';
 /** What an owner does at the company that looks after their domain. */
-export const addRecord = (context: BrowserContext, domain: string, value: string) => context.request.post(`${OUTSIDE}/add`, { data: { name: `TXT _founder-security.${domain}`, value } });
+export const addRecord = (context: BrowserContext, domain: string, value: string) => context.request.post(`${OUTSIDE}/add`, { data: { name: `TXT _silverknight.${domain}`, value } });
 /** Other tests put codes of their own on example.com, so somebody whose code isn't there may be told that another one is. */
 export const NOT_THERE = /your code isn’t there yet|We found a code, but it isn’t this one/;
 /** Changes a website or somebody's leaks, or takes part of either away. Only for ones that no other test looks at. */

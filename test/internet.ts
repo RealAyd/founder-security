@@ -158,7 +158,7 @@ export function pretendInternet(): Internet {
       'repairs.example.edu/': html('<title>Repairs</title>', '<p>Hi</p>', { headers: FULL_PROTECTION }),
       'http://repairs.example.edu/': moved('https://repairs.example.edu/'),
       'repairs.example.edu/.env': { type: 'text/plain', body: 'DATABASE_URL=postgres://owner:hunter22@db.example.edu/live' },
-      'private.example.edu/robots.txt': { type: 'text/plain', body: 'User-agent: *\nDisallow: /admin\n\nUser-agent: FounderSecurityCheck\nDisallow: /' },
+      'private.example.edu/robots.txt': { type: 'text/plain', body: 'User-agent: *\nDisallow: /admin\n\nUser-agent: SilverknightCheck\nDisallow: /' },
       'private.example.edu/': html('<title>Leave us alone</title>'),
       ...Object.fromEntries(['', '.env', 'backup.sql', 'about'].map((p) => [`spa.example.edu/${p}`, html('<title>One page for everything</title>', '<a href="/about">About</a>', { headers: FULL_PROTECTION })])),
     },
@@ -199,7 +199,7 @@ function lookUp({ names }: Internet, name: string, type: string): Page {
 
 /** They want to know who's asking, and only the part about a person needs a key. The ones that say something private are never given away. */
 function haveIBeenPwned({ hacked, had }: Internet, { url, headers }: Visit): Page {
-  if (!headers.get('user-agent')?.startsWith('FounderSecurity')) return { status: 403, body: 'Say who you are' };
+  if (!headers.get('user-agent')?.startsWith('Silverknight')) return { status: 403, body: 'Say who you are' };
   const path = url.pathname.replace('/api/v3/', '');
   if (path === 'breaches') return json(hacked);
   if (path === 'latestbreach') return json(hacked.toSorted((a, b) => b.AddedDate.localeCompare(a.AddedDate))[0]);

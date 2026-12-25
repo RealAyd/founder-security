@@ -1,10 +1,10 @@
-# Founder Security
+# Silverknight
 
 Security for founders who build with AI. Free checks show what a stranger can see of their website, what's known about them, and whether they control their own business. An app then keeps looking, and records what the business runs on, who can get into it and what to put right first.
 
 It never asks for, sees or stores a password, key or recovery code. [SECURITY.md](SECURITY.md) shows how that's kept, rule by rule.
 
-"Founder Security" is a working name. Change it once, in [`src/shared/brand.ts`](src/shared/brand.ts), and it changes everywhere.
+The name customers see is in [`src/shared/brand.ts`](src/shared/brand.ts). It was called Founder Security until December 2026, and this repository and the private test copy's Worker and database still are.
 
 ## What's built
 
@@ -98,7 +98,7 @@ You need a [Cloudflare](https://dash.cloudflare.com) account that has your domai
 2. **Make the database**, in the European Union. Copy the `uuid` it shows into `databaseId` under `live` in `settings.ts`. The region can't be changed later.
 
    ```sh
-   npx cf d1 create --name founder-security --jurisdiction eu
+   npx cf d1 create --name silverknight --jurisdiction eu
    ```
 
 3. **Fill in the rest** of `settings.ts` and `src/shared/brand.ts`.
@@ -120,8 +120,8 @@ You need a [Cloudflare](https://dash.cloudflare.com) account that has your domai
 7. **Add the other secrets**, one at a time. Each command asks for the value and hides it as you type.
 
    ```sh
-   npx cf workers secrets update RESEND_API_KEY --worker founder-security --type secret_text
-   npx cf workers secrets update STAFF_EMAILS --worker founder-security --type secret_text
+   npx cf workers secrets update RESEND_API_KEY --worker silverknight --type secret_text
+   npx cf workers secrets update STAFF_EMAILS --worker silverknight --type secret_text
    ```
 
 8. **Become the first administrator.** Sign in with the address you put in `STAFF_EMAILS`. In Your sign-in, add a passkey and switch off emailed codes. Then open `/app/staff`. To use the app for your own business too, choose Add your own business in the menu.
@@ -155,7 +155,7 @@ It checks the settings, runs every test, builds, brings the database up to date 
 
 **Try it privately first**, on the test copy below.
 
-**Undo a change.** In the Cloudflare dashboard, open Workers & Pages, then founder-security, then Deployments. Choose Rollback on the version you want back. This doesn't undo changes to the database.
+**Undo a change.** In the Cloudflare dashboard, open Workers & Pages, then silverknight, then Deployments. Choose Rollback on the version you want back. This doesn't undo changes to the database.
 
 **Take the database back to an earlier moment.** Everything saved since then is lost, so do this only when that's better than leaving it:
 
@@ -202,7 +202,7 @@ npx cf d1 delete THE_UUID_OF_ITS_DATABASE
 If a customer sees "Something went wrong on our side", they're given a reference. Find it in the Cloudflare dashboard under the Worker's logs, or watch as it happens:
 
 ```sh
-npx cf observability tail --worker founder-security
+npx cf observability tail --worker silverknight
 ```
 
 If you think somebody has got in, or information has leaked, record it under Incidents in the staff console. You may have 72 hours to tell the ICO, starting when you find out.

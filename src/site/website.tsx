@@ -21,13 +21,13 @@ const websiteCheck: Page = {
 const checker: Page = {
   path: '/our-checker',
   title: 'About our website checker',
-  description: 'What FounderSecurityCheck is, what it does when it visits a website, what it never does, and how to turn it away.',
+  description: 'What SilverknightCheck is, what it does when it visits a website, what it never does, and how to turn it away.',
   body: (
     <>
-      <Opening title="Has our checker visited your website?" lead="If you’ve seen the name FounderSecurityCheck in your records, somebody asked us to look at your website." />
+      <Opening title="Has our checker visited your website?" lead="If you’ve seen the name SilverknightCheck in your records, somebody asked us to look at your website." />
       <Part title="What it does for anybody">
         <p>It opens your home page and your robots.txt file, the way a visitor and a search engine would. It also reads the public records for your domain.</p>
-        <p>If somebody tells us that the website is theirs, it looks for the code we gave them. That could be in your domain’s records, inside the head of your home page, or in a small file called founder-security.txt.</p>
+        <p>If somebody tells us that the website is theirs, it looks for the code we gave them. That could be in your domain’s records, inside the head of your home page, or in a small file called silverknight.txt.</p>
         <p>That’s all we do for somebody who hasn’t shown that the website is theirs.</p>
       </Part>
       <Part title="What it does for the owner" tint>
@@ -45,7 +45,7 @@ const checker: Page = {
       </Part>
       <Part title="How to turn it away" tint>
         <p>Add these two lines to your robots.txt file. We read it each time, so it works straight away.</p>
-        <pre className="lines">User-agent: FounderSecurityCheck{'\n'}Disallow: /</pre>
+        <pre className="lines">User-agent: SilverknightCheck{'\n'}Disallow: /</pre>
         <p>After that we open nothing else there, whoever asks, even if our code is on it. We can still read your domain’s public records, because those aren’t on your website.</p>
         <p>The file only speaks for the address it’s on. When the owner of a whole domain asks us to look, we can still open the front page of its other addresses, and read code that the main website keeps there.</p>
         <p>You can also take our code off your website. Without it, we can only see what any visitor sees.</p>

@@ -23,7 +23,7 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); });
 
 const CODE = 'fs-0123456789abcdef0123';
-const prove = (domain: string) => { internet.names[`TXT _founder-security.${domain}`] = [`founder-security=${CODE}`]; };
+const prove = (domain: string) => { internet.names[`TXT _silverknight.${domain}`] = [`silverknight=${CODE}`]; };
 const run = (host: string, step: StepId, more: Partial<Parameters<typeof runStep>[1]> = {}): Promise<Ran> => runStep(env as AppEnv, { host, step, code: CODE, salt: 'test', ...more });
 async function look(host: string, step: StepId, more: Partial<Parameters<typeof runStep>[1]> = {}): Promise<StepResult> {
   const ran = await run(host, step, more);
@@ -139,7 +139,7 @@ describe('the home page', () => {
     const page = internet.pages['repairs.example.edu/'] as { body: string };
     delete internet.pages['http://repairs.example.edu/'];
     for (const at of Object.keys(internet.pages)) if (at.startsWith('repairs.example.edu/')) { internet.pages[`www.${at}`] = internet.pages[at]!; delete internet.pages[at]; }
-    page.body = page.body.replace('</head>', `<meta name="founder-security" content="${CODE}"></head>`);
+    page.body = page.body.replace('</head>', `<meta name="silverknight" content="${CODE}"></head>`);
     expect((await look('repairs.example.edu', 'front')).outcome).toBe('done');
     expect(find(await look('repairs.example.edu', 'doors'), 'open-file', '/.env')).toBeTruthy();
   });
@@ -176,22 +176,22 @@ describe('what needs proof', () => {
     prove('example.org');
     expect(await run('example.org', 'links')).toMatchObject({ proof: 'dns' });
     internet = pretendInternet();
-    internet.pages['www.example.org/.well-known/founder-security.txt'] = { type: 'text/plain', body: `${CODE}\n` };
-    internet.pages['example.org/.well-known/founder-security.txt'] = { status: 301, headers: { location: 'https://www.example.org/.well-known/founder-security.txt' } };
+    internet.pages['www.example.org/.well-known/silverknight.txt'] = { type: 'text/plain', body: `${CODE}\n` };
+    internet.pages['example.org/.well-known/silverknight.txt'] = { status: 301, headers: { location: 'https://www.example.org/.well-known/silverknight.txt' } };
     expect(await run('example.org', 'links')).toMatchObject({ proof: 'page' });
     internet = pretendInternet();
     const page = internet.pages['www.example.org/'] as { body: string };
-    page.body = page.body.replace('<title>', `<meta name="founder-security" content="${CODE}"><title>`);
+    page.body = page.body.replace('<title>', `<meta name="silverknight" content="${CODE}"><title>`);
     expect(await run('example.org', 'links')).toMatchObject({ proof: 'page' });
   });
   it('doesn’t take it from further down the page, where a visitor could have written it', async () => {
     const page = internet.pages['www.example.org/'] as { body: string };
-    page.body = page.body.replace('<a href', `<meta name="founder-security" content="${CODE}"><a href`);
+    page.body = page.body.replace('<a href', `<meta name="silverknight" content="${CODE}"><a href`);
     expect(await run('example.org', 'links')).toEqual({ refused: 'not_proved', clue: 'too_low', gone: true });
   });
   it('doesn’t take it from something a visitor wrote that ends up near the top', async () => {
     const page = internet.pages['www.example.org/'] as { body: string };
-    const line = `<meta name="founder-security" content="${CODE}">`;
+    const line = `<meta name="silverknight" content="${CODE}">`;
     const before = page.body;
     for (const words of [`<title>Results for ${line}</title>`, `<script>window.reviews=['${line}']</script>`, `<!-- ${line} -->`]) {
       page.body = before.replace('<title>', `${words}<title>`);
@@ -206,19 +206,19 @@ describe('what needs proof', () => {
   it('knows the difference between a code that’s gone and not being able to look', async () => {
     const usual = fetch;
     const broken = (match: RegExp) => vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => (match.test(input) ? new Response('', { status: 503 }) : usual(input, init)));
-    broken(/_founder-security/);
+    broken(/_silverknight/);
     expect(await run('example.org', 'links')).toEqual({ refused: 'not_proved', clue: 'unread', gone: false });
     broken(/example\.org\/$/);
     expect(await run('example.org', 'links')).toMatchObject({ refused: 'not_proved', gone: false });
   });
   it('needs the whole domain to be proved before looking under it', async () => {
-    internet.pages['staging.example.com/.well-known/founder-security.txt'] = { type: 'text/plain', body: CODE };
+    internet.pages['staging.example.com/.well-known/silverknight.txt'] = { type: 'text/plain', body: CODE };
     expect(await run('staging.example.com', 'addresses')).toEqual({ refused: 'whole_domain' });
     expect(await run('staging.example.com', 'links')).toMatchObject({ proof: 'page' });
   });
   it('reads only the code that the line on a page covers, and says what it left', async () => {
     const page = internet.pages['staging.example.com/'] as { body: string };
-    const line = `<meta name="founder-security" content="${CODE}">`;
+    const line = `<meta name="silverknight" content="${CODE}">`;
     internet.names['A assets.example.com'] = ['203.0.114.61'];
     internet.pages['assets.example.com/main.js'] = { type: 'text/javascript', body: `const pay="${FAKE.stripe}";` };
     internet.pages['staging.example.com/own.js'] = { type: 'text/javascript', body: 'const own = 1;\n//# sourceMappingURL=https://assets.example.com/main.js.map' };
@@ -226,7 +226,7 @@ describe('what needs proof', () => {
     page.body = page.body.replace('</head>', '<script src="https://assets.example.com/main.js"></script><script src="/own.js"></script></head>');
     prove('example.com');
     expect(rules(await look('staging.example.com', 'scripts'))).toEqual(['key-in-code', 'source-maps']);
-    delete internet.names['TXT _founder-security.example.com'];
+    delete internet.names['TXT _silverknight.example.com'];
     page.body = page.body.replace('</head>', `${line}</head>`);
     asked = [];
     const r = await look('staging.example.com', 'scripts');
@@ -406,7 +406,7 @@ describe('every step', () => {
   });
   it('has enough left to finish when the code is on the page and the website lives at www', async () => {
     const page = internet.pages['www.example.org/'] as { body: string };
-    page.body = page.body.replace('<title>', `<meta name="founder-security" content="${CODE}"><title>`);
+    page.body = page.body.replace('<title>', `<meta name="silverknight" content="${CODE}"><title>`);
     internet.names['A www.example.org'] = ['203.0.114.21'];
     // Everything asked for at the plain name is sent on to www first.
     const plain = fetch;

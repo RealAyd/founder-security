@@ -48,16 +48,16 @@ describe('the free website check', () => {
     const { code } = (await must(step('records'))).data;
     expect(await step('doors')).toMatchObject({ status: 403, data: { error: { code: 'not_proved' } } });
     expect((await must(proof())).data).toEqual({ proof: null, clue: 'nothing' });
-    internet.names['TXT _founder-security.example.com'] = [`founder-security=${code}`];
+    internet.names['TXT _silverknight.example.com'] = [`silverknight=${code}`];
     expect((await must(proof())).data.proof).toBe('dns');
     expect((await must(step('doors'))).data.result.problems.length).toBeGreaterThan(3);
-    delete internet.names['TXT _founder-security.example.com'];
+    delete internet.names['TXT _silverknight.example.com'];
     expect((await step('doors')).status).toBe(403);
   });
   it('doesn’t let one person use another’s code', async () => {
     const owner = start();
     const { code } = (await must(owner.step('records'))).data;
-    internet.names['TXT _founder-security.example.com'] = [`founder-security=${code}`];
+    internet.names['TXT _silverknight.example.com'] = [`silverknight=${code}`];
     const other = start();
     expect((await other.step('doors')).status).toBe(403);
     expect((await must(other.proof())).data).toEqual({ proof: null, clue: 'other_code' });
@@ -65,7 +65,7 @@ describe('the free website check', () => {
   it('hands what it learned from one step to the next without letting anybody change it', async () => {
     const { step } = start();
     const { code } = (await must(step('records'))).data;
-    internet.names['TXT _founder-security.example.com'] = [`founder-security=${code}`];
+    internet.names['TXT _silverknight.example.com'] = [`silverknight=${code}`];
     const { data } = await must(step('scripts'));
     expect(data.result.leads).toBeUndefined();
     for (const secret of [FAKE.stripe.slice(8, 40), FAKE.openai.slice(8, 40), FAKE.service]) expect(JSON.stringify(data)).not.toContain(secret);
@@ -85,7 +85,7 @@ describe('the free website check', () => {
   });
   it('leaves one database alone after a while, because a page can name anybody’s', async () => {
     const { step } = start('repairs.example.edu');
-    internet.names['TXT _founder-security.example.edu'] = [`founder-security=${(await must(step('records'))).data.code}`];
+    internet.names['TXT _silverknight.example.edu'] = [`silverknight=${(await must(step('records'))).data.code}`];
     const sealed = await seal(env as AppEnv, 'repairs.example.edu', { supabase: { host: 'tsrqponmlkjihgfedcba.supabase.co', key: 'sb_publishable_abc', tables: ['profiles'] }, firebase: null, whole: true });
     const replies = await Promise.all(Array.from({ length: 22 }, () => step('data', { sealed })));
     expect(replies.filter((r) => r.status === 429)).toHaveLength(2);
@@ -98,11 +98,11 @@ describe('the free website check', () => {
     const { code } = (await must(step('records'))).data;
     const page = internet.pages['www.example.org/'] as { status?: number; body: string };
     const [head, rest] = page.body.split('</head>') as [string, string];
-    page.body = `${head}</head>${rest.replace('<a ', `<meta name="founder-security" content="${code}"><a `)}`;
+    page.body = `${head}</head>${rest.replace('<a ', `<meta name="silverknight" content="${code}"><a `)}`;
     expect((await must(proof())).data.clue).toBe('too_low');
-    page.body = `${head}<meta name="founder-security" content="fs-00000000000000000000"></head>${rest}`;
+    page.body = `${head}<meta name="silverknight" content="fs-00000000000000000000"></head>${rest}`;
     expect((await must(proof())).data.clue).toBe('other_code');
-    page.body = `${head}<meta name="founder-security" content="${code}"></head>${rest}`;
+    page.body = `${head}<meta name="silverknight" content="${code}"></head>${rest}`;
     expect((await must(proof())).data).toMatchObject({ proof: 'page' });
     page.status = 403;
     expect((await must(proof())).data.clue).toBe('turned_away');

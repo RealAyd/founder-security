@@ -17,7 +17,7 @@ await card.goto(SITE, { waitUntil: 'networkidle' });
 await card.evaluate(() => {
   const pick = (slot, value) => { const s = document.querySelector(`[data-slot=${slot}] select`); s.value = value; s.dispatchEvent(new Event('change', { bubbles: true })); };
   pick('domain', 'yes'); pick('hosting', 'no'); pick('code', 'yes'); pick('database', 'unsure'); pick('payments', 'yes'); pick('email', 'no');
-  const [brand, title, board] = ['.brand', '.hero h1', '#rack'].map((q) => document.querySelector(q));
+  const [brand, title, board] = ['.brand', '.home-top h1', '#rack'].map((q) => document.querySelector(q));
   board.querySelector('.board-foot').remove();
   const words = document.createElement('div');
   words.append(brand, title);

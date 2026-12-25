@@ -80,7 +80,7 @@ describe('what needs proof', () => {
   it('uses a code our own forms don’t mistake for a secret', () => {
     const code = 'fs-0123456789abcdef0123';
     for (const text of [code, metaTag(code), askForTag(code)]) expect(findSecrets(text), text).toEqual([]);
-    expect(recordValue(code)).toBe(`founder-security=${code}`);
+    expect(recordValue(code)).toBe(`silverknight=${code}`);
   });
 });
 

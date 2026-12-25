@@ -9,11 +9,11 @@ const found = (page: Page, title: string) => page.locator('.found').filter({ has
 const section = (page: Page, title: string | RegExp) => page.locator('section').filter({ has: page.getByRole('heading', { level: 2, name: title }) });
 /** It may be folded away, so this reads what's in the page and not what's on the screen. */
 const code = async (page: Page) => {
-  const value = await page.locator('#prove .record code', { hasText: 'founder-security=' }).textContent();
-  expect(value).toMatch(/^founder-security=fs-\w{20}$/);
+  const value = await page.locator('#prove .record code', { hasText: 'silverknight=' }).textContent();
+  expect(value).toMatch(/^silverknight=fs-\w{20}$/);
   return value!;
 };
-const savedHere = (page: Page) => page.evaluate(() => localStorage.getItem('founder-security:website'));
+const savedHere = (page: Page) => page.evaluate(() => localStorage.getItem('silverknight:website'));
 
 test('a website checked before signing up comes along, is shown to be theirs, and leads on to the rest', async ({ page, context }) => {
   test.slow();
@@ -126,7 +126,7 @@ test('somebody who proved one address can have us look at the rest of the domain
   await press(page, 'Check it');
   await page.waitForURL('**/app/websites/web_*');
   const value = await code(page);
-  await underNet(context, 'studio', `<meta name="founder-security" content="${value.split('=')[1]}">`);
+  await underNet(context, 'studio', `<meta name="silverknight" content="${value.split('=')[1]}">`);
   await press(page, 'Look for my code');
   await said(page, 'Found your code');
   const rest = section(page, 'Cover the rest of example.net');
@@ -136,7 +136,7 @@ test('somebody who proved one address can have us look at the rest of the domain
 
   await press(page, 'Look for my record');
   await expect(rest.locator('.prove > [role=status]')).toContainText('The record isn’t on your domain yet');
-  expect(await rest.locator('code', { hasText: 'founder-security=' }).textContent()).toBe(value);
+  expect(await rest.locator('code', { hasText: 'silverknight=' }).textContent()).toBe(value);
   await addRecord(context, 'example.net', value);
   await press(page, 'Look for my record');
   await said(page, 'Found your record');
@@ -199,7 +199,7 @@ test('something that’s been fixed is seen to be fixed, and a code that’s gon
   await expect(section(page, 'Put right')).toContainText('Your settings file is open to anyone: /.env');
   await everySize(page);
 
-  await changeOutside(context, { names: { 'TXT _founder-security.example.edu': null } });
+  await changeOutside(context, { names: { 'TXT _silverknight.example.edu': null } });
   await press(page, 'Check again');
   await expect(page.getByText('Your code isn’t on repairs.example.edu any more')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Put your code back' })).toBeVisible();

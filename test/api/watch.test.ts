@@ -33,7 +33,7 @@ const add = async (who: Founder, address = 'example.com', prove = false) => {
   const { data } = await must(who.browser.post(`${who.at}/websites`, { address }));
   const site = (data.workspace as Workspace).websites.find((w) => w.id === data.id)!;
   if (prove) {
-    internet.names[`TXT _founder-security.${site.domain}`] = [`founder-security=${site.code}`];
+    internet.names[`TXT _silverknight.${site.domain}`] = [`silverknight=${site.code}`];
     await must(who.browser.post(`${who.at}/websites/${data.id}/proof`, {}));
   }
   return data.id as string;
@@ -163,7 +163,7 @@ describe('the daily watch', () => {
     await untilQuiet();
     await db.exec('delete from notifications');
     inbox.length = 0;
-    delete internet.names['TXT _founder-security.example.org'];
+    delete internet.names['TXT _silverknight.example.org'];
     now += DAY;
     await untilQuiet();
     expect((await rows('select proof from websites where id = ?', id))[0]).toEqual({ proof: 'dns' });

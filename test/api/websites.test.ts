@@ -17,7 +17,7 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); });
 
-const RECORD = 'TXT _founder-security.example.com';
+const RECORD = 'TXT _silverknight.example.com';
 const add = async (who: Founder, address = 'example.com', more: object = {}) => {
   const { data } = await must(who.browser.post(`${who.at}/websites`, { address, ...more }));
   return { id: data.id as string, ws: data.workspace as Workspace, site: (data.workspace as Workspace).websites.find((w) => w.id === data.id)! };
@@ -26,7 +26,7 @@ const check = async (who: Founder, id: string, step: StepId) => (await must(who.
 /** Adds a website, puts its code up, and looks at everything. */
 const everything = async (who: Founder) => {
   const { id, site } = await add(who);
-  internet.names[RECORD] = [`founder-security=${site.code}`];
+  internet.names[RECORD] = [`silverknight=${site.code}`];
   await must(who.browser.post(`${who.at}/websites/${id}/proof`, {}));
   let ws!: Workspace;
   for (const step of STEP_IDS) ws = await check(who, id, step);
@@ -68,7 +68,7 @@ describe('adding a website', () => {
   it('knows a website that was proved in the free check, by the word that browser brings', async () => {
     const visitor = newVisitor();
     const { code } = (await must(new Browser().post('/api/website-check', { address: 'example.com', step: 'records', visitor }))).data;
-    internet.names[RECORD] = [`founder-security=${code}`];
+    internet.names[RECORD] = [`silverknight=${code}`];
     const who = await founder();
     const { id, site } = await add(who, 'example.com', { visitor });
     expect(site.code).toBe(code);
@@ -80,7 +80,7 @@ describe('a code that already belongs to an account', () => {
   it('stops working in the free check, so nobody who’s left can carry on looking', async () => {
     const [stranger, visitor] = [new Browser(), newVisitor()];
     const free = (step: StepId) => stranger.post('/api/website-check', { address: 'example.com', step, visitor });
-    internet.names[RECORD] = [`founder-security=${(await must(free('records'))).data.code}`];
+    internet.names[RECORD] = [`silverknight=${(await must(free('records'))).data.code}`];
     await must(free('doors'));
     const who = await founder();
     const { id } = await add(who, 'example.com', { visitor });
@@ -95,7 +95,7 @@ describe('a code that already belongs to an account', () => {
   it('can’t be taken to another one by whoever put it up', async () => {
     const visitor = newVisitor();
     const { code } = (await must(new Browser().post('/api/website-check', { address: 'example.com', step: 'records', visitor }))).data;
-    internet.names[RECORD] = [`founder-security=${code}`];
+    internet.names[RECORD] = [`silverknight=${code}`];
     const [who, left] = [await founder(), await founder()];
     expect((await add(who, 'example.com', { visitor })).site.code).toBe(code);
     const { id, site } = await add(left, 'example.com', { visitor });
@@ -110,7 +110,7 @@ describe('looking behind the front page', () => {
     const { id, site } = await add(who);
     expect(await who.browser.post(`${who.at}/websites/${id}/check`, { step: 'doors' })).toMatchObject({ status: 403, data: { error: { code: 'not_proved' } } });
     expect(await who.browser.post(`${who.at}/websites/${id}/proof`, {})).toMatchObject({ status: 422, data: { error: { code: 'no_code', fields: { clue: 'nothing' } } } });
-    internet.names[RECORD] = [`founder-security=${site.code}`];
+    internet.names[RECORD] = [`silverknight=${site.code}`];
     await must(who.browser.post(`${who.at}/websites/${id}/proof`, {}));
     const app = await add(who, 'app.example.com');
     expect(app.site.code).not.toBe(site.code);
@@ -120,11 +120,11 @@ describe('looking behind the front page', () => {
     const who = await founder();
     const { id, site } = await add(who, 'app.example.com');
     const page = internet.pages['app.example.com/'] as Page;
-    page.body = page.body!.replace('</head>', `<meta name="founder-security" content="${site.code}"></head>`);
+    page.body = page.body!.replace('</head>', `<meta name="silverknight" content="${site.code}"></head>`);
     expect((await must(who.browser.post(`${who.at}/websites/${id}/proof`, {}))).data.workspace.websites[0].proof).toBe('page');
     expect((await check(who, id, 'addresses')).websites[0]!.steps.addresses).toMatchObject({ outcome: 'couldnt', notes: [expect.stringContaining('only covers this address')] });
     expect((await must(who.browser.post(`${who.at}/websites/${id}/proof`, {}))).data.workspace.websites[0].proof).toBe('page');
-    internet.names[RECORD] = [`founder-security=${site.code}`];
+    internet.names[RECORD] = [`silverknight=${site.code}`];
     expect((await must(who.browser.post(`${who.at}/websites/${id}/proof`, {}))).data.workspace.websites[0].proof).toBe('dns');
     expect((await check(who, id, 'addresses')).websites[0]!.addresses.length).toBeGreaterThan(3);
   });
@@ -132,14 +132,14 @@ describe('looking behind the front page', () => {
     const who = await founder();
     const { id, site } = await add(who, 'private.example.edu');
     expect(await who.browser.post(`${who.at}/websites/${id}/proof`, {})).toMatchObject({ status: 422, data: { error: { message: expect.stringContaining('robots.txt'), fields: { clue: 'keep_out' } } } });
-    internet.names['TXT _founder-security.example.edu'] = [`founder-security=${site.code}`];
+    internet.names['TXT _silverknight.example.edu'] = [`silverknight=${site.code}`];
     await must(who.browser.post(`${who.at}/websites/${id}/proof`, {}));
     // Being turned away isn't the same as the code having gone.
     expect((await check(who, id, 'doors')).websites[0]).toMatchObject({ proof: 'dns', steps: { doors: { outcome: 'couldnt', notes: [expect.stringContaining('stay away')] } } });
   });
   it('doesn’t take another business’s code', async () => {
     const [one, two] = [await founder(), await founder()];
-    internet.names[RECORD] = [`founder-security=${(await add(one)).site.code}`];
+    internet.names[RECORD] = [`silverknight=${(await add(one)).site.code}`];
     const { id } = await add(two);
     expect(await two.browser.post(`${two.at}/websites/${id}/proof`, {})).toMatchObject({ status: 422, data: { error: { fields: { clue: 'other_code' } } } });
   });
@@ -160,7 +160,7 @@ describe('looking behind the front page', () => {
     const who = await founder();
     const { id, ws } = await everything(who);
     const usual = fetch;
-    vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => (/_founder-security/.test(input) ? new Response('', { status: 503 }) : usual(input, init)));
+    vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => (/_silverknight/.test(input) ? new Response('', { status: 503 }) : usual(input, init)));
     const slow = (await check(who, id, 'doors')).websites[0]!;
     expect(slow).toMatchObject({ proof: 'dns', steps: { doors: { outcome: 'couldnt', notes: [expect.stringContaining('couldn’t read your domain’s records')] } } });
     vi.stubGlobal('fetch', usual);

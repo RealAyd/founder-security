@@ -63,7 +63,7 @@ test('people and a business for the other tests to use', async ({ page, context,
   await f.inside('POST', '/contacts', { name: 'Kit Marsh', purpose: 'First call, for anything', reach: '+44 7700 900123' });
   await f.inside('POST', '/requests', { kind: 'review', projectId: project, scopes: ['signin', 'permissions'], details: 'We want to know that one guest can’t see another guest’s booking.', timing: 'Before March' });
   const website = await make('/websites', { address: 'example.com' });
-  await addRecord(mine, 'example.com', `founder-security=${(await f.workspace()).websites[0]!.code}`);
+  await addRecord(mine, 'example.com', `silverknight=${(await f.workspace()).websites[0]!.code}`);
   await f.inside('POST', `/websites/${website}/proof`);
   for (const step of STEP_IDS.slice(1)) await f.inside('POST', `/websites/${website}/check`, { step });
   await f.inside('POST', '/support-access', { days: 1, reason: 'Can you check the ownership list with me?' });

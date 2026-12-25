@@ -14,7 +14,7 @@ import { Outside, readJson } from '../watch/outside.ts';
  */
 export const API = 'https://haveibeenpwned.com/api/v3';
 /** They turn away anything that doesn't say plainly what it is. */
-export const WHO = { 'user-agent': 'FounderSecurity' };
+export const WHO = { 'user-agent': 'Silverknight' };
 
 /** Adds to our copy, or brings what's there up to date. The whole list goes in as one value, so it's one statement however long it gets. */
 export const keep = (db: Db, list: Breach[]): Statement => {

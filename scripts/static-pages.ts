@@ -19,7 +19,7 @@ export function staticPages(entries: Record<string, string>): Plugin {
   const load = async () => (await runnerImport<SiteModule>(RENDERER)).module;
 
   return {
-    name: 'founder-security:static-pages',
+    name: 'silverknight:static-pages',
     enforce: 'pre',
     configResolved(config) {
       mode = config.mode;

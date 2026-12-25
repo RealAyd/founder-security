@@ -192,7 +192,7 @@ describe('passkeys', () => {
     const other = await new Browser().signIn();
     const [stranger] = await rows<{ id: string }>('select id from users where email = ?', other.email);
     const handle = btoa(stranger!.id).replace(/=+$/, '');
-    for (const wrong of [{ origin: 'https://founder-security.evil.example' }, { rpId: 'evil.example' }, { verified: false }, { challenge: 'AAAA' }, { handle }]) {
+    for (const wrong of [{ origin: 'https://silverknight.evil.example' }, { rpId: 'evil.example' }, { verified: false }, { challenge: 'AAAA' }, { handle }]) {
       const guest = new Browser();
       const { data } = await must(guest.post('/api/auth/passkey/options'));
       const res = await guest.post('/api/auth/passkey/verify', { response: await b.key!.sign(data, wrong) });

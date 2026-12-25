@@ -21,7 +21,7 @@ export const GUIDES: Guide[] = [
     description: 'A practical order of work for founders who built an app with Lovable, Replit, Bolt, Cursor or Claude: control, sign-in, keys, customer data, backups, review.',
     short: 'Take control of the accounts first, then protect how you sign in, then replace exposed keys, then check that customers cannot see each other’s data. Get a person to review it before you handle anything sensitive.',
     reviewed: '2026-12-24',
-    check: 'founder-security',
+    check: 'business-security',
     sections: [
       {
         title: 'Why the order matters',
@@ -151,7 +151,7 @@ export const GUIDES: Guide[] = [
     description: 'A calm, realistic security routine for a small software business: accounts, access, keys, backups, and what to do when something goes wrong.',
     short: 'Protect the accounts that could end the business, give each person their own sign-in with only what they need, replace keys when people leave, test your backups twice a year, and write down what you would do on a bad day.',
     reviewed: '2026-12-24',
-    check: 'founder-security',
+    check: 'business-security',
     sections: [
       {
         title: 'Decide what would actually stop you',

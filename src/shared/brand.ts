@@ -1,13 +1,12 @@
 /**
  * Everything that names or identifies the business lives here.
- * "Founder Security" is a working name: change it once, here.
  * The public web address is in settings.ts.
  *
  * Fields left empty are shown as "to be confirmed" on the site and are
  * reported by `npm run launch-check`, so nothing is invented on your behalf.
  */
 export const brand = {
-  name: 'Founder Security',
+  name: 'Silverknight',
   founderName: '',
   legal: {
     company: '',

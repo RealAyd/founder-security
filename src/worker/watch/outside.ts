@@ -32,7 +32,7 @@ type Ask = { method?: 'GET' | 'HEAD' | 'POST'; headers?: Record<string, string>;
 const COULDNT: Record<number, Failure> = { 520: 'silent', 521: 'silent', 522: 'silent', 523: 'silent', 524: 'silent', 525: 'certificate', 526: 'certificate', 527: 'silent' };
 
 /** Who we say we are. The live copy adds the page that explains what we do and how to turn us away. */
-export const AGENT = 'FounderSecurityCheck';
+export const AGENT = 'SilverknightCheck';
 const agent = (env: AppEnv) => `Mozilla/5.0 (compatible; ${AGENT}/1.0${env.APP_ENV === 'production' ? `; +${env.APP_ORIGIN}/our-checker` : ''})`;
 
 export class Outside {

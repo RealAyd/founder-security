@@ -12,7 +12,7 @@ type Settings = {
   address: string;
   /** The id Cloudflare gave the database when you made it. */
   databaseId: string;
-  /** Who emails come from, such as "Founder Security <hello@yourdomain.com>". Nobody can sign in without email. */
+  /** Who emails come from, such as "Silverknight <hello@yourdomain.com>". Nobody can sign in without email. */
   emailFrom: string;
   /** Which Claude model answers typed questions. Left empty, the assistant keeps to its built-in answers. */
   assistantModel: string;
@@ -25,7 +25,7 @@ type Settings = {
 
 /** The copy your customers use. */
 const live: Settings = {
-  address: 'https://founder-security.example',
+  address: 'https://silverknight.example',
   databaseId: '',
   emailFrom: '',
   assistantModel: '',
@@ -42,7 +42,7 @@ function staging(): Settings {
     address: process.env.STAGING_ADDRESS ?? '',
     databaseId: process.env.STAGING_DATABASE_ID ?? '',
     // Resend's own test address needs no domain, and only delivers to whoever owns the Resend account.
-    emailFrom: 'Founder Security <onboarding@resend.dev>',
+    emailFrom: 'Silverknight <onboarding@resend.dev>',
     assistantModel: '',
     watchLooks: 1,
   };

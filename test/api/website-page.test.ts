@@ -3,9 +3,9 @@ import { readPage } from '../../src/worker/watch/page.ts';
 import { robots } from '../../src/worker/watch/site.ts';
 import { quickest } from '../quickest.ts';
 
-const LINE = '<meta name="founder-security" content="mine">';
+const LINE = '<meta name="silverknight" content="mine">';
 /** Whether the owner's line counts, wherever it's been put. */
-const counts = (html: string) => readPage(html).head.some((t) => t.name === 'meta' && t.at.name === 'founder-security' && t.at.content === 'mine');
+const counts = (html: string) => readPage(html).head.some((t) => t.name === 'meta' && t.at.name === 'silverknight' && t.at.content === 'mine');
 
 describe('reading a page', () => {
   it('sees what a browser sees', () => {
@@ -27,7 +27,7 @@ describe('reading a page', () => {
       `<head><noscript><img src="/count.png"></noscript>${LINE}</head>`,
       // Something that doesn't belong in a head ends it for a browser, but this page says for itself where its head stops.
       `<head><div></div>${LINE}</head>`,
-      `<HEAD><META CONTENT=mine NAME=founder-security /></HEAD>`,
+      `<HEAD><META CONTENT=mine NAME=silverknight /></HEAD>`,
       `<head><!-- the shop's own --><style>${'a{}'.repeat(40_000)}</style>${LINE}</head>`,
     ]) expect(counts(html), html.slice(0, 90)).toBe(true);
   });
@@ -54,9 +54,9 @@ describe('what a robots.txt file asks for', () => {
   it('knows whether it means us, everybody or somebody else', () => {
     expect(robots('User-agent: *\nDisallow: /admin')).toEqual({ us: false, everyone: false });
     expect(robots('User-agent: *\nDisallow: /')).toEqual({ us: false, everyone: true });
-    expect(robots('# No thanks\r\nuser-agent:FounderSecurityCheck # you\r\nDISALLOW:/\r\n')).toEqual({ us: true, everyone: false });
-    expect(robots('User-agent: GPTBot\nUser-agent: FounderSecurityCheck\nCrawl-delay: 5\nDisallow: /\n\nUser-agent: *\nAllow: /')).toEqual({ us: true, everyone: false });
-    expect(robots('User-agent: FounderSecurityCheck\nDisallow: /\nAllow: /')).toEqual({ us: false, everyone: false });
+    expect(robots('# No thanks\r\nuser-agent:SilverknightCheck # you\r\nDISALLOW:/\r\n')).toEqual({ us: true, everyone: false });
+    expect(robots('User-agent: GPTBot\nUser-agent: SilverknightCheck\nCrawl-delay: 5\nDisallow: /\n\nUser-agent: *\nAllow: /')).toEqual({ us: true, everyone: false });
+    expect(robots('User-agent: SilverknightCheck\nDisallow: /\nAllow: /')).toEqual({ us: false, everyone: false });
     expect(robots('User-agent: GPTBot\nDisallow: /')).toEqual({ us: false, everyone: false });
     expect(robots('')).toEqual({ us: false, everyone: false });
   });

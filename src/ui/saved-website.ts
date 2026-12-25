@@ -7,7 +7,7 @@ import { type StepId, type StepResult, STEP_IDS } from '../shared/watch/types.ts
  * A website check done without an account is kept in this browser and nowhere else, so that somebody can go and
  * put their code on the website, and come back. The random word is what makes the code theirs.
  */
-const KEY = 'founder-security:website';
+const KEY = 'silverknight:website';
 export type SavedWebsite = {
   host: string;
   visitor: string;

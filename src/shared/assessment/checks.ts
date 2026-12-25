@@ -1,6 +1,6 @@
 import type { QuestionId } from './questions.ts';
 
-export type CheckId = 'founder-security' | 'developer-departure' | 'digital-ownership' | 'launch-readiness' | 'credential-hygiene';
+export type CheckId = 'business-security' | 'developer-departure' | 'digital-ownership' | 'launch-readiness' | 'credential-hygiene';
 
 export type Check = {
   id: CheckId;
@@ -19,9 +19,9 @@ export type Check = {
 
 export const CHECKS: Check[] = [
   {
-    id: 'founder-security',
+    id: 'business-security',
     path: '/check',
-    name: 'Founder Security Check',
+    name: 'Business Security Check',
     question: 'How exposed is my business?',
     intro: 'Answer yes, no or not sure. You’ll see where you stand, area by area, and the three things to fix first.',
     description: 'A free check for founders who build with AI. Find out who controls your accounts, code and data, and get a personal action plan in under three minutes.',

@@ -141,7 +141,7 @@ export const home = (out: Outside, host: string): Promise<Home> => out.once(`hom
 export function opened(h: Home, notes: Notes): Reply | null {
   if (h.left) notes.missed(`This address only sends people to ${h.left.hostname}. Add that as a website of its own, and we’ll check it there.`, true);
   else if (!h.reply) notes.missed('Your website didn’t answer us, so there was nothing to look at.', true);
-  else if (turnedAway(h.reply)) notes.missed('Your website turned our checker away before we could look. That’s often its protection doing its job. If you’d like us to see behind it, ask whoever runs your protection to let FounderSecurityCheck in.', true);
+  else if (turnedAway(h.reply)) notes.missed('Your website turned our checker away before we could look. That’s often its protection doing its job. If you’d like us to see behind it, ask whoever runs your protection to let SilverknightCheck in.', true);
   else return h.reply;
   return null;
 }
