@@ -48,6 +48,9 @@ export function StatusLabel({ tone, children }: { tone: Tone; children: React.Re
   );
 }
 
+/** A status that arrives as a word with its shape, such as how an area or an account stands. */
+export const Standing = ({ of }: { of: { tone: Tone; word: string } }) => <StatusLabel tone={of.tone}>{of.word}</StatusLabel>;
+
 const LINES = {
   tick: 'M3 8.5l3.5 3.5L13 4.5',
   cross: 'M4 4l8 8M12 4l-8 8',

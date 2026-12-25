@@ -5,9 +5,9 @@ import { type Service, serviceById } from '../../shared/catalogue/services.ts';
 import { formatDay } from '../../shared/dates.ts';
 import { type Asset, CREDENTIAL_ACTIONS, CRITICALITY, evidenceInput, OWNERS, RECOVERY, STORAGE, TWO_STEP, VERIFICATION } from '../../shared/model.ts';
 import { approversFor } from '../../shared/overview.ts';
-import { ASSET_STATE, assetState, credentialDone, holder, isOpen, openTasks } from '../../shared/tasks.ts';
+import { assetStanding, credentialDone, holder, isOpen, openTasks } from '../../shared/tasks.ts';
 import { StatusLabel } from '../../ui/icons.tsx';
-import { ASSET_TONE, RECOVERY_TONE, TWO_STEP_TONE } from '../../ui/tones.ts';
+import { RECOVERY_TONE, standingTone, TWO_STEP_TONE } from '../../ui/tones.ts';
 import { AccessButtons, AccessForm, until } from '../parts/access.tsx';
 import { ActButton } from '../parts/act.tsx';
 import { AssetFields, assetForm, saveAsset } from '../parts/asset-form.tsx';
@@ -40,15 +40,15 @@ export function Account() {
   const a = ws.assets.find((x) => x.id === id);
   if (!a) return <NotThere what="That account" back="/app/accounts" />;
   const service = serviceById(a.serviceId);
-  const state = assetState(a, today);
   const tasks = openTasks(ws).filter((t) => t.assetId === a.id);
+  const standing = assetStanding(a, tasks, today);
   const access = ws.access.filter((x) => x.assetId === a.id && x.status === 'active');
   const credentials = ws.credentials.filter((c) => c.assetId === a.id);
   const evidence = ws.evidence.filter((e) => e.assetId === a.id);
   const asked = ws.tasks.some((t) => t.kind === 'confirm_owner' && t.assetId === a.id && isOpen(t));
 
   return (
-    <Page title={a.name} own back={REGISTER} status={<StatusLabel tone={ASSET_TONE[state]}>{ASSET_STATE[state]}</StatusLabel>}
+    <Page title={a.name} own back={REGISTER} status={<StatusLabel tone={standingTone(standing.kind)}>{standing.word}</StatusLabel>}
       intro={<p>{service && service.name !== a.name ? `${service.name}. ` : ''}{CATEGORIES[a.category].hint}.</p>}
       actions={can.manage && (
         <>

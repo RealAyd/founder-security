@@ -72,7 +72,7 @@ function Frame({ summary }: { summary: Summary }) {
   const admin: NavItem[] = can.admin ? [['/app/staff/incidents', 'Security incidents', summary.incidents, 'not resolved'], ['/app/staff/record', 'Who did what'], ['/app/staff/team', 'Staff access']] : [];
   return (
     <Chrome name="Staff console" home="/app/staff" you={me.user.name}
-      groups={[[['/app/staff/requests', 'Work', ours, 'waiting for us']], front, admin, [['/app/staff/sign-in', 'Your sign-in'], yourOwn(me)]]}>
+      groups={[{ items: [['/app/staff/requests', 'Work', ours, 'waiting for us']] }, { items: front }, { items: admin }, { items: [['/app/staff/sign-in', 'Your sign-in'], yourOwn(me)] }]}>
       <Outlet />
     </Chrome>
   );
@@ -88,7 +88,7 @@ function SecureYourself({ code, open }: { code: string; open: () => Promise<unkn
   const ready = me.user.name && me.user.passkeyOnly && me.user.passkeys > 0;
   const enter = async () => { if (code === 'staff_passkey') await signWithPasskey('/auth/passkey'); await open(); };
   return (
-    <Chrome name="Staff console" home="/app/staff" you={me.user.name || me.user.email} groups={[[yourOwn(me)]]}>
+    <Chrome name="Staff console" home="/app/staff" you={me.user.name || me.user.email} groups={[{ items: [yourOwn(me)] }]}>
       <Page title="Protect your own sign-in first" intro={<p>Staff pages hold things customers have told us in confidence. They only open for somebody who signed in with a passkey and has emailed codes switched off.</p>}>
         <Sect title="How to get in">
           <ol className="steps"><li><p>Add your name. Customers see it on your messages.</p></li><li><p>Add a passkey. Two are better, on different devices.</p></li><li><p>Choose “Accept only passkeys”, and save your recovery codes.</p></li><li><p>Open the staff console with your passkey.</p></li></ol>

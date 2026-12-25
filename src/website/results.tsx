@@ -64,7 +64,7 @@ export function Results({ check, trying, trouble, look, again, finish, instead, 
         <p className="sr" role="status">{busy ? '' : `${trouble ? '' : 'Finished. '}${verdict}.`}</p>
         <Terrace check={{ steps, problems, proved: Boolean(check.proof), trying }} />
         {trouble && <div className="note is-error" role="alert"><p>{trouble.why.message}</p><button type="button" className="link" onClick={finish}>Try again</button></div>}
-        {!busy && !check.proof && !stopped && check.code && <p><a href="#prove">Show us it’s yours, and we’ll try the other five</a></p>}
+        {!busy && !check.proof && !stopped && check.code && <div className="row next-step"><a className="button" href="#prove">Show us it’s yours</a><span>Then we’ll try the other five doors.</span></div>}
         {movedTo && !busy && <div className="note"><p>{host} sends people on to {movedTo}, so that’s the one to look at.</p><button type="button" className="link" onClick={() => instead(movedTo)}>Check {movedTo} instead</button></div>}
         {!busy && problems.some((p) => p.rule === 'no-address') && <div className="note is-warning"><p>{host} doesn’t lead anywhere. Is it spelled right?</p><button type="button" className="link" onClick={() => change(host)}>Change the address</button></div>}
         {!busy && <p className="note">{NOT_PROOF}</p>}

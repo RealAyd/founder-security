@@ -29,7 +29,7 @@ describe('PDF reports', () => {
     const report: Report = {
       id: 'ownership', title: 'Ọlá Adébáyọ̀ — 株式会社 — Ελλάδα 🙂', subject: 'x'.repeat(400), date: today, summary: '', footer: 'Ṣẹ́gun '.repeat(80),
       sections: [{ title: 'Ẹnu', intro: '', blocks: [
-        { type: 'table', columns: [{ label: 'A', width: 50 }, { label: 'B', width: 50 }], rows: [['https://example.com/' + 'a'.repeat(300), ''], ...Array.from({ length: 120 }, (_, i) => [`Row ${i}`, 'Requires attention'])], empty: '' },
+        { type: 'table', columns: [{ label: 'A', width: 50 }, { label: 'B', width: 50 }], rows: [['https://example.com/' + 'a'.repeat(300), ''], ...Array.from({ length: 120 }, (_, i) => [`Row ${i}`, 'Urgent'])], empty: '' },
         { type: 'action', title: 'مرحبا', why: 'Здравствуйте', steps: Array.from({ length: 60 }, (_, i) => `Step ${i} ${'word '.repeat(40)}`), meta: '' },
         { type: 'note', text: 'n '.repeat(300) },
         { type: 'checklist', items: [{ text: '', done: false }, { text: 'Done', done: true }] },

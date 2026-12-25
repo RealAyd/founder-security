@@ -1,6 +1,6 @@
 import { CREDENTIAL_ACTIONS, FINDING_FLOW, FINDING_STEPS, SCOPE_COVERS, SCOPES } from '../shared/model.ts';
 import { OFFERS, type Offer, PLANS } from '../shared/plans.ts';
-import { Closing, Opening, type Page, Part } from './layout.tsx';
+import { Closing, Opening, type Page, Part, PRIMARY } from './layout.tsx';
 
 /* ---------- For founders ---------- */
 
@@ -11,7 +11,7 @@ const founders: Page = {
   body: (
     <>
       <Opening title="Get your business secured without handing it over" lead="Do it yourself for free, work through it with us, or have a person examine your application. You keep every password and approve every change.">
-        <div className="row"><a className="button" href="/check">Start with the free check</a><a href="/contact">Book a consultation</a></div>
+        <div className="row"><a className="button" href="/check">{PRIMARY}</a><a href="/contact">Book a consultation</a></div>
       </Opening>
       <Part title="Do it yourself">
         <p>Start with whichever worries you most. All of them are free, and each one tells you what to do next.</p>
@@ -158,7 +158,7 @@ const migration: Page = {
 /* ---------- Pricing ---------- */
 
 const ACTIONS: Record<string, [string, string]> = {
-  check: ['/check', 'Start the free check'], essentials: ['/app/start?plan=essentials', `Get ${OFFERS.essentials.name}`], secure: ['/app/start?plan=secure', `Get ${OFFERS.secure.name}`],
+  check: ['/check', PRIMARY], essentials: ['/app/start?plan=essentials', `Get ${OFFERS.essentials.name}`], secure: ['/app/start?plan=secure', `Get ${OFFERS.secure.name}`],
   review: ['/contact', 'Ask for a quote'], continuous: ['/contact?about=waitlist', 'Join the waiting list'], agency: ['/contact?about=waitlist', 'Join the waiting list'],
 };
 const OfferRow = ({ offer: o, strong }: { offer: Offer; strong?: boolean }) => (

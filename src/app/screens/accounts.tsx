@@ -5,10 +5,10 @@ import { plural } from '../../shared/dates.ts';
 import { PROJECT_KINDS, projectInput, type Project, RECOVERY, TWO_STEP } from '../../shared/model.ts';
 import { canUseReport, PLANS } from '../../shared/plans.ts';
 import { REGISTER_COLUMNS, registerRows, toCsv } from '../../shared/reports.ts';
-import { ASSET_STATE, type AssetState, assetState, holder } from '../../shared/tasks.ts';
+import { ASSET_STATE, type AssetState, assetStanding, assetState, holder, openTasks } from '../../shared/tasks.ts';
 import { StatusLabel } from '../../ui/icons.tsx';
 import { saveFile } from '../../ui/save-file.ts';
-import { ASSET_TONE, RECOVERY_TONE, TWO_STEP_TONE } from '../../ui/tones.ts';
+import { RECOVERY_TONE, standingTone, TWO_STEP_TONE } from '../../ui/tones.ts';
 import { Button } from '../parts/act.tsx';
 import { AskFirst } from '../parts/dialog.tsx';
 import { AreaField, FormBox, optionsOf, SelectField, TextField, useForm } from '../parts/form.tsx';
@@ -30,8 +30,9 @@ export function Accounts() {
   const [state, setState] = useState<AssetState | ''>('');
   const [find, setFind] = useState('');
   const plan = PLANS[ws.business.plan];
+  const open = openTasks(ws);
   const rows = ws.assets
-    .map((a) => ({ a, state: assetState(a, today) }))
+    .map((a) => ({ a, state: assetState(a, today), standing: assetStanding(a, open, today) }))
     .sort((x, y) => ORDER.indexOf(x.state) - ORDER.indexOf(y.state) || CATEGORY_IDS.indexOf(x.a.category) - CATEGORY_IDS.indexOf(y.a.category) || x.a.name.localeCompare(y.a.name));
   const shown = rows.filter((r) => (!state || r.state === state) && `${r.a.name} ${CATEGORIES[r.a.category].label} ${holder(r.a, ws)}`.toLowerCase().includes(find.trim().toLowerCase()));
   const count = (s: AssetState) => rows.filter((r) => r.state === s).length;
@@ -56,13 +57,13 @@ export function Accounts() {
       )}
       <table className="cells">
         <thead><tr><th scope="col">Account</th><th scope="col">Held by</th><th scope="col">Two-step sign-in</th><th scope="col">Recovery</th><th scope="col">Status</th></tr></thead>
-        <tbody>{shown.map(({ a, state: s }) => (
+        <tbody>{shown.map(({ a, standing }) => (
           <tr key={a.id}>
             <th scope="row"><Link to={`/app/accounts/${a.id}`}>{a.name}</Link><span className="under">{CATEGORIES[a.category].label}{a.projectId && `, ${nameOf(a.projectId, ws.projects)}`}</span></th>
             <td data-label="Held by">{holder(a, ws)}</td>
             <td data-label="Two-step sign-in"><StatusLabel tone={TWO_STEP_TONE[a.twoStep]}>{TWO_STEP[a.twoStep]}</StatusLabel></td>
             <td data-label="Recovery"><StatusLabel tone={RECOVERY_TONE[a.recovery]}>{RECOVERY[a.recovery]}</StatusLabel></td>
-            <td data-label="Status"><StatusLabel tone={ASSET_TONE[s]}>{ASSET_STATE[s]}</StatusLabel></td>
+            <td data-label="Status"><StatusLabel tone={standingTone(standing.kind)}>{standing.word}</StatusLabel></td>
           </tr>
         ))}</tbody>
       </table>

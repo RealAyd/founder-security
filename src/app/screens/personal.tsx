@@ -2,13 +2,15 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { z } from 'zod';
 import { plural } from '../../shared/dates.ts';
+import { LEVELS } from '../../shared/levels.ts';
 import { email } from '../../shared/model.ts';
-import { mustAct, PWNED, when } from '../../shared/personal/breaches.ts';
+import { levelOfBreach, PWNED, when } from '../../shared/personal/breaches.ts';
 import { CANT_SEE, PARTS, type Step, views } from '../../shared/personal/parts.ts';
 import { type About, NOBODY } from '../../shared/personal/searches.ts';
 import { type EmailLeak, GRAVATAR, MOST_EMAILS, type Personal, type PersonalEmail, profileShows, standing, ticksOf, toSortOut } from '../../shared/personal/types.ts';
 import { BreachBody, CompanySearch, Credit } from '../../ui/hacked.tsx';
 import { Icon, StatusLabel } from '../../ui/icons.tsx';
+import { SEVERITY_TONE } from '../../ui/tones.ts';
 import { RemovalLetter } from '../../ui/letter.tsx';
 import { forgetTicks, readTicks } from '../../ui/saved-personal.ts';
 import { SelfSearch } from '../../ui/self-search.tsx';
@@ -171,7 +173,7 @@ function Address({ e, change }: { e: PersonalEmail; change: Change }) {
 }
 
 function Leak({ l, change }: { l: EmailLeak; change: Change }) {
-  const [tone, words] = l.doneAt ? ['good', 'Sorted'] as const : mustAct(l.breach) ? ['attention', 'Act on it'] as const : ['unverified', 'Good to know'] as const;
+  const [tone, words] = l.doneAt ? ['good', 'Sorted'] as const : [SEVERITY_TONE[levelOfBreach(l.breach)], LEVELS[levelOfBreach(l.breach)]] as const;
   return (
     <details className="found">
       <summary><StatusLabel tone={tone}>{words}</StatusLabel><span className="found-title">{l.breach.title}, {when(l.breach)}</span><Icon name="down" /></summary>

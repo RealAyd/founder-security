@@ -4,6 +4,7 @@ import { AREA_IDS, type Answer, type AreaId, type Effort, type Status } from './
 import type { CategoryId } from './catalogue/categories.ts';
 import { serviceById } from './catalogue/services.ts';
 import { addDays, daysBetween, formatDay, listOf, plural } from './dates.ts';
+import { HIGH, type Level, LEVELS, levelOf } from './levels.ts';
 import { passwordsTaken, taken, when } from './personal/breaches.ts';
 import { wordsFor } from './watch/rules.ts';
 import { needsDoing } from './watch/types.ts';
@@ -34,7 +35,6 @@ export type Derived = {
   resolve: Resolve | null;
 };
 
-export const URGENT = 80;
 export const REVIEW_EVERY_DAYS = 90;
 const WEIGHT = { essential: 1, important: 0.86, useful: 0.62 } as const;
 
@@ -134,10 +134,20 @@ export const reviewsDue = (ws: Pick<Workspace, 'people' | 'access'>, today: stri
 export const holder = (a: Asset, ws: Pick<Workspace, 'people'>) => (a.owner === 'other' ? (ws.people.find((p) => p.id === a.ownerPersonId)?.name ?? 'Someone else') : OWNERS[a.owner]);
 
 export type AssetState = 'action' | 'confirm' | 'ok';
-export const ASSET_STATE: Record<AssetState, string> = { action: 'Action needed', confirm: 'Details to confirm', ok: 'In order' };
+export const ASSET_STATE: Record<AssetState, string> = { action: 'Something to do', confirm: 'Details to confirm', ok: 'In order' };
 export function assetState(a: Asset, today: string): AssetState {
   if (a.owner === 'other' || a.twoStep === 'off' || a.storage === 'elsewhere' || a.recovery === 'not_ready' || (a.renewsOn && a.renewsOn <= addDays(today, 14))) return 'action';
   return unknowns(a).length ? 'confirm' : 'ok';
+}
+
+/** left: something's wrong, and somebody has decided to live with it. */
+export type AssetStanding = { kind: Level | 'left' | 'confirm' | 'ok'; word: string };
+/** How an account stands. With something to do, it's how serious the worst of it is. */
+export function assetStanding(a: Asset, open: readonly Pick<Task, 'assetId' | 'priority'>[], today: string): AssetStanding {
+  const mine = open.filter((t) => t.assetId === a.id);
+  if (mine.length) { const level = levelOf(Math.max(...mine.map((t) => t.priority))); return { kind: level, word: LEVELS[level] }; }
+  const state = assetState(a, today);
+  return state === 'action' ? { kind: 'left', word: 'Left as it is' } : { kind: state, word: ASSET_STATE[state] };
 }
 export function unknowns(a: Asset): string[] {
   return [
@@ -416,7 +426,8 @@ export const isOpen = (t: Task) => t.status === 'open' || t.status === 'waiting'
 export const byPriority = (a: Task, b: Task) => b.priority - a.priority || (a.dueOn ?? '9').localeCompare(b.dueOn ?? '9') || a.title.localeCompare(b.title);
 export const openTasks = (ws: Pick<Workspace, 'tasks'>) => ws.tasks.filter(isOpen).sort(byPriority);
 
-export type AreaState = { area: AreaId; status: Status; open: number; urgent: number; note: string };
+/** pressing: how many are high or urgent. worst: the highest score among what's open. */
+export type AreaState = { area: AreaId; status: Status; open: number; pressing: number; worst: number; note: string };
 
 export function areaStates(ws: Workspace, today: string): AreaState[] {
   const open = openTasks(ws);
@@ -424,8 +435,8 @@ export function areaStates(ws: Workspace, today: string): AreaState[] {
   const reviewed = ws.requests.filter((r) => r.kind === 'review' && (r.status === 'delivered' || r.status === 'closed')).map((r) => r.createdAt).sort().at(-1);
   return AREA_IDS.map((area) => {
     const mine = open.filter((t) => t.area === area);
-    const urgent = mine.filter((t) => t.priority >= URGENT).length;
-    const state = { area, open: mine.length, urgent };
+    const urgent = mine.filter((t) => t.priority >= HIGH).length;
+    const state = { area, open: mine.length, pressing: urgent, worst: Math.max(0, ...mine.map((t) => t.priority)) };
     if (area === 'application' && !reviewed) {
       const note = ws.websites.some((w) => w.steps.front) ? 'Checked from outside, but not independently reviewed.' : 'Not independently reviewed.';
       return { ...state, status: urgent ? 'attention' : 'unverified', note: mine.length ? `${plural(mine.length, 'open task')}. ${note}` : note };

@@ -1,12 +1,12 @@
 import { Fragment, useEffect, useState } from 'react';
 import { Link } from 'react-router';
-import { AREAS, STATUS } from '../../shared/assessment/types.ts';
+import { AREAS, standing } from '../../shared/assessment/types.ts';
 import { formatDay, plural, relativeDay } from '../../shared/dates.ts';
 import { approvalTitle } from '../../shared/model.ts';
 import { comingUp, rackKeys, rackSummary, waitingForYou } from '../../shared/overview.ts';
 import { PLANS } from '../../shared/plans.ts';
 import { areaStates, openTasks, unknowns } from '../../shared/tasks.ts';
-import { StatusLabel } from '../../ui/icons.tsx';
+import { Standing } from '../../ui/icons.tsx';
 import { Rack } from '../../ui/rack.tsx';
 import { Empty, Go, Sect, usePageHead } from '../parts/page.tsx';
 import { TaskLines } from '../parts/task.tsx';
@@ -77,7 +77,7 @@ export function Overview() {
             <tbody>{areas.map((a) => (
               <tr key={a.area}>
                 <th scope="row">{a.open ? <Link to={`/app/plan?area=${a.area}`}>{AREAS[a.area].label}</Link> : AREAS[a.area].label}</th>
-                <td data-label="Status"><StatusLabel tone={a.status}>{STATUS[a.status].label}</StatusLabel></td>
+                <td data-label="Status"><Standing of={standing(a.status, a.worst)} /></td>
                 <td data-label="Based on">{a.note}</td>
               </tr>
             ))}</tbody>

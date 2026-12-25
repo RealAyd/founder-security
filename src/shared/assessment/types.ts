@@ -1,3 +1,5 @@
+import { LEVELS, MEDIUM, URGENT } from '../levels.ts';
+
 export const AREAS = {
   ownership: { label: 'Digital ownership', short: 'who controls your accounts, code and data' },
   credentials: { label: 'Credential management', short: 'where passwords and keys are kept' },
@@ -59,11 +61,21 @@ export type Question = {
 export type Status = 'good' | 'improve' | 'attention' | 'unverified' | 'not_asked';
 export const STATUS: Record<Status, { label: string; meaning: string }> = {
   good: { label: 'Good', meaning: 'Your answers show nothing that needs action.' },
-  improve: { label: 'Improvements required', meaning: 'There is something to put right or confirm, but nothing that could stop the business on its own.' },
-  attention: { label: 'Requires attention', meaning: 'At least one gap could cost you access, money or customer data. Start here.' },
+  improve: { label: LEVELS.medium, meaning: 'There is something to put right or confirm, but nothing that could stop the business on its own.' },
+  attention: { label: LEVELS.high, meaning: 'At least one gap could cost you access, money or customer data. Start here.' },
   unverified: { label: 'Unverified', meaning: 'Answers alone cannot show whether this is safe. It needs a technical review.' },
   not_asked: { label: 'Not covered', meaning: 'This check did not ask about it.' },
 };
+
+/**
+ * What to show for an area. With something to do, it's how serious the worst of it is, in the same
+ * four words as everything else. `worst` is the highest score among what's open there.
+ */
+export function standing(status: Status, worst: number): { tone: Status; word: string } {
+  if (status === 'attention') return { tone: 'attention', word: LEVELS[worst >= URGENT ? 'critical' : 'high'] };
+  if (status === 'improve') return worst >= MEDIUM ? { tone: 'improve', word: LEVELS.medium } : { tone: 'unverified', word: LEVELS.low };
+  return { tone: status, word: STATUS[status].label };
+}
 
 export type Gap = { question: Question; certainty: 'confirmed' | 'unsure'; priority: number };
 export type AreaResult = { area: AreaId; status: Status; summary: string; gaps: Gap[]; answered: number };

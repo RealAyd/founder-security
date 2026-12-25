@@ -1,4 +1,5 @@
 import { formatMonth, listOf } from '../dates.ts';
+import type { Level } from '../levels.ts';
 
 /**
  * Companies that have been hacked, from the public list kept by Have I Been Pwned. Their licence asks
@@ -68,6 +69,8 @@ const has = (b: Pick<Breach, 'kinds'>, kind: Kind) => b.kinds.some((k) => KINDS[
 
 /** Something was taken that somebody could use to get in, to spend, or to pretend to be you. */
 export const mustAct = (b: Breach) => b.source === 'malware' || (['password', 'answers', 'session', 'card', 'bank', 'id'] as const).some((k) => has(b, k));
+/** In the same four words as everything else. Passwords stolen from somebody's own computer can't wait. */
+export const levelOfBreach = (b: Breach): Level => (b.source === 'malware' ? 'critical' : mustAct(b) ? 'high' : 'low');
 
 const small = (kind: string) => (/^[A-Z][a-z]/.test(kind) ? kind[0]!.toLowerCase() + kind.slice(1) : kind);
 /** "passwords, names and phone numbers", with whatever matters most first. */

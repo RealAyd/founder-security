@@ -1,11 +1,12 @@
-import { AREAS, STATUS } from './assessment/types.ts';
+import { AREAS, standing } from './assessment/types.ts';
 import { findQuestion, question } from './assessment/questions.ts';
 import { CATEGORIES } from './catalogue/categories.ts';
 import { serviceById } from './catalogue/services.ts';
 import { daysBetween, formatMonth, listOf, plural } from './dates.ts';
 import { CREDENTIAL_ACTIONS, CREDENTIAL_KINDS, PERSON_KINDS, SEVERITIES, type Asset, type Workspace } from './model.ts';
 import { READINESS, scenarioStates } from './recovery.ts';
-import { areaStates, credentialDone, isOpen, openTasks, reviewsDue, reviewState, stagesFor, unknowns, URGENT } from './tasks.ts';
+import { HIGH, LEVELS, levelOf } from './levels.ts';
+import { areaStates, credentialDone, isOpen, openTasks, reviewsDue, reviewState, stagesFor, unknowns } from './tasks.ts';
 import { needsDoing } from './watch/types.ts';
 
 /**
@@ -52,9 +53,9 @@ export function answerIntent(id: IntentId, ws: Workspace, today: string): Assist
       };
     }
     case 'today': {
-      const urgent = open.filter((t) => t.priority >= URGENT);
+      const urgent = open.filter((t) => t.priority >= HIGH);
       if (!open.length) return { text: ['There is nothing open on your action plan. If you haven’t added all your accounts yet, that is the best use of today.'], items: [], taskIds: [], links: [addAccounts] };
-      return { text: [urgent.length ? `Start with ${urgent.length === 1 ? 'this' : 'these'}. ${urgent.length === 1 ? 'It could' : 'They could'} cost you access, money or customer data.` : 'Nothing is urgent. These would help most.'], items: [], taskIds: open.slice(0, 3).map((t) => t.id), links: [{ label: 'See the whole plan', to: '/app/plan' }] };
+      return { text: [urgent.length ? `Start with ${urgent.length === 1 ? 'this' : 'these'}. ${urgent.length === 1 ? 'It could' : 'They could'} cost you access, money or customer data.` : 'Nothing is urgent or high. These would help most.'], items: [], taskIds: open.slice(0, 3).map((t) => t.id), links: [{ label: 'See the whole plan', to: '/app/plan' }] };
     }
     case 'two-step': {
       const off = ws.assets.filter((a) => a.twoStep === 'off');
@@ -138,7 +139,7 @@ export function assistantView(ws: Workspace, today: string, showServices: boolea
   const c = ws.business.context;
 
   lines.push(`Business: live with customers ${yes(c.live)}; takes payments ${yes(c.payments)}; has a mobile app ${yes(c.mobile)}; built by ${{ me: 'the founder with AI tools', developer: 'an outside developer', cofounder: 'a technical co-founder', not_built: 'not built yet' }[c.builtBy]}.`);
-  for (const s of areaStates(ws, today)) lines.push(`Area ${AREAS[s.area].label}: ${STATUS[s.status].label}; ${s.open} open tasks, ${s.urgent} urgent.`);
+  for (const s of areaStates(ws, today)) lines.push(`Area ${AREAS[s.area].label}: ${standing(s.status, s.worst).word}; ${s.open} open tasks, ${s.pressing} urgent or high.`);
 
   ws.assets.slice(0, 60).forEach((a, i) => {
     const ref = `A${i + 1}`;
@@ -170,7 +171,7 @@ export function assistantView(ws: Workspace, today: string, showServices: boolea
   openTasks(ws).slice(0, 25).forEach((t, i) => {
     const ref = `T${i + 1}`;
     refs[ref] = { label: t.title, to: t.link ?? `/app/plan?task=${t.id}` };
-    lines.push(`[${ref}] open task: ${describeTask(t.ruleKey, t.assetId && assetRef.get(t.assetId), t.personId && personRef.get(t.personId))}; ${t.priority >= URGENT ? 'urgent' : 'not urgent'}.`);
+    lines.push(`[${ref}] open task: ${describeTask(t.ruleKey, t.assetId && assetRef.get(t.assetId), t.personId && personRef.get(t.personId))}; ${LEVELS[levelOf(t.priority)].toLowerCase()}.`);
   });
   for (const s of scenarioStates(ws, today)) lines.push(`Recovery scenario "${s.title}": ${s.items.map((i) => `${question(i.id).gap.title}: ${READINESS[i.state].toLowerCase()}`).join('; ')}.`);
   const month = today.slice(0, 7);

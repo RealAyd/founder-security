@@ -7,7 +7,7 @@ import { SAMPLE_DAY, sampleWorkspace } from '../shared/sample.ts';
 import { StartScreen } from '../check/start.tsx';
 import { ReportView } from '../ui/report.tsx';
 import { CheckList } from './home.tsx';
-import { Closing, Opening, type Page } from './layout.tsx';
+import { Closing, Opening, type Page, PRIMARY } from './layout.tsx';
 
 /* ---------- Free checks ---------- */
 
@@ -34,7 +34,7 @@ const sample: Page = {
   body: (
     <>
       <Opening title="What you’ll get" lead="Larkrise Bookings isn’t a real business. We made it up, along with everyone in it, so you can see a whole report before you start.">
-        <div className="row"><a className="button" href="/check">Get your own, free</a><button type="button" className="button is-plain" id="sample-pdf" hidden>Download this one as a PDF</button></div>
+        <div className="row"><a className="button" href="/check">{PRIMARY}</a><button type="button" className="button is-plain" id="sample-pdf" hidden>Download this one as a PDF</button></div>
         <p className="error" id="sample-error" role="alert" hidden />
       </Opening>
       <div className="wrap sheet"><ReportView report={buildReport('action-plan', sampleWorkspace(), SAMPLE_DAY)} headingLevel="h2" /></div>
@@ -159,7 +159,7 @@ const missing: Page = {
   hidden: true,
   body: (
     <Opening title="We can’t find that page" lead="It may have moved, or the address may have been typed wrongly.">
-      <ul className="plain-list"><li><a href="/">Go to the home page</a></li><li><a href="/check">Start the free check</a></li><li><a href="/app">Open your account</a></li></ul>
+      <ul className="plain-list"><li><a href="/">Go to the home page</a></li><li><a href="/check">{PRIMARY}</a></li><li><a href="/app">Open your account</a></li></ul>
     </Opening>
   ),
 };

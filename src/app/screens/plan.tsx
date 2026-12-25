@@ -6,8 +6,9 @@ import { QUESTIONS, type QuestionId } from '../../shared/assessment/questions.ts
 import { AREA_IDS, AREAS, type AreaId } from '../../shared/assessment/types.ts';
 import { serviceById } from '../../shared/catalogue/services.ts';
 import { formatDay, plural } from '../../shared/dates.ts';
+import { HIGH, LEVELS, levelOf, pressing } from '../../shared/levels.ts';
 import { evidenceInput, type Task, taskInput, type Workspace } from '../../shared/model.ts';
-import { byPriority, deriveTasks, known, openTasks, URGENT } from '../../shared/tasks.ts';
+import { byPriority, deriveTasks, known, openTasks } from '../../shared/tasks.ts';
 import { Icon, StatusLabel } from '../../ui/icons.tsx';
 import { readSaved } from '../../ui/saved-check.ts';
 import { ActButton, Button } from '../parts/act.tsx';
@@ -17,7 +18,7 @@ import { AskFirst } from '../parts/dialog.tsx';
 import { AreaField, DateField, FormBox, optionsOf, SelectField, TextField, useForm } from '../parts/form.tsx';
 import { Away, Empty, Go, Page, Sect, Tabs, Typed } from '../parts/page.tsx';
 import { assigneeOptions, DialogButton, nameOf } from '../parts/records.tsx';
-import { givenTo, taskMeta } from '../parts/task.tsx';
+import { givenTo, TaskLevel, taskMeta } from '../parts/task.tsx';
 import { useInside } from '../session.tsx';
 
 const TABS: [string, string][] = [['/app/plan', 'To do'], ['/app/plan/finished', 'Finished'], ['/app/plan/answers', 'Your answers']];
@@ -54,8 +55,11 @@ export function Plan() {
   const all = openTasks(ws);
   const open = area ? all.filter((t) => t.area === area) : all;
   const waiting = open.filter((t) => t.status === 'waiting');
-  const urgent = open.filter((t) => t.status === 'open' && t.priority >= URGENT);
-  const rest = open.filter((t) => t.status === 'open' && t.priority < URGENT);
+  const urgent = open.filter((t) => t.status === 'open' && t.priority >= HIGH);
+  const rest = open.filter((t) => t.status === 'open' && t.priority < HIGH);
+  // "Urgent and high", or whichever of the two there are. The same words as on each task.
+  const levels = (tasks: Task[]) => { const [first, ...others] = [...new Set(tasks.map((t) => LEVELS[levelOf(t.priority)]))]; return [first, ...others.map((l) => l.toLowerCase())].join(' and '); };
+  const first = pressing(all.map((t) => t.priority));
   // Whether "done" can be recorded here, or has to happen on the record itself.
   const elsewhere = useMemo(() => new Set(can.read ? deriveTasks(ws, today).filter((d) => !d.resolve).map((d) => d.key) : []), [ws, today, can.read]);
 
@@ -65,7 +69,7 @@ export function Plan() {
 
   return (
     <Page title={can.read ? 'Action plan' : 'Your tasks'} tabs={<PlanTabs />}
-      intro={<p>{all.length ? `${plural(all.length, 'thing')} to do. ${can.read ? `The order is ours, worked out from what you’ve recorded${ws.websites.length ? `, what we saw on your website${ws.websites.length > 1 ? 's' : ''}` : ''} and how much is at stake.` : `${ws.business.name} has asked you to help with these.`}` : 'Nothing to do right now.'}</p>}
+      intro={<p>{all.length ? `${plural(all.length, 'thing')} to do${first ? `: ${first}` : ''}. ${can.read ? `The order is ours, worked out from what you’ve recorded${ws.websites.length ? `, what we saw on your website${ws.websites.length > 1 ? 's' : ''}` : ''} and how much is at stake.` : `${ws.business.name} has asked you to help with these.`}` : 'Nothing to do right now.'}</p>}
       actions={can.read && <>{can.manage && <DialogButton look="main" label="Add your own task" title="Add a task">{(close) => <TaskForm close={close} />}</DialogButton>}{all.length > 0 && <Go look="plain" to="/app/reports/action-plan">Download the plan</Go>}</>}>
       {missing && <p className="note">That task is finished, or it no longer applies. <Link to="/app/plan/finished">See finished tasks</Link></p>}
       {can.read && all.length > 6 && (
@@ -76,8 +80,8 @@ export function Plan() {
       {!open.length && (all.length ? <Empty title={`Nothing to do in ${AREAS[area!].label.toLowerCase()}`} action={<Button look="plain" onClick={() => set('area', null)}>Show everything</Button>} />
         : <Empty title="You’re up to date" action={can.manage && !ws.assets.length && <Go to="/app/accounts/add">Add your accounts</Go>}>{can.read ? 'New tasks appear here when something you’ve recorded needs action, or a date comes round.' : 'When someone gives you a task, it will appear here.'}</Empty>)}
       {waiting.length > 0 && <Sect title={can.manage ? 'Waiting for you to confirm' : 'Sent for confirmation'} note={can.manage ? 'Someone says these are done. Check, then record them.' : 'You’ve said these are done. Someone at the business will check.'}>{list(waiting)}</Sect>}
-      {urgent.length > 0 && <Sect title="Do first" note="Each of these could cost you access, money or customer data.">{list(urgent)}</Sect>}
-      {rest.length > 0 && <Sect title={urgent.length ? 'Do next' : 'To do'} note={can.read ? 'Worth doing, but nothing here could stop the business on its own.' : undefined}>{list(rest)}</Sect>}
+      {urgent.length > 0 && <Sect title={levels(urgent)} note="Each of these could cost you access, money or customer data.">{list(urgent)}</Sect>}
+      {rest.length > 0 && <Sect title={levels(rest)} note={can.read ? 'Worth doing, but nothing here could stop the business on its own.' : undefined}>{list(rest)}</Sect>}
     </Page>
   );
 }
@@ -92,7 +96,7 @@ function TaskRow({ task: t, open, toggle, elsewhere }: { task: Task; open: boole
   return (
     <li ref={row}>
       <h3><button type="button" className="unfold" aria-expanded={open} onClick={toggle}>{t.title}<Icon name="down" /></button></h3>
-      <p className="quiet">{taskMeta(t, ws, today)}{t.status === 'waiting' && t.closedBy && ` ${t.closedBy === ws.members.find((m) => m.userId === ws.me.userId)?.name ? 'You' : t.closedBy} said it’s done.`}</p>
+      <p className="quiet"><TaskLevel task={t} /> {taskMeta(t, ws, today)}{t.status === 'waiting' && t.closedBy && ` ${t.closedBy === ws.members.find((m) => m.userId === ws.me.userId)?.name ? 'You' : t.closedBy} said it’s done.`}</p>
       {open && (
         <div className="stack unfolded">
           {t.why && <Typed text={t.why} />}

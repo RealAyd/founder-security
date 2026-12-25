@@ -47,6 +47,8 @@ Run both before you say something works. Look at changed screens yourself, on a 
 
 British English, short sentences, contractions. Say "two-step sign-in", not MFA. Explain a technical word the first time. A button says what it does, and the message afterwards uses the same word. Status is always an icon and words, never colour alone. Don't use capitals for labels, arrows on links or dots between facts.
 
+How serious something is gets one set of words: Urgent, High, Medium, Low, from `src/shared/levels.ts`. A problem on a website, a task, a leak and a finding all use them, and an area or an account shows the worst thing in it. Don't give anything words of its own for this. One button has one name wherever it appears: the button that leads to the questions is `PRIMARY` in `src/site/layout.tsx`.
+
 ## Things that will catch you out
 
 - Cloudflare's command is `cf`. Don't add Wrangler or a Wrangler configuration file.

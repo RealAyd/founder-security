@@ -14,7 +14,7 @@ test('a website is checked from the home page, shown to be theirs, and then look
 
   await page.goto('/');
   await check(page, 'someone@example.com');
-  await expect(page.locator('.site-ask .error')).toContainText('That’s an email address');
+  await expect(page.locator('.home-top .error')).toContainText('That’s an email address');
   await expect(page.getByLabel('Your website’s address')).toBeFocused();
   expect(asked).toEqual([]);
 

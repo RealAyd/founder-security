@@ -4,8 +4,10 @@ import { brand } from '../../shared/brand.ts';
 import { Icon, TagMark } from '../../ui/icons.tsx';
 import { signOut } from '../session.tsx';
 
-/** `counted` finishes the sentence for screen readers: "5 to do soon". */
+/** `counted` finishes the sentence for screen readers: "5 urgent or high". */
 export type NavItem = readonly [to: string, label: string, count?: number, counted?: string];
+/** A few pages that belong together, under a word that says what they're for. A short menu doesn't need the words. */
+export type NavGroup = { title?: string; items: readonly NavItem[] };
 
 type Props = {
   /** Whose pages these are, shown under our name and along the top of a phone. */
@@ -13,7 +15,7 @@ type Props = {
   home: string;
   /** Takes the place of the name in the side bar for somebody with more than one business. */
   switcher?: ReactNode;
-  groups: NavItem[][];
+  groups: NavGroup[];
   you: string;
   bell?: ReactNode;
   children: ReactNode;
@@ -44,9 +46,15 @@ export function Chrome({ name, home, switcher, groups, you, bell, children }: Pr
           <Link className="side-brand" to={home}><TagMark />{brand.name}</Link>
           {switcher || <p className="side-business">{name}</p>}
           <nav className="side-nav" aria-label="Main">
-            {groups.filter((g) => g.length).map((g) => (
-              <ul key={g[0]![0]}>{g.map(([to, label, count, counted]) => <li key={to}><NavLink to={to} end={to === home}><span>{label}</span>{count ? <span className="count">{count}<span className="sr"> {counted}</span></span> : null}</NavLink></li>)}</ul>
-            ))}
+            {groups.filter((g) => g.items.length).map((g) => {
+              const id = g.title ? `menu-${g.title.toLowerCase().replaceAll(' ', '-')}` : undefined;
+              return (
+                <div key={g.items[0]![0]} className="side-group">
+                  {g.title && <p className="side-title" id={id}>{g.title}</p>}
+                  <ul aria-labelledby={id}>{g.items.map(([to, label, count, counted]) => <li key={to}><NavLink to={to} end={to === home}><span>{label}</span>{count ? <span className="count">{count}<span className="sr"> {counted}</span></span> : null}</NavLink></li>)}</ul>
+                </div>
+              );
+            })}
           </nav>
           <p className="side-you"><span>{you}</span><button type="button" onClick={() => void signOut()}>Sign out</button></p>
         </div>

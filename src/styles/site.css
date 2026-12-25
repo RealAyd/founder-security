@@ -26,14 +26,35 @@
 }
 @media (max-width: 24rem) { .site-head .wrap { gap: 0.5rem; } .brand { font-size: 1.05rem; } }
 
-/* ---------- Home: the rack ---------- */
-.hero { background: var(--mist); }
-.hero .wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.97fr); gap: 2.5rem 4rem; align-items: center; padding-block: 3.6rem 4.4rem; }
-.hero-words { display: grid; gap: 1.1rem; justify-items: start; }
-/* Sized from its own column, so "Who's protecting it?" always stays on one line. */
-.hero h1 { margin-bottom: 0.5rem; font-size: min(3.4rem, (min(100vw - 2.5rem, 76rem) - 4rem) * 0.0482); line-height: 1.08; }
-.hero h1 span { display: block; }
-.hero .lead { font-size: clamp(1.15rem, 1rem + 0.5vw, 1.35rem); }
+/* ---------- Home: the top ---------- */
+/* Each sentence of the headline keeps to a line of its own for as long as there's room. */
+.opening.home-top h1 { max-width: none; }
+.home-top h1 span { display: block; }
+/* The doors are a picture of what's coming. On a phone they stay in a row, and their names wait for the next page. */
+@container terrace (max-width: 48rem) {
+  .home-top .terrace-rows { grid-template: auto auto / 2fr 5fr; gap: 0.5rem 1.2rem; }
+  .home-top .terrace section { grid-row: span 2; grid-template-rows: subgrid; gap: 0; }
+  .home-top .terrace h2 { font-size: 0.875rem; }
+  .home-top .doors { grid-auto-flow: column; gap: 0; }
+  .home-top .door { display: block; }
+  .home-top .door-words { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+
+/* ---------- Home: the rest ---------- */
+.look-in, .keys, .never, .prices { padding-block: clamp(3.8rem, 2.4rem + 4.5vw, 6.8rem); }
+.look-in h2, .keys-words h2, .never h2, .prices h2, .closing h2 { font-size: clamp(1.8rem, 1.25rem + 2vw, 2.7rem); line-height: 1.12; }
+/* The seven windows go right across, under the words. */
+.look-in .wrap { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2.2rem 4rem; align-items: end; }
+.look-in .wrap > div:first-child { display: grid; gap: 1rem; max-width: 46rem; font-size: 1.1rem; }
+.look-in .street { grid-column: 1 / -1; }
+
+/* Who holds what: the founder's question beside the key rack. */
+.keys { background: var(--mist); }
+.keys .wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.97fr); gap: 2.5rem 4rem; align-items: center; }
+.keys-words { display: grid; gap: 1rem; justify-items: start; font-size: 1.1rem; }
+.keys-words h2 { margin-bottom: 0.3rem; }
+.keys-words .row { margin-top: 0.7rem; }
+.signed { color: var(--soft); font-size: 1rem; }
 .board { container-type: inline-size; padding: 1.4rem 1.5rem 1.5rem; border: 0.55rem solid #0a2138; border-radius: 0.5rem; background: var(--board); color: #fff; }
 .board h2 { margin-bottom: 1.1rem; font-size: 1.5rem; line-height: 1.2; }
 .held { display: grid; gap: 0.25rem; margin-top: 0.35rem; font-size: 0.925rem; }
@@ -44,51 +65,24 @@
 .held select:focus-visible { outline-offset: 1px; }
 .board-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3rem; margin-top: 1.5rem; }
 .board-foot p { flex: 1 1 15rem; font-weight: 550; }
-/* When the page opens every key is there for a moment, then they go, one after another. */
+/* When the rack comes into the page every key is there for a moment, then they go, one after another. */
 @media (prefers-reduced-motion: no-preference) {
   .board:not(.is-live) .slot .key { animation-delay: calc(0.9s + var(--turn) * 0.13s); }
   .board .slot:nth-child(1) { --turn: 2; } .board .slot:nth-child(2) { --turn: 0; } .board .slot:nth-child(3) { --turn: 4; }
   .board .slot:nth-child(4) { --turn: 1; } .board .slot:nth-child(5) { --turn: 5; } .board .slot:nth-child(6) { --turn: 3; }
 }
-@media (max-width: 58rem) {
-  .hero .wrap { grid-template-columns: minmax(0, 1fr); padding-block: 2.4rem 3rem; }
-  .hero h1 { font-size: min(3.4rem, (100vw - 2.5rem) * 0.0952); }
-}
 @media (max-width: 34rem) {
   .board { margin-inline: -0.75rem; padding: 1.1rem 0.7rem 1.2rem; }
   .board h2, .board-foot { padding-inline: 0.4rem; }
 }
-
-/* ---------- Home: the rest ---------- */
-.look-in, .story, .excerpt, .stages, .never, .five, .prices { padding-block: clamp(3.8rem, 2.4rem + 4.5vw, 6.8rem); }
-.look-in h2, .story h2, .excerpt h2, .stages h2, .never h2, .five h2, .prices h2, .closing h2 { font-size: clamp(1.8rem, 1.25rem + 2vw, 2.7rem); line-height: 1.12; }
-/* The seven windows go right across, under the words. */
-.look-in { background: var(--mist); }
-.look-in .wrap { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2.2rem 4rem; align-items: end; }
-.look-in .wrap > div:first-child { display: grid; gap: 1rem; max-width: 46rem; font-size: 1.1rem; }
-.look-in .street { grid-column: 1 / -1; }
-.story .wrap { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: 2rem 5rem; align-items: start; }
-.story h2 { font-size: clamp(2rem, 1.2rem + 3vw, 3.4rem); }
-.story-words { display: grid; gap: 1rem; font-size: 1.175rem; }
-.signed { color: var(--soft); font-size: 1rem; }
-
-.excerpt { background: var(--mist); }
-.excerpt .wrap { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 2.5rem 4.5rem; align-items: start; }
-.excerpt-words { display: grid; gap: 1.1rem; }
-.paper { display: grid; gap: 1.2rem; padding: clamp(1.4rem, 0.8rem + 2vw, 2.4rem); background: #fff; border-top: 0.55rem solid var(--board); box-shadow: 0 1px 0 var(--line), 0 24px 48px -30px rgb(15 44 74 / 0.45); }
-.paper h3 { margin-top: 0.4rem; font-size: 1.15rem; }
-.firsts { display: grid; gap: 0.8rem; padding-left: 1.4rem; }
-.firsts li::marker { font-weight: 700; }
-.firsts strong { display: block; }
-.firsts span { color: var(--soft); font-size: 0.95rem; }
-
-.stages h2 { max-width: 22ch; }
-.stages ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 2.6rem; list-style: none; }
-.stages ol > li { position: relative; display: grid; align-content: start; gap: 0.7rem; padding: 2.4rem 2.4rem 0 0; border-top: 0.5rem solid var(--rail); }
-.stages ol > li::before { content: ''; position: absolute; left: 0.4rem; top: -0.8rem; width: 0.62rem; height: 1.8rem; border-radius: 0 0 0.31rem 0.31rem; background: var(--board); }
-.stages h3 { font: 600 1.6rem/1.2 var(--serif); }
-.stages ul { display: grid; gap: 0.45rem; padding-left: 1.15rem; }
-.stages ul li::marker { color: var(--rail); }
+/* On a phone the keys are shorter, and "Held by" is left to the heading, so the six take up far less of the page. */
+@container (max-width: 31rem) {
+  .board .rack { row-gap: 1.1rem; }
+  .board .hook { width: 1.86rem; height: 3.35rem; margin-top: 0.3rem; }
+  .board .hook::before { top: -0.7rem; width: 0.5rem; height: 1.2rem; }
+  .board .hook svg { width: 1.86rem; height: 3.875rem; }
+  .board .held > span:not(.sr) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
 
 .never { background: var(--board); color: #fff; }
 .never .wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2.5rem 5rem; align-items: start; }
@@ -99,8 +93,7 @@
 .never li:first-child { padding-top: 0.3rem; }
 .never li .icon { color: #f0b7ae; }
 
-.five .wrap { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); gap: 2rem 4.5rem; align-items: start; }
-.five .wrap > div { display: grid; gap: 1rem; }
+/* The other sets of questions, on the page for each one. */
 .checks { list-style: none; }
 .checks li { border-top: 1px solid var(--line); }
 .checks li:last-child { border-bottom: 1px solid var(--line); }
@@ -109,7 +102,6 @@
 .checks a:hover .checks-ask { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 0.2em; }
 .checks-name { color: var(--soft); font-size: 0.975rem; }
 
-.prices { padding-top: 0; }
 .prices .wrap { display: grid; gap: 1.6rem; }
 .prices table { width: 100%; border-collapse: collapse; text-align: left; }
 .prices tr { border-top: 1px solid var(--line); }
@@ -117,8 +109,7 @@
 .prices th, .prices td { padding: 1.05rem 2rem 1.05rem 0; font-size: 1.1rem; vertical-align: baseline; }
 .prices .price { font: 600 1.5rem/1.2 var(--serif); white-space: nowrap; }
 @media (max-width: 58rem) {
-  .look-in .wrap, .story .wrap, .excerpt .wrap, .never .wrap, .five .wrap { grid-template-columns: minmax(0, 1fr); }
-  .stages ol { grid-template-columns: minmax(0, 1fr); gap: 2.6rem; }
+  .look-in .wrap, .keys .wrap, .never .wrap { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 40rem) {
   .prices tr { display: grid; grid-template-columns: 1fr auto; gap: 0.1rem 1rem; padding-block: 1rem; }
@@ -285,18 +276,6 @@ progress::-moz-progress-bar { background: var(--blue); }
 
 /* A note at the very top, for somebody whose browser doesn't run scripts. */
 main > noscript .note { margin-block: 0.4rem 1.4rem; }
-.site-ask { background: var(--board); color: #fff; }
-.site-ask .wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 2rem 5rem; align-items: center; padding-block: clamp(3rem, 2rem + 3.6vw, 5.2rem); }
-.site-ask .wrap > div { display: grid; gap: 0.9rem; }
-.site-ask h2 { font-size: clamp(1.8rem, 1.25rem + 2vw, 2.7rem); line-height: 1.12; }
-.site-ask .input { color: var(--ink); }
-.site-ask .button { background: #fff; border-color: #fff; color: var(--board); }
-.site-ask .button:hover { background: #dbe7f2; border-color: #dbe7f2; }
-.site-ask .quiet { color: #c5d6e6; }
-.site-ask a { color: #fff; }
-.site-ask .error { color: #ffc9c3; }
-@media (max-width: 58rem) { .site-ask .wrap { grid-template-columns: minmax(0, 1fr); } }
-
 .part .wrap > div:first-child:not(.part-body) { display: grid; gap: 0.7rem; align-content: start; }
 .part.is-board { background: var(--board); color: #fff; }
 /* The ways to prove it are on paper, laid on the board. */

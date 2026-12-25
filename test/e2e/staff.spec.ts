@@ -149,7 +149,7 @@ test('an incident is written up, with the date the regulator has to be told by',
   const title = `A shared folder was open to anyone (${someone('incident')})`;
   await admin.goto('/app/staff/incidents/new');
   await admin.getByLabel('What happened, in one line').fill(title);
-  await admin.getByRole('radio', { name: /^Critical/ }).check();
+  await admin.getByRole('radio', { name: /^Urgent/ }).check();
   await admin.getByLabel('When did we find out?').fill('2026-12-01T09:30');
   await admin.getByLabel('What we know').fill('A folder of invoices could be opened without signing in.');
   await admin.getByRole('checkbox', { name: /^People’s personal information/ }).check();

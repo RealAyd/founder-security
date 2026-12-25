@@ -1,6 +1,6 @@
 import { listOf } from '../dates.ts';
 import { findQuestion, question, type QuestionId } from './questions.ts';
-import { AREA_IDS, AREAS, type Answer, type AreaId, type Context, type Gap, type Question, type Result, type Status } from './types.ts';
+import { AREA_IDS, AREAS, type Answer, type AreaId, type AreaResult, type Context, type Gap, type Question, type Result, standing, type Status } from './types.ts';
 
 export type Answers = Partial<Record<QuestionId, Answer>>;
 
@@ -17,6 +17,9 @@ export function gapFor(q: Question, answer: Answer): Gap | null {
   const certainty = answer === 'unsure' ? 'unsure' : 'confirmed';
   return { question: q, certainty, priority: Math.round(q.weight * (certainty === 'unsure' ? UNSURE_FACTOR : 1)) };
 }
+
+/** The word and shape for one area of somebody's answers. */
+export const areaStanding = (a: Pick<AreaResult, 'status' | 'gaps'>) => standing(a.status, Math.max(0, ...a.gaps.map((g) => g.priority)));
 
 export const gapStatement = (gap: Gap) => (gap.certainty === 'unsure' ? gap.question.gap.unsure : gap.question.gap.problem);
 

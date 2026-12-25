@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { type Check, CHECKS } from '../shared/assessment/checks.ts';
-import { type Answers, evaluate, gapStatement, notAsked } from '../shared/assessment/engine.ts';
-import { AREAS, type Context, EFFORTS, type Gap, type HelpOffer, STATUS } from '../shared/assessment/types.ts';
+import { type Answers, areaStanding, evaluate, gapStatement, notAsked } from '../shared/assessment/engine.ts';
+import { AREAS, type Context, EFFORTS, type Gap, type HelpOffer } from '../shared/assessment/types.ts';
 import { plural } from '../shared/dates.ts';
 import { OFFERS } from '../shared/plans.ts';
 import { checkReport } from '../shared/reports.ts';
-import { Icon, StatusLabel } from '../ui/icons.tsx';
+import { Icon, Standing } from '../ui/icons.tsx';
 
 const HELP: Record<HelpOffer, { text: string; link: [string, string] }> = {
   essentials: { text: `${OFFERS.essentials.name} gives you a register and checklists for this, ${OFFERS.essentials.price} once.`, link: ['/pricing#essentials', 'See what it includes'] },
@@ -62,7 +62,7 @@ export function Results({ check, answers, context, change, clear }: { check: Che
       <section className="part"><div className="wrap"><h2>Area by area</h2><div className="part-body">
         <table className="cells standing">
           <thead><tr><th scope="col">Area</th><th scope="col">Status</th><th scope="col">What it’s based on</th></tr></thead>
-          <tbody>{areas.map((a) => <tr key={a.area}><th scope="row">{AREAS[a.area].label}<span className="hint">{AREAS[a.area].short}</span></th><td data-label="Status"><StatusLabel tone={a.status}>{STATUS[a.status].label}</StatusLabel></td><td data-label="Based on">{a.summary}</td></tr>)}</tbody>
+          <tbody>{areas.map((a) => <tr key={a.area}><th scope="row">{AREAS[a.area].label}<span className="hint">{AREAS[a.area].short}</span></th><td data-label="Status"><Standing of={areaStanding(a)} /></td><td data-label="Based on">{a.summary}</td></tr>)}</tbody>
         </table>
         {leftOut && <p className="quiet">{leftOut}</p>}
       </div></div></section>

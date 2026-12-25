@@ -3,11 +3,12 @@ import { Fragment, type ReactNode } from 'react';
 import { Link, Navigate, Outlet, ScrollRestoration, useLocation } from 'react-router';
 import type { Workspace } from '../shared/model.ts';
 import { waitingForYou } from '../shared/overview.ts';
-import { openTasks, URGENT } from '../shared/tasks.ts';
+import { HIGH } from '../shared/levels.ts';
+import { openTasks } from '../shared/tasks.ts';
 import { Icon } from '../ui/icons.tsx';
 import { ApiError, get } from './api.ts';
 import { Announcer } from './parts/act.tsx';
-import { Chrome, type NavItem } from './parts/chrome.tsx';
+import { Chrome, type NavGroup, type NavItem } from './parts/chrome.tsx';
 import { ConfirmIdentity } from './parts/code.tsx';
 import { CantLoad, Loading } from './parts/page.tsx';
 import { InsideProvider, type Me, signInPath, useBusiness, useInside, useMe } from './session.tsx';
@@ -38,7 +39,7 @@ function OnYourOwn({ me }: { me: Me }) {
   const you = me.user.name || me.user.email;
   return (
     <Chrome name="Your account" home="/app/personal" you={you}
-      groups={[[yours(me)], [me.staffRole ? ['/app/staff', 'Staff console'] : ['/app/start', 'Set up a business'], ['/app/settings/sign-in', 'You and signing in']]]}><Outlet /></Chrome>
+      groups={[{ items: [yours(me)] }, { items: [me.staffRole ? ['/app/staff', 'Staff console'] : ['/app/start', 'Set up a business'], ['/app/settings/sign-in', 'You and signing in']] }]}><Outlet /></Chrome>
   );
 }
 
@@ -65,14 +66,19 @@ function Frame({ children }: { children: ReactNode }) {
   const { data } = useQuery({ queryKey: ['notifications', bid], queryFn: () => get<{ notifications: { readAt: string | null }[] }>(`/b/${bid}/notifications`), staleTime: 60_000 });
   const unread = data?.notifications.filter((n) => !n.readAt).length ?? 0;
   const open = openTasks(ws);
-  const pages: NavItem[][] = can.read ? [
-    [['/app', 'Overview'], ['/app/plan', 'Action plan', open.filter((t) => t.priority >= URGENT).length, 'to do soon'], ['/app/approvals', 'Approvals', waitingForYou(ws).count, 'waiting for you']],
-    [['/app/websites', 'Websites'], ['/app/accounts', 'Accounts and services'], ['/app/protection', 'Account protection'], ['/app/credentials', 'Credentials'], ['/app/people', 'People and access'], ['/app/recovery', 'Recovery']],
-    [['/app/help', 'Professional help'], ['/app/reports', 'Reports'], ['/app/assistant', 'Assistant']],
-  ] : [[['/app/plan', 'Your tasks', open.length, 'to do']]];
+  const news: NavItem = ['/app/notifications', 'Notifications', unread, 'unread'];
+  const last: NavItem[] = [['/app/settings', 'Settings'], ...(me.staffRole ? [['/app/staff', 'Staff console'] as const] : [])];
+  // What needs doing, what we look at for them, what they've written down, and where to get help. The number beside the plan is the one its page opens with.
+  const groups: NavGroup[] = can.read ? [
+    { title: 'Today', items: [['/app', 'Overview'], ['/app/plan', 'Action plan', open.filter((t) => t.priority >= HIGH).length, 'urgent or high'], news] },
+    { title: 'Checks', items: [['/app/websites', 'Websites'], yours(me)] },
+    { title: 'Records', items: [['/app/accounts', 'Accounts and services'], ['/app/protection', 'Account protection'], ['/app/credentials', 'Credentials'], ['/app/people', 'People and access'], ['/app/approvals', 'Approvals', waitingForYou(ws).count, 'waiting for you'], ['/app/recovery', 'Recovery']] },
+    { title: 'Help and reports', items: [['/app/help', 'Professional help'], ['/app/assistant', 'Assistant'], ['/app/reports', 'Reports']] },
+    { items: last },
+  ] : [{ items: [['/app/plan', 'Your tasks', open.length, 'to do'], news] }, { items: [yours(me), ...last] }];
   return (
     <Chrome name={ws.business.name} home="/app" you={me.user.name || me.user.email}
-      groups={[[['/app/notifications', 'Notifications', unread, 'unread']], ...pages, [yours(me), ['/app/settings', 'Settings'], ...(me.staffRole ? [['/app/staff', 'Staff console'] as const] : [])]]}
+      groups={groups}
       bell={<Link className="icon-button" to="/app/notifications" aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}><Icon name="bell" size={22} />{unread > 0 && <span className="dot" />}</Link>}
       switcher={me.businesses.length > 1 && <label className="switch"><span className="sr">Business</span><select value={bid} onChange={(e) => switchTo(e.target.value)}>{me.businesses.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>}>
       {/* Switching to another business starts its page afresh, so nothing half-typed is carried across. */}

@@ -1,16 +1,17 @@
-import { AREAS, EFFORTS, STATUS } from './assessment/types.ts';
+import { AREAS, EFFORTS, standing } from './assessment/types.ts';
 import { question } from './assessment/questions.ts';
-import { evaluate, gapStatement, notAsked, type Answers } from './assessment/engine.ts';
+import { areaStanding, evaluate, gapStatement, notAsked, type Answers } from './assessment/engine.ts';
 import type { Check } from './assessment/checks.ts';
 import type { Context } from './assessment/types.ts';
 import { CATEGORIES } from './catalogue/categories.ts';
 import { serviceById } from './catalogue/services.ts';
 import { addDays, dayOf, formatDay, formatMonth, listOf, plural } from './dates.ts';
+import { HIGH, LEVELS, levelOf } from './levels.ts';
 import {
   ACCESS_LEVELS, CRITICALITY, DECISIONS, FINDING_STATUS, PERSON_KINDS, RECOVERY, SEVERITIES, STORAGE, TWO_STEP, VERIFICATION, type Asset, type Workspace,
 } from './model.ts';
 import { READINESS, RECOVERY_AREAS, readiness, scenarioStates } from './recovery.ts';
-import { ASSET_STATE, areaStates, assetState, holder, isOpen, known, openTasks } from './tasks.ts';
+import { areaStates, assetStanding, holder, isOpen, known, openTasks } from './tasks.ts';
 import { needsDoing } from './watch/types.ts';
 
 /** A report is plain data, so the screen, the PDF and the printed page always say the same thing. */
@@ -53,7 +54,7 @@ export function checkReport(check: Check, answers: Answers, ctx: Context, date =
     id: 'action-plan', title: 'Your security action plan', subject: check.name, date,
     summary: result.gaps.length ? `You answered ${plural(result.answered, 'question')} and we found ${plural(result.gaps.length, 'thing')} to act on.` : `You answered ${plural(result.answered, 'question')} and nothing in your answers needs action.`,
     sections: [
-      { title: 'Where you stand', blocks: [table([['Area', 32], ['Status', 29], ['What we based it on', 39]], result.areas.filter((a) => a.status !== 'not_asked').map((a) => [AREAS[a.area].label, STATUS[a.status].label, a.summary]), ''), ...(leftOut ? [{ type: 'text' as const, text: leftOut }] : [])] },
+      { title: 'Where you stand', blocks: [table([['Area', 32], ['Status', 29], ['What we based it on', 39]], result.areas.filter((a) => a.status !== 'not_asked').map((a) => [AREAS[a.area].label, areaStanding(a).word, a.summary]), ''), ...(leftOut ? [{ type: 'text' as const, text: leftOut }] : [])] },
       ...(result.top.length ? [{ title: result.top.length === 1 ? 'Do this first' : `Do these ${result.top.length} first`, blocks: result.top.map(action) }] : []),
       ...(rest.length ? [{ title: 'Then work through these', blocks: rest.map(action) }] : []),
       ...(result.strengths.length ? [{ title: 'Already in place, from your answers', blocks: [{ type: 'list' as const, items: result.strengths.map((q) => q.ok) }] }] : []),
@@ -75,10 +76,11 @@ export const REGISTER_COLUMNS = [
   'Importance', 'Last access review', 'Renewal date', 'Verification', 'Status', 'Open tasks',
 ] as const;
 export function registerRows(ws: Workspace, today: string): string[][] {
+  const open = openTasks(ws);
   return byCategory(ws).map((a) => [
     a.name, serviceById(a.serviceId)?.name ?? '', CATEGORIES[a.category].label, ws.projects.find((p) => p.id === a.projectId)?.name ?? '', holder(a, ws),
     ws.people.find((p) => p.id === a.responsiblePersonId)?.name ?? '', admins(a, ws), a.recoveryContact, TWO_STEP[a.twoStep], RECOVERY[a.recovery], STORAGE[a.storage],
-    CRITICALITY[a.criticality].split(':')[0]!, a.reviewedAt?.slice(0, 10) ?? '', a.renewsOn ?? '', VERIFICATION[a.verification], ASSET_STATE[assetState(a, today)],
+    CRITICALITY[a.criticality].split(':')[0]!, a.reviewedAt?.slice(0, 10) ?? '', a.renewsOn ?? '', VERIFICATION[a.verification], assetStanding(a, open, today).word,
     String(ws.tasks.filter((t) => isOpen(t) && t.assetId === a.id).length),
   ]);
 }
@@ -94,7 +96,7 @@ export function buildReport(id: ReportId, ws: Workspace, today = dayOf(), month 
   const open = openTasks(ws);
   const actions = (list: typeof open): Block[] => list.map((t) => ({
     type: 'action', title: t.title, steps: t.steps, why: t.why,
-    meta: [t.effort && EFFORTS[t.effort], t.dueOn && `Due ${formatDay(t.dueOn)}`, t.assigneeId && `Given to ${ws.members.find((m) => m.userId === t.assigneeId)?.name ?? 'a team member'}`].filter(Boolean).join('. '),
+    meta: [t.priority >= HIGH && LEVELS[levelOf(t.priority)], t.effort && EFFORTS[t.effort], t.dueOn && `Due ${formatDay(t.dueOn)}`, t.assigneeId && `Given to ${ws.members.find((m) => m.userId === t.assigneeId)?.name ?? 'a team member'}`].filter(Boolean).join('. '),
   }));
 
   switch (id) {
@@ -103,7 +105,7 @@ export function buildReport(id: ReportId, ws: Workspace, today = dayOf(), month 
         ...head,
         summary: open.length ? `There ${open.length === 1 ? 'is' : 'are'} ${plural(open.length, 'open task')}.` : 'There are no open tasks. Keep the register up to date and this plan will tell you when something changes.',
         sections: [
-          { title: 'Where you stand', blocks: [table([['Area', 32], ['Status', 29], ['Basis', 39]], areaStates(ws, today).map((s) => [AREAS[s.area].label, STATUS[s.status].label, s.note]), '')] },
+          { title: 'Where you stand', blocks: [table([['Area', 32], ['Status', 29], ['Basis', 39]], areaStates(ws, today).map((s) => [AREAS[s.area].label, standing(s.status, s.worst).word, s.note]), '')] },
           ...(open.length ? [{ title: 'Do these first', blocks: actions(open.slice(0, 3)) }] : []),
           ...(open.length > 3 ? [{ title: 'Then work through these', blocks: actions(open.slice(3)) }] : []),
         ],

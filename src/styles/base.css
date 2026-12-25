@@ -87,6 +87,8 @@ hr { border: 0; border-top: 1px solid var(--line); }
 .link { padding: 0; border: 0; background: none; color: var(--blue); text-decoration: underline; text-underline-offset: 0.18em; cursor: pointer; }
 .link:hover { text-decoration-thickness: 2px; }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.8rem 1.2rem; }
+/* A button with its reason beside it. */
+.next-step > span { color: var(--soft); }
 /* On the board. */
 .button.is-light { background: #fff; border-color: #fff; color: var(--board); }
 .button.is-light:hover { background: #dbe7f2; border-color: #dbe7f2; }

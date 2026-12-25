@@ -1,10 +1,12 @@
 import { type FormEvent, useId, useState } from 'react';
 import { plural } from '../shared/dates.ts';
-import { type Breach, howMany, mustAct, PWNED, pwnedPage, taken, whatHappened, whatToDo, when } from '../shared/personal/breaches.ts';
+import { LEVELS } from '../shared/levels.ts';
+import { type Breach, howMany, levelOfBreach, PWNED, pwnedPage, taken, whatHappened, whatToDo, when } from '../shared/personal/breaches.ts';
 import { companyInput, type CompanyReply } from '../shared/personal/types.ts';
 import { Away } from './away.tsx';
 import { Icon, StatusLabel } from './icons.tsx';
 import { send } from './send.ts';
+import { SEVERITY_TONE } from './tones.ts';
 
 /** Their licence asks for this wherever something from their list is shown. */
 export const Credit = () => <p className="quiet">Breach data from <Away href={PWNED.url}>{PWNED.name}</Away></p>;
@@ -58,7 +60,7 @@ export function CompanySearch() {
       {answer && answer.companies.length > 0 && (
         <div className="founds is-leaks">{answer.companies.map((b, i) => (
           <details key={b.name} className="found" open={i === 0 && answer.companies.length === 1}>
-            <summary><StatusLabel tone={mustAct(b) ? 'attention' : 'unverified'}>{mustAct(b) ? 'Act on it' : 'Good to know'}</StatusLabel><span className="found-title">{b.title}, {when(b)}</span><Icon name="down" /></summary>
+            <summary><StatusLabel tone={SEVERITY_TONE[levelOfBreach(b)]}>{LEVELS[levelOfBreach(b)]}</StatusLabel><span className="found-title">{b.title}, {when(b)}</span><Icon name="down" /></summary>
             <div className="found-body"><BreachBody breach={b} /></div>
           </details>
         ))}</div>

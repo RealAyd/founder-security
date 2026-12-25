@@ -1,4 +1,4 @@
-import { AddressForm, StartScreen } from '../website/start.tsx';
+import { StartScreen } from '../website/start.tsx';
 import { Closing, Opening, type Page, Part } from './layout.tsx';
 
 /* ---------- The website check ---------- */
@@ -15,16 +15,6 @@ const websiteCheck: Page = {
     </>
   ),
 };
-
-/** On the home page. A small script takes the address across, after the # so that it isn't written down anywhere on the way. */
-export const WebsiteBox = () => (
-  <section className="site-ask">
-    <div className="wrap">
-      <div><h2>Could somebody break into your website?</h2><p>Put in its address and we’ll look at it from the outside, the way a stranger would. Open doors, things left undone, things that are broken.</p></div>
-      <div><AddressForm id="home-address" /><noscript><p>This needs JavaScript. Our <a href="/guides">guides</a> work without it.</p></noscript></div>
-    </div>
-  </section>
-);
 
 /* ---------- For anybody who finds us in their records ---------- */
 

@@ -36,7 +36,7 @@ export const headline = (problems: readonly Problem[]) => (problems.length ? `We
 /** Which of them can't wait, in a sentence. */
 export function urgency(problems: readonly Problem[]): string {
   const [today, soon] = (['critical', 'high'] as const).map((s) => problems.filter((p) => p.severity === s).length) as [number, number];
-  if (today) return `${today === 1 ? 'One of them needs' : `${today} of them need`} doing today.`;
+  if (today) return `${today === 1 ? 'One of them is' : `${today} of them are`} urgent.`;
   if (soon) return `Start with the ${soon === 1 ? 'one' : soon} marked high.`;
   return problems.length ? 'None of them is urgent.' : '';
 }

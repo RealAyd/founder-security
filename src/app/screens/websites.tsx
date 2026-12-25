@@ -181,7 +181,7 @@ function TheWebsite({ site }: { site: Website }) {
         {stopped && <div className="note is-error stack" role="alert"><p>{stopped.why.message}</p><Button look="link" onClick={() => void run(stopped.left)}>Try again</Button></div>}
         {!busy && facts.movedTo && <MovedOn from={host} to={facts.movedTo} />}
         {lost ? <p className="note is-warning">Your code isn’t on {host} any more, so we’ve stopped looking behind the last five. What we found there before is still below. {can.manage && <a href="#prove">Put your code back</a>}</p>
-          : !site.proof && !busy && (can.manage ? <p><a href="#prove">Show us it’s yours, and we’ll try the other five</a></p> : <p className="quiet">An owner or administrator can show us it’s yours, and then we’ll try the other five.</p>)}
+          : !site.proof && !busy && (can.manage ? <div className="row next-step"><a className="button" href="#prove">Show us it’s yours</a><span>Then we’ll try the other five doors.</span></div> : <p className="quiet">An owner or administrator can show us it’s yours, and then we’ll try the other five.</p>)}
       </div>
 
       {grouped(open).map((g) => (

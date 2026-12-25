@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { CATEGORY_IDS } from './catalogue/categories.ts';
 import type { Answer, AreaId, Context, Effort } from './assessment/types.ts';
+import { LEVELS } from './levels.ts';
 import type { Hacked } from './personal/breaches.ts';
 import type { PlanId } from './plans.ts';
 import type { SiteProblem, Website } from './watch/types.ts';
@@ -98,7 +99,8 @@ export const STEP_STATUS = {
   not_needed: 'Not needed',
 } as const;
 
-export const SEVERITIES = { critical: 'Critical', high: 'High', medium: 'Medium', low: 'Low' } as const;
+/** How serious a problem, a finding or an incident is. The same four words as everywhere else. */
+export const SEVERITIES = LEVELS;
 export const FINDING_STATUS = {
   confirmed: 'Finding confirmed',
   proposed: 'Correction proposed',

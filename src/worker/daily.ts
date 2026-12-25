@@ -1,6 +1,7 @@
 import { and, eq, inArray, lt, or, sql } from 'drizzle-orm';
 import { dayOf, plural } from '../shared/dates.ts';
-import { openTasks, URGENT } from '../shared/tasks.ts';
+import { pressing } from '../shared/levels.ts';
+import { openTasks } from '../shared/tasks.ts';
 import * as t from './db/schema.ts';
 import type { AppEnv } from './env.ts';
 import { connect, DAY, type Db, iso } from './lib/http.ts';
@@ -45,10 +46,10 @@ async function weekly(db: Db, businessId: string, open: ReturnType<typeof openTa
   if (!open.length) return [];
   const people = await db.select({ userId: t.users.id, email: t.users.email }).from(t.memberships).innerJoin(t.users, eq(t.users.id, t.memberships.userId))
     .where(and(eq(t.memberships.businessId, businessId), eq(t.memberships.emailReminders, true), inArray(t.memberships.role, ['owner', 'admin'])));
-  const urgent = open.filter((x) => x.priority >= URGENT).length;
+  const first = pressing(open.map((x) => x.priority));
   return people.map((p) => ({
     to: p.email, subject: `Your security plan: ${plural(open.length, 'task')} open`,
-    lines: [`You have ${plural(open.length, 'open task')}${urgent ? `, and ${urgent === 1 ? '1 is urgent' : `${urgent} are urgent`}` : ''}. Doing one this week keeps things moving.`],
+    lines: [`You have ${plural(open.length, 'open task')}${first ? `: ${first}` : ''}. Doing one this week keeps things moving.`],
     button: { label: 'Open your action plan', path: '/app/plan' }, footer: 'You can turn these reminders off in Settings.', key: `weekly:${businessId}:${p.userId}:${today}`,
   }));
 }
