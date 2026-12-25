@@ -1,6 +1,8 @@
+import { plainHost } from '../../shared/watch/address.ts';
 import { NO_LEADS, STEPS, type Facts, type Leads, type StepId, type StepResult } from '../../shared/watch/types.ts';
 import type { AppEnv } from '../env.ts';
 import { fingerprint, sameText } from '../lib/crypto.ts';
+import { Problem } from '../lib/http.ts';
 import { addresses } from './addresses.ts';
 import { data } from './data.ts';
 import { doors } from './doors.ts';
@@ -36,13 +38,31 @@ export async function runStep(env: AppEnv, { host, step, code, family = [], befo
   if (!place) return { refused: 'not_a_website' };
   let proof: 'dns' | 'page' | null = null;
   if (STEPS[step].proof) {
-    proof = await findProof(out, place, code, family);
+    ({ proof } = await findProof(out, place, code, family));
     if (!proof) return { refused: 'not_proved' };
     // Owning one page under a domain says nothing about the rest of it.
     if (step === 'addresses' && proof === 'page' && place.host !== place.domain) return { refused: 'whole_domain' };
   }
   const site: Site = { ...place, before, leads: leads ?? NO_LEADS, mark: async (secret) => (await fingerprint(env, 'website-key', `${salt}\n${secret}`)).slice(0, 12) };
   return { result: await RUN[step](out, site), proof };
+}
+
+/** Said the same way on the free page and in the app. */
+const REFUSED: Record<Extract<Ran, { refused: string }>['refused'], [status: 403 | 422, message: string]> = {
+  not_a_website: [422, 'That’s only the ending that many addresses share. Enter the whole of yours, like example.co.uk.'],
+  not_proved: [403, 'Your code isn’t on the website, so we stopped there. Put it back, then try again.'],
+  whole_domain: [403, 'The line on your page only covers that page. To look for other addresses, use the record on your domain.'],
+};
+export const refusal = (why: keyof typeof REFUSED) => new Problem(REFUSED[why][0], why, REFUSED[why][1]);
+
+/** Nobody has ever registered the name, or not any more, so somebody new to us has almost always mistyped it. */
+export function refuseTypingMistake(host: string, { problems, facts }: StepResult) {
+  if (problems.some((p) => p.rule === 'no-address') && !facts.nameservers && !facts.registrar) throw new Problem(422, 'nothing_there', `We can’t find ${host} anywhere. Check the spelling. If it used to work, your domain may have run out, so ask the company you bought it from today.`);
+}
+
+/** A Worker can't visit the address it answers at. */
+export function notOurselves(env: AppEnv, host: string) {
+  if (host === plainHost(new URL(env.APP_ORIGIN).hostname)) throw new Problem(422, 'ourselves', 'That’s our own address, and our checker can’t look at itself.');
 }
 
 /** What one step hands to the next goes through the visitor's browser, so it's signed. Nobody can swap in a different database for us to ask. */

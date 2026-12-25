@@ -18,6 +18,7 @@ import { register } from './routes/register.ts';
 import { staffRoutes } from './routes/staff.ts';
 import { askOwner, taskRoutes } from './routes/tasks.ts';
 import { invites, members, offboardings, offboardingStart, reviews } from './routes/team.ts';
+import { websiteCheck } from './routes/website-check.ts';
 
 /** Everything about one business. Nothing below runs until `member` has checked that the caller belongs to it. */
 const inside = new Hono<App>()
@@ -46,6 +47,7 @@ const api = new Hono<App>()
   .route('/stripe/webhook', stripeWebhook)
   .use(sameOriginOnly)
   .route('/', publicRoutes)
+  .route('/website-check', websiteCheck)
   .route('/auth', auth)
   .route('/me/security', identity)
   .route('/me', account)

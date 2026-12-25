@@ -1,0 +1,126 @@
+import { readFileSync } from 'node:fs';
+import type { BrowserContext, Page } from '@playwright/test';
+import { accessible, expect, fits, PHONE, press, test } from './helpers.ts';
+
+/* These look at the pretend internet in test/internet.ts. Nothing here touches a real website. */
+
+type Saved = { host: string; code: string; proof: string | null } | null;
+const saved = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('founder-security:website') ?? 'null') as Saved);
+/** What the owner does at the company that looks after their domain. */
+const addRecord = (context: BrowserContext, domain: string, value: string) => context.request.post('http://127.0.0.1:4182/add', { data: { name: `TXT _founder-security.${domain}`, value } });
+const check = async (page: Page, address: string) => { await page.getByLabel('Your website’s address').fill(address); await press(page, 'Check my website'); };
+const everySize = async (page: Page) => {
+  await accessible(page); await fits(page);
+  await page.setViewportSize(PHONE); await accessible(page); await fits(page);
+  await page.setViewportSize({ width: 320, height: 640 }); await fits(page);
+  await page.setViewportSize({ width: 1360, height: 900 });
+};
+
+test('a website is checked from the home page, shown to be theirs, and then looked at properly', async ({ page, context }) => {
+  const asked: { step?: string }[] = [];
+  page.on('request', (r) => { if (r.url().includes('/api/website-check')) asked.push(r.postDataJSON() as { step?: string }); });
+
+  await page.goto('/');
+  await check(page, 'someone@example.com');
+  await expect(page.locator('.site-ask .error')).toContainText('That’s an email address');
+  await expect(page.getByLabel('Your website’s address')).toBeFocused();
+  expect(asked).toEqual([]);
+
+  await check(page, 'https://example.com/about?from=here');
+  await expect(page.getByRole('heading', { level: 1, name: 'We found 13 things to put right' })).toBeVisible();
+  // The address they typed isn't left behind in the address bar, or in their history.
+  expect(new URL(page.url()).pathname + new URL(page.url()).hash).toBe('/website-check');
+  expect(asked.map((a) => a.step).sort()).toEqual(['front', 'records']);
+  await expect(page.locator('[data-door=waiting]')).toHaveCount(5);
+  await expect(page.getByText('Your settings file is open')).toHaveCount(0);
+  await everySize(page);
+
+  await press(page, 'Look for my code');
+  await expect(page.locator('.prove > [role=status]')).toContainText('your code isn’t there yet');
+  await page.getByText('Add a record to your domain').click();
+  await page.getByText('Ask the tool that built it', { exact: true }).click();
+  await everySize(page);
+
+  // They copy the value from the page, and add it where their domain is kept.
+  const value = await page.locator('#prove .record code', { hasText: 'founder-security=' }).innerText();
+  expect(value).toBe(`founder-security=${(await saved(page))!.code}`);
+  await addRecord(context, 'example.com', value);
+  await press(page, 'Look for my code');
+  await expect(page.getByRole('heading', { level: 1, name: 'We found 35 things to put right' })).toBeVisible();
+  await expect(page.locator('h1')).toBeFocused();
+  await expect(page.locator('[data-door=open]')).toHaveCount(6);
+  await expect(page.locator('#prove')).toHaveCount(0);
+  await expect(page.getByText('Your settings file is open to anyone: /.env')).toBeVisible();
+  await expect(page.getByText('Strangers can read your “profiles” table')).toBeVisible();
+  // It says what sort of key is showing, and never the key.
+  await expect(page.getByText('A Stripe secret key is in the code everybody can read')).toBeVisible();
+  expect(await page.content()).not.toMatch(/sk_live_51|sk-proj-|hunter22/);
+  expect(JSON.stringify(await saved(page))).not.toMatch(/sk_live_51|sk-proj-|hunter22/);
+  await everySize(page);
+
+  const [file] = await Promise.all([page.waitForEvent('download'), press(page, 'Download my results')]);
+  expect(file.suggestedFilename()).toMatch(/^website-check-\d{4}-\d\d-\d\d\.pdf$/);
+  expect(readFileSync(await file.path()).subarray(0, 5).toString()).toBe('%PDF-');
+
+  // It's still there when they come back, without looking again.
+  asked.length = 0;
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1, name: 'We found 35 things to put right' })).toBeVisible();
+  expect(asked).toEqual([]);
+  await press(page, 'Clear this and check another website');
+  await expect(page.getByLabel('Your website’s address')).toHaveValue('');
+  expect(await saved(page)).toBeNull();
+});
+
+test('the code can go in the page instead, and a borrowed address isn’t offered a record it can’t add', async ({ page }) => {
+  await page.goto('/website-check');
+  await check(page, 'tidy-tiger.lovable.app');
+  await expect(page.getByRole('heading', { level: 1, name: /^We (found|didn’t find)/ })).toBeVisible();
+  await expect(page.getByText('Add a line to your home page yourself')).toBeVisible();
+  await expect(page.getByText('Add a record to your domain')).toHaveCount(0);
+});
+
+test('a tidy website is told what that does and doesn’t mean', async ({ page }) => {
+  await page.goto('/website-check');
+  await check(page, 'example.org');
+  await expect(page.getByRole('heading', { level: 1, name: 'We didn’t find anything to put right' })).toBeVisible();
+  await expect(page.locator('[data-door=shut]')).toHaveCount(2);
+  await expect(page.getByText('Finding nothing isn’t the same as being secure')).toBeVisible();
+  await expect(page.locator('main')).not.toContainText(/you(’|')re (safe|secure)|is (safe|secure)\b/i);
+  await everySize(page);
+});
+
+test('an address that can’t be checked goes back to the box, with the reason beside it', async ({ page }) => {
+  await page.goto('/website-check');
+  const box = page.getByLabel('Your website’s address');
+  await check(page, 'exmaple.com');
+  await expect(page.locator('#address-error')).toContainText('We can’t find exmaple.com anywhere. Check the spelling.');
+  await expect(box).toBeFocused();
+  await expect(box).toHaveValue('exmaple.com');
+  await everySize(page);
+  // Somewhere inside a private network is never asked for.
+  for (const inside of ['localhost', '192.168.0.1', 'router.local']) {
+    await check(page, inside);
+    await expect(page.locator('#address-error')).toBeVisible();
+  }
+  expect(await saved(page)).toBeNull();
+
+  // The domain is there, and this part of it isn't. That's worth knowing, and may still be a slip.
+  await check(page, 'shpo.example.edu');
+  await expect(page.getByText('shpo.example.edu doesn’t lead anywhere. Is it spelled right?')).toBeVisible();
+  await everySize(page);
+  await press(page, 'Change the address');
+  await expect(box).toHaveValue('shpo.example.edu');
+});
+
+test('if we can’t be reached half way, it says so and can be picked up again', async ({ page }) => {
+  await page.goto('/website-check');
+  await page.route('**/api/website-check', (r) => (r.request().postDataJSON().step === 'front' ? r.fulfill({ status: 429, json: { error: { code: 'too_many', message: 'That’s a lot of checks from one place. Try again in an hour.' } } }) : r.continue()));
+  await check(page, 'example.com');
+  await expect(page.locator('.note.is-error')).toContainText('Try again in an hour');
+  // What did come back is still there.
+  await expect(page.getByText('Your email record tells everyone they may send as you')).toBeVisible();
+  await page.unroute('**/api/website-check');
+  await press(page, 'Try again');
+  await expect(page.getByRole('heading', { level: 1, name: 'We found 13 things to put right' })).toBeVisible();
+});

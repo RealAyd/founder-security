@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { OFFERS } from '../../src/shared/plans.ts';
 import { PAGES, renderSite } from '../../src/site/render.tsx';
 
-const assets = Object.fromEntries(['site', 'check', 'app'].map((n) => [n, { js: [`/assets/${n}.js`], css: ['/assets/site.css'], fonts: [] }]));
+const assets = Object.fromEntries(['site', 'check', 'website', 'app'].map((n) => [n, { js: [`/assets/${n}.js`], css: ['/assets/site.css'], fonts: [] }]));
 const files = renderSite({ assets, origin: 'https://site.example', indexable: true });
 const pages = files.filter((f) => f.file.endsWith('.html'));
 const byPath = new Map(pages.map((p) => [p.path, p.html]));
@@ -69,7 +69,7 @@ describe('the public website', () => {
   });
 
   it('loads nothing from anyone else', () => {
-    for (const dir of ['src/site', 'src/check', 'src/ui', 'src/styles', 'src/app']) for (const f of readdirSync(dir, { recursive: true, encoding: 'utf8' })) {
+    for (const dir of ['src/site', 'src/check', 'src/website', 'src/ui', 'src/styles', 'src/app']) for (const f of readdirSync(dir, { recursive: true, encoding: 'utf8' })) {
       if (!/\.(tsx?|css)$/.test(f)) continue;
       expect(readFileSync(`${dir}/${f}`, 'utf8'), f).not.toMatch(/fonts\.googleapis|googletagmanager|cdn\.|unpkg|jsdelivr|plausible|posthog|segment\.com|dangerouslySetInnerHTML|innerHTML/);
     }

@@ -18,3 +18,17 @@ SESSION_SECRET=
 
 # Comma-separated emails that become staff administrators at first sign-in.
 # STAFF_EMAILS=
+
+# Says which hacked companies held somebody's email address, in the personal check
+# (https://haveibeenpwned.com/API/Key). Without it, the personal check says that part isn't switched on.
+# HIBP_API_KEY=
+
+# Lets the website check read the public list of certificates more than a few times
+# an hour (https://sslmate.com/account/api_credentials, free to start).
+# CERTSPOTTER_API_KEY=
+
+# For trying the website check without touching anybody's website. Every request it
+# makes goes to a pretend internet on this computer instead. Start that with:
+#   node -e "import('./test/e2e/outside.mjs').then((m) => m.pretendOutside(4183))"
+# then check example.com (everything wrong) or example.org (nothing wrong).
+# OUTSIDE=http://127.0.0.1:4183

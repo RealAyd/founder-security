@@ -1,11 +1,12 @@
 import '../styles/site.css';
 import { RACK_QUESTIONS } from '../shared/assessment/checks.ts';
 import type { Answer } from '../shared/assessment/types.ts';
+import { readAddress } from '../shared/watch/address.ts';
 import { readSaved, save } from '../ui/saved-check.ts';
 
 /*
  * The website is plain HTML. This adds the few things that need a script:
- * the key rack on the home page, the contact form and the sample PDF.
+ * the key rack and the address box on the home page, the contact form and the sample PDF.
  */
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T | null;
 
@@ -54,6 +55,23 @@ if (rack) {
     show();
   });
   rack.addEventListener('submit', (e) => e.preventDefault());
+}
+
+/* ---------- The box for a website's address ---------- */
+
+const ask = byId<HTMLFormElement>('home-address-form');
+if (ask) {
+  const box = byId<HTMLInputElement>('home-address')!;
+  const error = byId('home-address-error')!;
+  ask.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const read = readAddress(box.value);
+    const problem = 'problem' in read ? read.problem : '';
+    error.textContent = problem;
+    error.hidden = !problem;
+    if (problem) { box.setAttribute('aria-invalid', 'true'); box.focus(); return; }
+    location.href = `/website-check#${encodeURIComponent((read as { host: string }).host)}`;
+  });
 }
 
 /* ---------- Menu on a phone ---------- */

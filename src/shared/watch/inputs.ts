@@ -1,0 +1,21 @@
+import { z } from 'zod';
+import { readAddress } from './address.ts';
+import { STEP_IDS, type StepId } from './types.ts';
+
+export const websiteAddress = z.string().max(500, 'That’s too long to be a web address.').transform((typed, c) => {
+  const read = readAddress(typed);
+  if ('host' in read) return read.host;
+  c.addIssue({ code: 'custom', message: read.problem });
+  return z.NEVER;
+});
+
+/** A random word kept in the visitor's own browser. Their code is worked out from it, so only they can use that code. */
+export const VISITOR = /^[0-9a-v]{24}$/;
+export const newVisitor = () => [...crypto.getRandomValues(new Uint8Array(24))].map((b) => (b % 32).toString(32)).join('');
+
+export const websiteProofInput = z.object({ address: websiteAddress, visitor: z.string().regex(VISITOR, 'Reload the page and try again.') });
+export const websiteStepInput = websiteProofInput.extend({
+  step: z.enum(STEP_IDS as [StepId, ...StepId[]]),
+  /** What an earlier step learned about where the data is kept, signed by us. */
+  sealed: z.string().max(20_000).optional(),
+});

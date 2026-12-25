@@ -1,9 +1,9 @@
-import { FILE, RECORD, recordValue, TAG } from '../../shared/watch/proof.ts';
+import { type Clue, FILE, RECORD, recordValue, TAG } from '../../shared/watch/proof.ts';
 import type { AppEnv } from '../env.ts';
 import { fingerprint } from '../lib/crypto.ts';
 import type { Outside } from './outside.ts';
 import { readPage } from './page.ts';
-import { home, isPage, sameSite, type Site } from './site.ts';
+import { home, isPage, sameSite, type Site, turnedAway } from './site.ts';
 
 /**
  * The code that proves a website belongs to whoever is asking. It's worked out from the website and from a
@@ -12,22 +12,36 @@ import { home, isPage, sameSite, type Site } from './site.ts';
  */
 export const proofCode = async (env: AppEnv, host: string, who: string) => `fs-${(await fingerprint(env, 'website-proof', `${host}\n${who}`)).slice(0, 20)}`;
 
+export type Looked = { proof: 'dns' | 'page' | null; /** The likeliest reason, when it wasn't there. */ clue: Clue };
+
 /**
  * Looks for the code in the three places it can be. `family` holds the codes of the same business's other
  * websites on this domain: a record for the whole domain counts for every address under it.
  */
-export async function findProof(out: Outside, site: Pick<Site, 'host' | 'domain' | 'borrowed'>, code: string, family: string[] = []): Promise<'dns' | 'page' | null> {
+export async function findProof(out: Outside, site: Pick<Site, 'host' | 'domain' | 'borrowed'>, code: string, family: string[] = []): Promise<Looked> {
   const wanted = [code, ...family].map(recordValue);
+  let clue: Clue = 'nothing';
   if (!site.borrowed) {
     const { answers } = await out.name(`${RECORD}.${site.domain}`, 'TXT');
-    if (answers.some((a) => wanted.includes(a.trim()))) return 'dns';
+    if (answers.some((a) => wanted.includes(a.trim()))) return { proof: 'dns', clue };
+    if (answers.length) clue = 'other_code';
   }
   const stay = sameSite(site.host);
   const file = await out.visit(`https://${site.host}${FILE}`, { stay, read: 400 });
-  if (file.reply?.status === 200 && !file.left && !isPage(file.reply) && file.reply.body.split(/\s+/).includes(code)) return 'page';
+  if (file.reply?.status === 200 && !file.left && !isPage(file.reply)) {
+    if (file.reply.body.split(/\s+/).includes(code)) return { proof: 'page', clue };
+    clue = 'other_code';
+  }
   const front = await home(out, { ...site, mark: async () => '' }, 60_000);
-  if (front.reply?.status !== 200 || front.left) return null;
+  const nothing = (why: Clue): Looked => ({ proof: null, clue: clue === 'nothing' ? why : clue });
+  if (front.left) return nothing('moved');
+  if (!front.reply) return nothing('silent');
+  if (turnedAway(front.reply)) return nothing('turned_away');
+  if (front.reply.status !== 200) return nothing('silent');
   // Only the part of the page its owner writes. Further down there can be things that visitors have posted.
   const head = front.reply.body.split(/<\/head\s*>|<body[\s>]/i)[0]!;
-  return readPage(head).tags.some((t) => t.name === 'meta' && t.at.name === TAG && t.at.content === code) ? 'page' : null;
+  const tags = readPage(head).tags.filter((t) => t.name === 'meta' && t.at.name === TAG);
+  if (tags.some((t) => t.at.content === code)) return { proof: 'page', clue };
+  if (tags.length) clue = 'other_code';
+  return nothing(front.reply.body.includes(code) ? 'too_low' : 'nothing');
 }

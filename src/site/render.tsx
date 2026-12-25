@@ -7,11 +7,12 @@ import { Frame, type Page } from './layout.tsx';
 import { learn } from './learn.tsx';
 import { services } from './services.tsx';
 import { trust } from './trust.tsx';
+import { websitePages } from './website.tsx';
 
 type Assets = { js: string[]; css: string[]; fonts?: string[] };
 type Options = { assets: Record<string, Assets>; origin: string; indexable: boolean };
 
-export const PAGES: Page[] = [home, ...services, ...trust, ...learn];
+export const PAGES: Page[] = [home, ...websitePages, ...services, ...trust, ...learn];
 
 const appShell: Page = {
   path: '/app-shell', title: 'Your account', description: 'Sign in to your account.', entry: 'app', hidden: true, bare: true,

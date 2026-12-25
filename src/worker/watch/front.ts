@@ -33,6 +33,8 @@ export async function front(out: Outside, site: Site, today = dayOf()): Promise<
     if (why === 'certificate') n.problem('bad-certificate');
     else if (plain.reply && plain.reply.url.protocol === 'http:' && !plain.left) n.looked('site-down').problem('no-https');
     else if (plain.left) return movedTo(n, plain.left).result();
+    // The name leads nowhere. The check on the domain says so, and once is enough.
+    else if (why === 'address') return n.missed('There’s nothing at this address to look at.', true).result();
     else return n.problem('site-down').result();
     if (plain.reply && plain.reply.status === 200) await read(n, out, plain.reply, today);
     return n.result();

@@ -12,3 +12,16 @@ export const PROOFS = {
   dns: { label: 'A record on your domain', covers: 'Your whole domain, and every address under it' },
   page: { label: 'A line in your home page', covers: 'This website only' },
 } as const;
+
+/** Why we couldn't find it, as closely as we can tell. */
+const CLUES = {
+  nothing: 'We looked in every place it could be, and your code isn’t there yet. If you’ve only just added it, wait a few minutes and try again. A new record can take up to an hour to reach everybody.',
+  other_code: 'We found a code, but it isn’t this one. Copy this one again, and put it in place of the one that’s there.',
+  too_low: 'The line is on your home page, but it isn’t inside the <head>. We only look there, because visitors can sometimes write further down. Move it up, then try again.',
+  turned_away: 'Your website turned our checker away, so we couldn’t read your home page.',
+  moved: 'This address only sends people somewhere else. Check the address your website really lives at.',
+  silent: 'Your website didn’t answer us, so we couldn’t read your home page.',
+} as const;
+export type Clue = keyof typeof CLUES;
+/** An address that belongs to somebody else has no records of its own to use instead. */
+export const clueWords = (clue: Clue, borrowed: boolean) => (borrowed || !['turned_away', 'silent'].includes(clue) ? CLUES[clue] : `${CLUES[clue]} Use the record on your domain instead.`);

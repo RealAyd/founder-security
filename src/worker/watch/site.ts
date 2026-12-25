@@ -2,8 +2,8 @@ import { parse } from 'tldts';
 import { plainHost } from '../../shared/watch/address.ts';
 import type { RuleId } from '../../shared/watch/rules.ts';
 import type { Facts, Found, Leads, Problem, Severity, StepId, StepResult } from '../../shared/watch/types.ts';
+import { together } from '../../shared/watch/results.ts';
 import { RULES } from '../../shared/watch/rules.ts';
-import { together } from './known.ts';
 import type { Outside, Outcome, Reply } from './outside.ts';
 
 export type Site = {

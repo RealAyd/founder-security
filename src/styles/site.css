@@ -257,12 +257,48 @@ progress::-moz-progress-bar { background: var(--blue); }
 @media (max-width: 40rem) { .tops .gap { padding-left: 0; } .gap-facts > div { grid-template-columns: minmax(0, 1fr); } }
 .ways { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2.4rem 3rem; list-style: none; }
 .ways li { display: grid; gap: 0.7rem; align-content: start; justify-items: start; padding-top: 1.1rem; border-top: 0.35rem solid var(--rail); }
+/* With an odd number, the first one is the one we'd choose, so it takes the whole row. */
+.ways li:first-child:nth-last-child(odd) { grid-column: 1 / -1; }
 .ways h3 { font-size: 1.2rem; }
 @media (max-width: 44rem) { .ways { grid-template-columns: minmax(0, 1fr); } }
 .folds .gap { padding-bottom: 1.6rem; }
 
 
+/* ---------- The website check ---------- */
+.address { display: grid; gap: 0.6rem; width: 100%; }
+.address > label { font-weight: 650; }
+.address-row { display: flex; gap: 0.7rem; }
+.address .input { flex: 1 1 auto; min-width: 0; min-height: 3.5rem; padding-inline: 1.1rem; font-size: 1.25rem; }
+.address .button { flex: none; }
+.address .quiet { max-width: 60ch; }
+@media (max-width: 36rem) { .address-row { flex-direction: column; } .address .input { flex: none; } }
+.site-top .address { max-width: 46rem; }
+.site-top .wrap { padding-bottom: clamp(2.2rem, 1.6rem + 2vw, 3.6rem); }
+.site-top .note { display: grid; gap: 0.3rem; justify-items: start; }
+.terrace { display: grid; grid-template: auto auto / 2fr 5fr; gap: 1rem 2.4rem; width: 100%; margin-top: 1.4rem; }
+.terrace section { display: grid; grid-row: span 2; grid-template-rows: subgrid; }
+.terrace h2 { align-self: end; font: 650 1rem/1.35 var(--sans); letter-spacing: 0; color: var(--soft); }
+@media (max-width: 52rem) { .terrace { display: grid; grid-template: none / minmax(0, 1fr); gap: 1.8rem; } .terrace section { grid-row: auto; grid-template-rows: none; gap: 1rem; } }
+
+.site-ask { background: var(--board); color: #fff; }
+.site-ask .wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 2rem 5rem; align-items: center; padding-block: clamp(3rem, 2rem + 3.6vw, 5.2rem); }
+.site-ask .wrap > div { display: grid; gap: 0.9rem; }
+.site-ask h2 { font-size: clamp(1.8rem, 1.25rem + 2vw, 2.7rem); line-height: 1.12; }
+.site-ask .input { color: var(--ink); }
+.site-ask .button { background: #fff; border-color: #fff; color: var(--board); }
+.site-ask .button:hover { background: #dbe7f2; border-color: #dbe7f2; }
+.site-ask .quiet { color: #c5d6e6; }
+.site-ask .error { color: #ffc9c3; }
+@media (max-width: 58rem) { .site-ask .wrap { grid-template-columns: minmax(0, 1fr); } }
+
+.part .wrap > div:first-child:not(.part-body) { display: grid; gap: 0.7rem; align-content: start; }
+.part.is-board { background: var(--board); color: #fff; }
+/* The ways to prove it are on paper, laid on the board. */
+.is-board .part-body { padding: clamp(1.3rem, 0.8rem + 1.6vw, 2.2rem); background: #fff; color: var(--ink); }
+.lines { overflow-x: auto; margin: 0; padding: 0.9rem 1.1rem; background: #fff; border-left: 4px solid var(--rail); font: 500 0.975rem/1.6 ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace; }
+
 @media print {
+  .found-body { display: grid !important; }
   .site-head, .site-foot, .closing, .more-checks { display: none; }
   .opening, .part.is-tint { background: none; }
   .part .wrap, .opening .wrap { padding-block: 0.8rem; }

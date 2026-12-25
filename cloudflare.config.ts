@@ -22,7 +22,8 @@ export default defineConfig(({ mode }) => {
     worker: {
       name: staging ? 'founder-security-staging' : 'founder-security',
       compatibilityDate: '2026-12-17',
-      compatibilityFlags: ['nodejs_compat'],
+      // The second one sends the website check in by a website's front door, like any visitor, even for one kept in the same Cloudflare account.
+      compatibilityFlags: ['nodejs_compat', 'global_fetch_strictly_public'],
       entrypoint,
       // Your own domain is connected when you deploy, and the workers.dev address is then switched off, so there's only one way in.
       ...(host.endsWith('.workers.dev') ? { workersDev: true } : host ? { domains: [host], workersDev: false } : {}),

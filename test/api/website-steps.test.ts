@@ -80,6 +80,10 @@ describe('the home page', () => {
   });
   it('tells a website that’s down from one that’s unprotected, and from one whose certificate has run out', async () => {
     expect(rules(await look('down.example.edu', 'front'))).toEqual(['site-down']);
+    // A name that leads nowhere is one problem, and the check on the domain has it.
+    const nowhere = await look('nobody-has-this.example.edu', 'front');
+    expect([rules(nowhere), nowhere.outcome, nowhere.checked]).toEqual([[], 'couldnt', []]);
+    expect(rules(await look('nobody-has-this.example.edu', 'records'))).toContain('no-address');
     expect(rules(await look('plain.example.edu', 'front'))).toContain('no-https');
     expect(rules(await look('expired.example.edu', 'front'))).toContain('bad-certificate');
   });

@@ -131,11 +131,3 @@ export function fromRegistrar(name: string): Found {
   const short = name.replace(/\[tag.*?\]/i, '').replace(/,?\s*\b(?:inc|llc|ltd|limited|gmbh|sas|ug|bv|corp|co)\b\.?.*$/i, '').trim();
   return { id: null, name: (short || name).slice(0, 60), category: 'domain', how: 'registrar' };
 }
-
-/** One line for each service, keeping the first and strongest reason we had for naming it. */
-const STRENGTH: How[] = ['registrar', 'mail', 'serves', 'records', 'code', 'page', 'named', 'link'];
-export function together(...lists: Found[][]): Found[] {
-  const kept = new Map<string, Found>();
-  for (const f of lists.flat().sort((a, b) => STRENGTH.indexOf(a.how) - STRENGTH.indexOf(b.how))) { const key = f.id ?? f.name.toLowerCase(); if (!kept.has(key)) kept.set(key, f); }
-  return [...kept.values()].slice(0, 60);
-}

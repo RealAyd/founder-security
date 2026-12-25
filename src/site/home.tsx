@@ -7,6 +7,7 @@ import { Icon } from '../ui/icons.tsx';
 import { Rack } from '../ui/rack.tsx';
 import { ReportBlock } from '../ui/report.tsx';
 import { Closing, type Page, PRIMARY } from './layout.tsx';
+import { WebsiteBox } from './website.tsx';
 
 const KEYS: { id: keyof typeof RACK_QUESTIONS; label: string }[] = [
   { id: 'domain', label: 'Domain' }, { id: 'hosting', label: 'Hosting' }, { id: 'code', label: 'Source code' },
@@ -152,7 +153,7 @@ export const home: Page = {
   description: 'Find out whether you control your applications, accounts, customer information and business credentials. Get a personal security plan in under three minutes, free.',
   body: (
     <>
-      <Hero /><Story /><Excerpt /><Stages /><Never /><Checks /><Prices />
+      <Hero /><WebsiteBox /><Story /><Excerpt /><Stages /><Never /><Checks /><Prices />
       <Closing title="If your laptop disappeared today, could you recover everything?" text="Three minutes will tell you where to start." />
     </>
   ),
