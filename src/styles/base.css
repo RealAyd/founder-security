@@ -50,6 +50,8 @@ h1, h2, h3 { text-wrap: balance; }
 h1, h2 { font-family: var(--serif); font-weight: 600; letter-spacing: -0.012em; }
 h3, h4 { font-weight: 700; line-height: 1.35; }
 p, li, dd { text-wrap: pretty; }
+/* A long email address or name breaks, so that it can't push the page sideways on a phone. */
+:where(p, h1, h2, h3, h4, li, dt, dd, .button, .back) { overflow-wrap: anywhere; }
 hr { border: 0; border-top: 1px solid var(--line); }
 :focus-visible { outline: 3px solid #1c6dd0; outline-offset: 3px; border-radius: 2px; }
 [hidden] { display: none !important; }
@@ -326,7 +328,7 @@ hr { border: 0; border-top: 1px solid var(--line); }
 
 /* ---------- What a website check found ---------- */
 .founds { --status: 6.6rem; border-bottom: 1px solid var(--line); }
-.founds.is-leaks { --status: 7.9rem; }
+.founds.is-leaks { --status: 8.6rem; }
 .found { border-top: 1px solid var(--line); }
 .found summary { display: grid; grid-template-columns: var(--status) minmax(0, 1fr) auto; gap: 0.2rem 1rem; align-items: baseline; padding: 0.95rem 0; line-height: 1.4; cursor: pointer; list-style: none; }
 .found summary::-webkit-details-marker { display: none; }

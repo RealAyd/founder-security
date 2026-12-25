@@ -10,8 +10,8 @@ const websiteCheck: Page = {
   entry: 'website',
   body: (
     <>
-      <div id="website"><StartScreen /></div>
       <noscript><div className="wrap"><p className="note">The website check needs JavaScript. Our <a href="/guides">guides</a> work without it.</p></div></noscript>
+      <div id="website"><StartScreen /></div>
     </>
   ),
 };
@@ -21,7 +21,7 @@ export const WebsiteBox = () => (
   <section className="site-ask">
     <div className="wrap">
       <div><h2>Could somebody break into your website?</h2><p>Put in its address and we’ll look at it from the outside, the way a stranger would. Open doors, things left undone, things that are broken.</p></div>
-      <AddressForm id="home-address" />
+      <div><AddressForm id="home-address" /><noscript><p>This needs JavaScript. Our <a href="/guides">guides</a> work without it.</p></noscript></div>
     </div>
   </section>
 );

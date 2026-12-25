@@ -7,6 +7,8 @@ const ticks = (page: Page) => page.evaluate(() => localStorage.getItem('founder-
 const drawn = (page: Page, label: string) => page.locator('.window', { hasText: label }).getAttribute('data-drawn');
 const open = (page: Page, title: string) => page.locator('summary', { hasText: title }).click();
 const tick = (page: Page, title: string) => page.getByRole('checkbox', { name: `Done: ${title}` });
+/** The page is there to read before its script has arrived. A press before then does nothing, so these wait as a person would. */
+const ready = (page: Page) => expect(tick(page, 'Use a passkey wherever you’re offered one')).toBeEnabled();
 
 test('what somebody types about themselves writes searches and a letter, and never leaves the page', async ({ page }) => {
   const sent: string[] = [];
@@ -15,6 +17,7 @@ test('what somebody types about themselves writes searches and a letter, and nev
   await page.goto('/');
   await page.getByRole('link', { name: 'Start my personal check' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'What could a stranger find out about me?' })).toBeVisible();
+  await ready(page);
   await page.locator('#who').fill('Zephyrine Quill');
   await press(page, 'Look myself up');
   await expect(page.locator('#step-search > summary')).toBeFocused();

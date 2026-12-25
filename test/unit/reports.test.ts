@@ -4,6 +4,7 @@ import { addDays } from '../../src/shared/dates.ts';
 import { answerIntent, assistantView, INTENTS, readReply } from '../../src/shared/assistant.ts';
 import { buildReport, checkReport, REGISTER_COLUMNS, registerRows, REPORTS, toCsv, type ReportId } from '../../src/shared/reports.ts';
 import { findSecrets } from '../../src/shared/secret-guard.ts';
+import { deriveTasks } from '../../src/shared/tasks.ts';
 import { emptyWorkspace, sampleWorkspace, today } from './helpers.ts';
 
 const ids = Object.keys(REPORTS) as ReportId[];
@@ -99,6 +100,20 @@ describe('what an AI model may see', () => {
     const ws = sampleWorkspace();
     expect(assistantView(ws, today, true).lines.join('\n')).toContain('Supabase');
     expect(assistantView(ws, today, false).lines.join('\n')).not.toMatch(/Supabase|Stripe|GitHub|Vercel|Google Workspace account/);
+  });
+  it('knows that a website needs something doing, and not which website or what', () => {
+    const at = `${today}T09:00:00.000Z`;
+    const ws = sampleWorkspace();
+    ws.websites = [{ id: 'web_1', host: 'shop.larkrise.example', domain: 'larkrise.example', borrowed: false, code: 'fs-1', proof: 'dns', provedAt: at, steps: { doors: { at, outcome: 'done', notes: [] } }, found: [{ id: 'supabase', name: 'Supabase', category: 'database', how: 'code' }], addresses: [{ name: 'old.larkrise.example', state: 'open' }], facts: {}, watch: true, createdAt: at }];
+    ws.problems = [{ id: 'prb_1', websiteId: 'web_1', rule: 'open-file', key: '/.env', severity: 'critical', place: '/.env', more: ['settings'], firstSeenAt: at, lastSeenAt: at, fixedAt: null, acceptedAt: null, acceptedBy: null, acceptedNote: '' }];
+    const job = deriveTasks(ws, today).find((t) => t.key === 'problem:prb_1')!;
+    ws.tasks = [{ ...ws.tasks[0]!, id: 'tsk_1', ruleKey: job.key, title: job.title, why: job.why, steps: job.steps, priority: job.priority, assetId: null, personId: null, link: job.link, status: 'open' }];
+    const view = assistantView(ws, today, true);
+    const text = view.lines.join('\n');
+    expect(text).toContain('[T1] open task: put right something our checker saw on one of their websites; urgent.');
+    expect(text).toContain('Websites our checker looks at from outside: 1. Things it saw that nobody has dealt with yet: 1.');
+    expect(text).not.toMatch(/larkrise|\.env|settings file|open-file/i);
+    expect(view.refs.T1!.label).toBe(job.title);
   });
   it('contains nothing the secret guard would stop', () => {
     expect(findSecrets(assistantView(sampleWorkspace(), today, true).lines.join('\n'))).toEqual([]);

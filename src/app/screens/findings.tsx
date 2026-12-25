@@ -45,7 +45,7 @@ export function Findings() {
     <Page title="Review findings" tabs={<HelpTabs />} intro={<p>What a person found when they examined your application, and how far each fix has got.</p>}>
       {!ws.findings.length && (
         <Empty title="No findings" action={can.manage && <Go to="/app/help/new?kind=review">Ask for a review</Go>}>
-          Findings only come from a review by a person. We don’t scan your application, so an empty list here doesn’t mean it’s secure.
+          Findings only come from a review by a person. {can.read && 'What we can see from outside is under Websites. '}An empty list here doesn’t mean your application’s secure.
         </Empty>
       )}
       {open.length > 0 && <Sect wide title="To fix"><FindingsTable findings={open} /></Sect>}

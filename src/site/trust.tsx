@@ -23,20 +23,37 @@ const protect: Page = {
       </Part>
       <Part title="What we do hold" tint>
         <p>The names of your accounts, who holds them and how they’re protected. The people you add. Your answers, tasks, notes and approvals. The findings from any review you ask for.</p>
+        <p>If you ask us to watch your website: its address, what we found wrong with it, and which companies it relies on. If you use the personal check in the app: the email addresses you’ve added, and which hacked companies had them.</p>
         <p>None of that opens anything. It would still help somebody who wanted to get in, so we treat it as sensitive.</p>
         <Pairs rows={[
           ['Where it’s kept', 'In a database in the European Union. It’s encrypted while it’s stored and while it travels.'],
           ['Taking a copy', 'Download everything whenever you like, from Settings.'],
-          ['Deleting it', 'Delete your business and its records go at once. Copies in our database backups are gone within 30 days. Tax law makes us keep a note of anything you bought, without your name.'],
+          ['Deleting it', 'Delete your business and its records go at once. Delete your account and your personal check goes with it. Copies in our database backups are gone within 30 days. Tax law makes us keep a note of anything you bought, without your name.'],
           ['Files', 'We don’t accept uploads, so a document full of passwords can’t end up here by accident.'],
         ]} />
       </Part>
       <Part title="Who can see it">
         <p>The people you invite, as far as the role you give them allows:</p>
         <Pairs rows={Object.values(ROLES).map((r) => [r.label, `${r.can}.`])} />
+        <p>Your personal check isn’t part of any business. Nobody you work with can see it, and it isn’t shown to our team.</p>
         <h3>Our own team</h3>
         <p>Nobody here can open your register unless you allow it. You choose one, three or seven days and say what it’s for. Each time somebody looks, it’s written in your own record before anything is shown to them. You can end it at any moment.</p>
         <p>If you ask us for help or a review, our team can see that request and your messages. What a review finds is only for our reviewers and administrators, unless you’ve let our support team look at your records. None of them can see the rest without that.</p>
+      </Part>
+      <Part title="When we look at a website" tint>
+        <p>Anybody can ask us what a visitor to a website already sees. We only go further once our code is on it, which shows that it’s theirs, and we check that it’s still there every time.</p>
+        <List items={[
+          'We only look. We don’t sign in, guess a password, send a form or change anything.',
+          'If a private file is open, we read just enough to be sure it’s real, and keep none of what it says.',
+          'If there’s a key in your code, we tell you what kind it is and which file it’s in. We never keep it, show it or try it.',
+          'If your database would show customers’ records to a stranger, we tell you which list. We don’t read the records.',
+        ]} />
+        <p>Without an account, we keep nothing about the website. <a href="/our-checker">More about our checker</a></p>
+      </Part>
+      <Part title="When you look yourself up">
+        <p>You can only look up yourself. We don’t look into an email address until you’ve shown it’s yours, so nobody can use this to look into you.</p>
+        <p>We ask two others about it. The address goes to Have I Been Pwned, which knows which companies have been hacked and whose addresses they held. A scrambled form of it goes to Gravatar, which many websites use for profile pictures. We find out which company was hacked and what kind of thing was taken, never what was taken from you.</p>
+        <p>Whatever else you type, such as your name or where you’ve lived, stays on your screen. There’s no search by face, and no box for a date of birth, a password or a card.</p>
       </Part>
       <Part title="Signing in" tint>
         <p>There’s no password to steal. You sign in with a passkey, which can’t be guessed or phished, or with a code we send to your email.</p>
@@ -50,7 +67,7 @@ const protect: Page = {
       </Part>
       <Part title="The AI assistant">
         <p>It explains and suggests. It can’t open, change, send or approve anything, because it has no tools to do that with.</p>
-        <p>It’s given the shape of your register: how many accounts, of what kind, and what’s missing. It isn’t given the names of your accounts, people, credentials or findings. What you type to it is sent, so leave names and secrets out.</p>
+        <p>It’s given the shape of your register: how many accounts, of what kind, and what’s missing. It isn’t given the names of your accounts, people, credentials, websites or findings, or anything from your personal check. What you type to it is sent, so leave names and secrets out.</p>
         <p>The assistant runs on Claude, made by Anthropic. Under its business terms Anthropic can’t train its models on what’s sent. It normally deletes it within 30 days, and may keep anything that breaks its usage rules for longer. We don’t keep your conversations at all.</p>
       </Part>
       <Part title="What isn’t here" tint>
@@ -64,7 +81,7 @@ const protect: Page = {
         <p>{brand.independentReview || 'Independent security professionals haven’t tested this service yet. When they have, we’ll say here who they were and when they did it.'}</p>
         <p>If you’ve found a weakness, <a href="/security">please tell us</a>.</p>
       </Part>
-      <Closing title="See what it’s like without giving us anything" text="The free check runs in your browser. Your answers aren’t sent to us." />
+      <Closing title="See what it’s like without giving us anything" text="The questions run in your browser. Your answers aren’t sent to us." />
     </>
   ),
 };
@@ -167,14 +184,17 @@ const Us = ({ start }: { start?: boolean }) => <>{brand.legal.company || `${star
 const Contact = () => <Address email={brand.email.contact} fallback={<a href="/contact?about=question">the contact form</a>} />;
 
 const COLLECT: { what: string; why: string; basis: string; keep: string }[] = [
-  { what: 'Your answers to the free checks', why: 'To show you your results', basis: 'We don’t receive them', keep: 'They stay in your browser until you clear them' },
+  { what: 'Your answers to the free questions, and what you type into the free personal check', why: 'To show you your results', basis: 'We don’t receive them', keep: 'Your answers, and the steps you’ve ticked, stay in your browser until you clear them. What you type about yourself isn’t saved at all' },
+  { what: 'The address of a website you check without an account', why: 'To look at it and show you what we found', basis: 'Our legitimate interest in doing what you’ve asked', keep: 'We don’t keep it. The results stay in your browser until you clear them' },
   { what: 'What you send through the contact form', why: 'To reply to you', basis: 'Our legitimate interest in answering you', keep: '12 months' },
   { what: 'Your name, email address, passkeys and the devices you’re signed in on', why: 'To give you an account and keep it safe', basis: 'Our contract with you', keep: 'Until you delete your account. A business keeps your name in its own record of what you did there' },
   { what: 'What you record about your business', why: 'To give you your register, plan and reports', basis: 'Our contract with you', keep: 'Until you delete the business' },
+  { what: 'What we find when we look at your websites each day', why: 'To show you what to put right, and tell you when something changes', basis: 'Our contract with you', keep: 'Until you remove the website or delete the business. Anything you’ve put right goes after six months' },
+  { what: 'Email addresses you ask us to look up, which hacked companies had them, what kinds of thing their public profiles show, and the steps you’ve ticked', why: 'To show you what’s known about you, and look again each week', basis: 'Our contract with you', keep: 'Until you take the address off or delete your account' },
   { what: 'Requests for help, messages and review findings', why: 'To do the work you’ve asked for', basis: 'Our contract with you', keep: 'Until you delete the business' },
   { what: 'What you’ve bought and when', why: 'To give you what you paid for and keep proper accounts', basis: 'Our contract with you, and tax law', keep: 'Usually six years, in our accounts and with our payment provider' },
   { what: 'What you ask the AI assistant', why: 'To answer you', basis: 'Our contract with you', keep: 'We don’t keep it. Our AI provider normally deletes it within 30 days' },
-  { what: 'A scrambled form of your network address', why: 'To stop people guessing codes or flooding the contact form', basis: 'Our legitimate interest in keeping the service safe', keep: 'Up to two days' },
+  { what: 'Scrambled forms of your network address, your email address and the address of a website you check', why: 'To stop people guessing codes, flooding the contact form or using our checker to bother somebody', basis: 'Our legitimate interest in keeping the service safe', keep: 'Up to two days' },
   { what: 'Records of errors, without anything you’ve typed', why: 'To find and fix faults', basis: 'Our legitimate interest in keeping the service working', keep: 'Up to one week' },
 ];
 const SUPPLIERS: { who: string; does: string; sees: string }[] = [
@@ -182,6 +202,9 @@ const SUPPLIERS: { who: string; does: string; sees: string }[] = [
   { who: 'Stripe', does: 'Takes card payments', sees: 'Your payment details, which we never see, and what you bought' },
   { who: 'Resend', does: 'Sends our emails', sees: 'Your email address and the email itself' },
   { who: 'Anthropic', does: 'Runs the AI assistant, if you use it', sees: 'What you type to it, and a summary of your register without names' },
+  { who: 'Have I Been Pwned', does: 'Tells us which hacked companies had an email address, if you ask us to look it up', sees: 'The address, and nothing else about you. It says that it doesn’t store searches, but its technical records may show them for up to 31 days' },
+  { who: 'Gravatar', does: 'Tells us whether that address has a public profile', sees: 'A scrambled form of the address' },
+  { who: 'Public records of websites', does: 'Say how a website is set up. We ask Cloudflare’s and Google’s address books, the companies that register domains, Cert Spotter, and Google’s list of known weaknesses', sees: 'The website’s address, or the name and version of the code it uses. They aren’t told who asked' },
 ];
 
 const privacy: Page = {
@@ -208,14 +231,15 @@ const privacy: Page = {
           <thead><tr><th scope="col">Company</th><th scope="col">What it does for us</th><th scope="col">What it can see</th></tr></thead>
           <tbody>{SUPPLIERS.map((s) => <tr key={s.who}><th scope="row">{s.who}</th><td data-label="Does">{s.does}</td><td data-label="Can see">{s.sees}</td></tr>)}</tbody>
         </table>
-        <p>Our database is in the European Union. These companies also work in other countries, including the United States, under the safeguards that UK data protection law requires.</p>
+        <p>If you look up a company in the personal check, we answer from our own copy of the list, and don’t keep the name.</p>
+        <p>Our database is in the European Union. These companies also work in other countries, including the United States, under the safeguards that UK data protection law requires. Have I Been Pwned is run from Australia and keeps its information in the United States. We only send it an address because you’ve asked us to.</p>
       </Part>
       <Part title="People you add to your register" tint>
         <p>You decide what to record about co-founders, developers and other people, and why. We only hold it for you and follow your instructions. Keep it to what you need, and tell them that you keep a record of who has access to what.</p>
       </Part>
       <Part title="Cookies and storage">
         <p>We use one cookie to keep you signed in and another, for a few minutes, while you sign in. The app can’t work without them, so there’s no banner asking you to agree.</p>
-        <p>The free checks save your answers in your own browser so that you can come back to them. You can clear them from the results page.</p>
+        <p>The free checks keep your answers, your website’s results and the steps you’ve ticked in your own browser, so that you can come back to them. You can clear each of them from its own page.</p>
       </Part>
       <Part title="Your rights" tint>
         <p>You can ask to see your information, correct it, delete it, move it elsewhere, limit how it’s used or object to it. You can do most of this yourself in Settings, straight away and for free. For anything else, use <Contact /> and we’ll answer within one month.</p>
@@ -242,37 +266,43 @@ const terms: Page = {
         <p>You, and <Us />. If you’re using {brand.name} for a business, you’re confirming that you’re allowed to agree to this for it.</p>
       </Part>
       <Part title="What you get" tint>
-        <p>Tools and guidance to help you record, protect and keep control of your business accounts. If you pay for it, you also get help from a person.</p>
-        <p>What you don’t get is a guarantee. The checks and reports are based on what you tell us. They aren’t a technical assessment, a certificate or legal advice, and they don’t show that any system is secure.</p>
+        <p>Tools and guidance to help you record, protect and keep control of your business accounts, see what a stranger can see of your website, and find out what’s known about you. If you pay for it, you also get help from a person.</p>
+        <p>What you don’t get is a guarantee. Most of our checks and reports are based on what you tell us. The website check and the personal check look for particular things, from outside, on the day we look. None of them is a full test, a certificate or legal advice, and none of them shows that a system is secure or that nothing about you has got out.</p>
       </Part>
       <Part title="Your part">
         <List items={[
           'Don’t enter passwords, keys or recovery codes. We never need them.',
           'Only record information that you have a right to record.',
           'Keep the email account and devices you sign in with safe, and tell us if somebody else gets in.',
+          'Only ask us to look closely at a website if it’s yours, or its owner has asked you to look after it.',
+          'Only look yourself up. Don’t add an email address that belongs to somebody else.',
           'Don’t use the service to break the law, attack anyone, or get into systems that aren’t yours.',
         ]} />
       </Part>
-      <Part title="Paying" tint>
+      <Part title="Looking at your website" tint>
+        <p>By putting our code on a website, you’re telling us that you’re allowed to let us look at it closely, and that you do. If you’ve asked us to keep watching, we look again every day until you turn that off, remove the website here or take the code away.</p>
+        <p>We only look, and <a href="/our-checker">this page says exactly how</a>. We can’t tell you about something we didn’t look for or couldn’t reach.</p>
+      </Part>
+      <Part title="Paying">
         <p>Prices are on the <a href="/pricing">pricing page</a>. {brand.name} plans are a single payment. They don’t renew.</p>
         <p>If you change your mind within 14 days of buying a plan, tell us and we’ll refund you in full. If we’ve already held your guided session, we’ll take off a fair amount for it. This doesn’t affect any other right the law gives you.</p>
       </Part>
-      <Part title="Application reviews">
+      <Part title="Application reviews" tint>
         <p>Before we start, we agree in writing what we’ll look at, who’ll do it and what it costs. You confirm that you own the system or have permission to let us test it.</p>
         <p>A review describes what we found, on the days we looked, within what we agreed. It can’t show that nothing else is wrong. We don’t change your live systems unless you’ve approved the change.</p>
       </Part>
-      <Part title="Your information" tint>
+      <Part title="Your information">
         <p>What you put in stays yours. You can download or delete it at any time. Our <a href="/privacy">privacy page</a> explains how we look after it.</p>
       </Part>
-      <Part title="If something goes wrong">
+      <Part title="If something goes wrong" tint>
         <p>We’ll provide the service with reasonable care and skill. Nothing here takes away rights that the law says can’t be taken away.</p>
         {brand.legal.approvedOn ? null : <p className="note is-warning">For the solicitor: the limit on our responsibility to business customers still needs to be agreed and added here.</p>}
       </Part>
-      <Part title="Ending it" tint>
+      <Part title="Ending it">
         <p>You can delete your account at any time. We can close an account that’s used to harm others or that breaks these terms. Unless we have to act at once, we’ll tell you first and give you time to download your information.</p>
         <p>If we ever stop running the service, we’ll give you at least 30 days to take a copy of everything.</p>
       </Part>
-      <Part title="The law">
+      <Part title="The law" tint>
         <p>The law of England and Wales applies. If you’re a consumer who lives in Scotland or Northern Ireland, you can also use the courts there.</p>
       </Part>
     </>

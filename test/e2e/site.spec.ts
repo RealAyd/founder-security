@@ -58,6 +58,13 @@ test.describe('without JavaScript', () => {
     await expect(page.locator('h1')).toBeVisible();
     await expect(page.getByText('£249').first()).toBeVisible();
   });
+  test('a box that can’t work says so', async ({ page }) => {
+    for (const path of ['/', '/website-check', '/check']) {
+      await page.goto(path);
+      await expect(page.locator('main noscript').getByText(/needs JavaScript/), path).toBeVisible();
+      await fits(page);
+    }
+  });
 });
 
 test('the menu on a phone opens, and closes with Escape', async ({ page }) => {

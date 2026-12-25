@@ -1,6 +1,6 @@
 import type { BrowserContext, Page } from '@playwright/test';
 import type { Workspace } from '../../src/shared/model.ts';
-import { accessible, as, expect, fits, founder, PHONE, SAVED, test } from './helpers.ts';
+import { accessible, as, codeIn, CONTEXT, email, expect, fits, founder, now, PHONE, press, SAVED, someone, test } from './helpers.ts';
 
 /** Opens a page as a person would find it, on a computer and then on a phone. */
 async function look(page: Page, path: string) {
@@ -52,6 +52,38 @@ test('a business on its first day', async ({ page, context }) => {
   test.slow();
   await founder(context);
   for (const path of ['', '/plan', '/plan/finished', '/approvals', '/websites', '/accounts', '/accounts/projects', '/accounts/check', '/protection', '/credentials', '/people', '/people/reviews', '/recovery', '/help', '/help/findings', '/reports', '/reports/handover', '/notifications']) await look(page, `/app${path}`);
+});
+
+test('a very long name and email address fit on a phone', async ({ page, context }) => {
+  test.slow();
+  const name = 'Wilhelminamontgomeryokonkwofitzwilliamson Abimbola-Featherstonehaugh';
+  const address = someone('wilhelmina.montgomery-okonkwo').replace('@', '@mmmmwwwwharbourandpinebookings.');
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/app');
+  const after = now();
+  await page.getByLabel('Email address').fill(address);
+  await press(page, 'Email me a code');
+  await page.getByLabel('8-digit code').fill(codeIn(await email(address, after)));
+  await fits(page);
+  await press(page, 'Sign in');
+  await expect(page.getByLabel('8-digit code')).toHaveCount(0);
+  await page.goto('/app/personal');
+  await expect(page.getByRole('button', { name: `Look up ${address}` })).toBeVisible();
+  await fits(page);
+  await press(page, `Look up ${address}`);
+  await expect(page.getByRole('heading', { name: address })).toBeVisible();
+  await fits(page);
+
+  const send = as(context);
+  const { id } = await send<{ id: string }>('POST', '/businesses', { name: 'Harbourandpinebookingsinternational', yourName: name, context: CONTEXT, answers: {}, emailReminders: false });
+  const person = await send<{ id: string }>('POST', `/b/${id}/people`, { name, kind: 'developer', email: address });
+  await send('POST', `/b/${id}/invites`, { email: address.replace('wilhelmina', 'invited'), role: 'viewer' });
+  for (const path of ['', '/people', `/people/${person.id}`, `/people/${person.id}/offboarding`, '/settings/team', '/settings/privacy', '/settings/record', '/settings/sign-in']) {
+    await page.goto(`/app${path}`);
+    await expect(page.locator('h1')).toBeVisible();
+    await expect(page.locator('.loading')).toHaveCount(0);
+    await fits(page);
+  }
 });
 
 test.describe('somebody invited only to help', () => {

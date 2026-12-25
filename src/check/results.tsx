@@ -76,6 +76,7 @@ export function Results({ check, answers, context, change, clear }: { check: Che
       <section className="part next no-print"><div className="wrap"><h2>What would you like to do?</h2><div className="part-body">
         <ul className="ways">
           <li><h3>Fix it myself</h3><p>Make a free account. We’ll bring this plan across, so you can tick things off and add the accounts you use.</p><a className="button" href="/app/start">Keep my plan, free</a></li>
+          <li><h3>See what a stranger can see</h3><p>Your answers are what you know. Put in your website’s address and we’ll look at it from the outside.</p><a className="button is-plain" href="/website-check">Check my website, free</a></li>
           <li><h3>Get help securing my business</h3><p>{OFFERS.secure.name}. We go through it with you, and you type every password yourself. {OFFERS.secure.price} once.</p><a className="button is-plain" href="/app/start?plan=secure">Get {OFFERS.secure.name}</a></li>
           <li><h3>Have my application reviewed</h3><p>A person examines it and shows you what they found. {OFFERS.review.price}.</p><a className="button is-plain" href="/contact">Request a professional review</a></li>
           <li>

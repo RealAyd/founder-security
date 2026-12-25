@@ -283,6 +283,8 @@ progress::-moz-progress-bar { background: var(--blue); }
 .site-top .note { display: grid; gap: 0.3rem; justify-items: start; }
 .site-top .terrace { margin-top: 1.4rem; }
 
+/* A note at the very top, for somebody whose browser doesn't run scripts. */
+main > noscript .note { margin-block: 0.4rem 1.4rem; }
 .site-ask { background: var(--board); color: #fff; }
 .site-ask .wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 2rem 5rem; align-items: center; padding-block: clamp(3rem, 2rem + 3.6vw, 5.2rem); }
 .site-ask .wrap > div { display: grid; gap: 0.9rem; }
@@ -291,6 +293,7 @@ progress::-moz-progress-bar { background: var(--blue); }
 .site-ask .button { background: #fff; border-color: #fff; color: var(--board); }
 .site-ask .button:hover { background: #dbe7f2; border-color: #dbe7f2; }
 .site-ask .quiet { color: #c5d6e6; }
+.site-ask a { color: #fff; }
 .site-ask .error { color: #ffc9c3; }
 @media (max-width: 58rem) { .site-ask .wrap { grid-template-columns: minmax(0, 1fr); } }
 

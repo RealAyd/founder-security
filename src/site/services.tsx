@@ -14,7 +14,13 @@ const founders: Page = {
         <div className="row"><a className="button" href="/check">Start with the free check</a><a href="/contact">Book a consultation</a></div>
       </Opening>
       <Part title="Do it yourself">
-        <p>The free check gives you a plan with steps you can follow alone. Make an account when you want to keep track of it.</p>
+        <p>Start with whichever worries you most. All of them are free, and each one tells you what to do next.</p>
+        <ul className="plain-list">
+          <li><a href="/website-check">Could somebody break into my website?</a> We look at it from the outside and show you what a stranger would find.</li>
+          <li><a href="/check">Do I control my own business?</a> A few questions about your accounts, your code and your data, then a plan you can follow alone.</li>
+          <li><a href="/personal-check">What could a stranger find out about me?</a> Your email, your home, your old accounts and your pictures.</li>
+        </ul>
+        <p>Make a free account when you want to keep track. We’ll look at your website again every day, and tell you when something changes.</p>
         <p><strong>{OFFERS.essentials.name}, {OFFERS.essentials.price} once.</strong> For founders who want the whole picture: every account, every person who can reach it, a checklist for anyone who leaves, and documents your co-founder could use if you were unreachable.</p>
         <p><a href="/pricing">Compare what’s included</a></p>
       </Part>
@@ -42,6 +48,8 @@ const founders: Page = {
         <ul className="plain-list">
           <li>Change your live application without your approval.</li>
           <li>Look at anything outside the scope you agreed, or any system you don’t have the right to let us test.</li>
+          <li>Look for ways into a website until somebody’s shown us that it’s theirs.</li>
+          <li>Look anybody up for somebody else.</li>
           <li>Delete your emails, notes or documents.</li>
           <li>Tell you that you’re completely protected. Nobody can promise that.</li>
         </ul>
@@ -177,14 +185,14 @@ const pricing: Page = {
       </div></section>
       <Part title="Questions about paying" tint>
         <dl className="answers">
-          <div><dt>Do I need an account to try it?</dt><dd>No. All five checks work without one, and you can download your plan.</dd></div>
-          <div><dt>What happens if I never pay?</dt><dd>You keep your free account, your register of up to {PLANS.free.assets} accounts and your action plan.</dd></div>
+          <div><dt>Do I need an account to try it?</dt><dd>No. Every check works without one, and you can download your plan. You only need one, which is free, for us to keep looking at your website or to look up your email addresses.</dd></div>
+          <div><dt>What happens if I never pay?</dt><dd>You keep your free account, your register of up to {PLANS.free.assets} accounts, your action plan, your personal check and the daily look at {PLANS.free.websites === 1 ? 'one website' : `${PLANS.free.websites} websites`}.</dd></div>
           <div><dt>Is moving my passwords and keys included?</dt><dd>{OFFERS.secure.name} includes help setting up a password manager. If you have a lot to move, or a lot to fix, we quote for that separately once we know what’s involved.</dd></div>
           <div><dt>Does the password manager cost extra?</dt><dd>Some have a free version and most charge a subscription. You buy it from them, in your own name, so it’s yours whatever happens with us.</dd></div>
           <div><dt>Why is a review “from” £499?</dt><dd>A small website and a payments platform aren’t the same amount of work. You get a fixed price and a written scope before you decide.</dd></div>
         </dl>
       </Part>
-      <Closing title="Find out if you need any of this" text="The free check takes under three minutes, and it might tell you that you’re in good shape." second={['/sample-report', 'See a sample report']} />
+      <Closing title="Find out if you need any of this" text="The questions take under three minutes, and they might tell you that you’re in good shape." second={['/sample-report', 'See a sample report']} />
     </>
   ),
 };

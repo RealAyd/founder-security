@@ -85,9 +85,9 @@ function Excerpt() {
 }
 
 const STAGES = [
-  { title: 'Discover', text: 'Find out what you own, who controls it and where your passwords and keys have ended up.', points: ['A register of every account, app and person', 'A plan in order of what could hurt most', 'No passwords needed, at any point'] },
+  { title: 'Discover', text: 'Find out what you own, who controls it and where your passwords and keys have ended up.', points: ['A register of every account, app and person', 'What a stranger can see of your website, and of you', 'A plan in order of what could hurt most', 'No passwords needed, at any point'] },
   { title: 'Protect', text: 'Close the gaps, starting with the ones that could cost you the business.', points: ['Two-step sign-in on the accounts that matter', 'Passwords in a manager that you own', 'Exposed keys replaced, not just moved', 'A person to review your application, if you want one'] },
-  { title: 'Maintain', text: 'Keep it that way as people and tools come and go.', points: ['Regular reviews of who can reach what', 'A checklist for every person who leaves', 'A co-founder’s yes on record before a big change', 'A tested way back from a lost phone, laptop or co-founder'] },
+  { title: 'Maintain', text: 'Keep it that way as people and tools come and go.', points: ['Your website looked at every day, so you know when something changes', 'Regular reviews of who can reach what', 'A checklist for every person who leaves', 'A co-founder’s yes on record before a big change', 'A tested way back from a lost phone, laptop or co-founder'] },
 ];
 
 const Stages = () => (

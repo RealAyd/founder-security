@@ -1,6 +1,6 @@
 # Founder Security
 
-Security for founders who build with AI: a website, a free security check, and an app where a founder records what their business runs on, who can get into it and what to put right first.
+Security for founders who build with AI. Free checks show what a stranger can see of their website, what's known about them, and whether they control their own business. An app then keeps looking, and records what the business runs on, who can get into it and what to put right first.
 
 It never asks for, sees or stores a password, key or recovery code. [SECURITY.md](SECURITY.md) shows how that's kept, rule by rule.
 
@@ -8,12 +8,14 @@ It never asks for, sees or stores a password, key or recovery code. [SECURITY.md
 
 ## What's built
 
-- **Website:** home, services for founders and agencies, moving credentials, pricing, sample report, how we protect you, the team, guides, contact, reporting a problem, privacy and terms.
-- **Five free checks**, with no sign-up. The answers stay in the visitor's browser.
-- **The app:** register of accounts and projects, action plan, account protection, credential list, people and access reviews, a checklist for when somebody leaves, asking a co-founder to approve a big change, recovery planning, professional help and findings, six reports as PDFs, an assistant, billing, and a copy or deletion of everything.
+- **The public pages:** home, services for founders and agencies, moving credentials, pricing, sample report, how we protect you, the team, guides, contact, reporting a problem, our website checker, privacy and terms.
+- **The website check**, with no sign-up. It looks at a website from outside, the way a stranger would. Once the owner has put a code on it, it goes further: private files left open, keys in the code, a database that answers strangers, forgotten addresses.
+- **The personal check**, with no sign-up. Seven parts of somebody's life online, with steps to put each one right. It writes searches for them to run on themselves, and a letter asking a website to take something down. What they type stays on their screen.
+- **Five sets of questions** about their business, with no sign-up. The answers stay in the visitor's browser.
+- **The app:** websites looked at every day, a personal check that looks up somebody's own email addresses every week, register of accounts and projects, action plan, account protection, credential list, people and access reviews, a checklist for when somebody leaves, asking a co-founder to approve a big change, recovery planning, professional help and findings, six reports as PDFs, an assistant, billing, and a copy or deletion of everything.
 - **The staff console:** requests and quotes, findings that a second person checks, customers, enquiries, orders, incidents, staff and the record of who did what.
 
-Left for later on purpose: GitHub and provider connections, the agency dashboard, continuous monitoring, changes that need several people to approve them, and moving credentials automatically. The site says "coming" where it mentions them.
+Left for later on purpose: reading a customer's code, GitHub and provider connections, watching anything but websites and email addresses, monthly payments, the agency dashboard, changes that need several people to approve them, and moving credentials automatically. The site says "coming" where it mentions them.
 
 ## See it on your own computer
 
@@ -57,7 +59,7 @@ Your computer doesn't send emails, so sign-in codes appear in the terminal inste
 Two more change what you can sell:
 
 - **Your reviewers.** Add real people to `team` in `src/shared/brand.ts`, with links to their qualifications. Until then the team page says nobody is listed, and application reviews can't be quoted.
-- **Prices.** They're all in `src/shared/plans.ts`, with what the free plan allows: 8 accounts, 2 people and the action plan. Decide whether prices include VAT before you take a payment, and whether somebody who's bought Founder Essentials should pay the full £249 for Founder Secure, as they do now.
+- **Prices.** They're all in `src/shared/plans.ts`, with what the free plan allows: 8 accounts, 2 people, one website looked at every day and the action plan. The daily look costs nothing today, because monthly payments aren't built yet. The £29 a month plan says "coming". Decide whether prices include VAT before you take a payment, and whether somebody who's bought Founder Essentials should pay the full £249 for Founder Secure, as they do now.
 
 ### Promises to check
 
@@ -65,6 +67,8 @@ The pages promise these things on your behalf. They're a sensible start, but you
 
 | Promise | Page |
 | --- | --- |
+| Look at one website every day for free, and five with a paid plan. Look up three email addresses every week for anybody with an account. | Pricing, and both checks |
+| Stop looking closely at a website as soon as its owner takes the code off, and stay away altogether if its robots.txt file says so | Our website checker |
 | Refund a plan in full within 14 days, less a fair amount if you've already held the guided session | Terms |
 | Give customers at least 30 days to take a copy of everything if you ever stop running the service | Terms |
 | Use the law of England and Wales | Terms |
@@ -73,7 +77,11 @@ The pages promise these things on your behalf. They're a sensible start, but you
 | Reply within three working days when somebody reports a security problem, take no legal action if they acted in good faith, and pay no rewards. They're asked to give you 90 days before they publish it. | Report a security problem |
 | Tell customers what happened if something goes wrong, and tell the ICO within 72 hours if personal information is at risk | How we protect you |
 
-One thing is missing on purpose. The terms don't yet limit what you're responsible for when the customer is a business. Ask your solicitor for the wording.
+### Questions for your solicitor
+
+- **What you're responsible for.** The terms don't yet limit it when the customer is a business. That's missing on purpose, because the wording has to come from them.
+- **Permission to look at a website.** Looking for ways into a computer without its owner's permission can be a crime in the UK. The terms say that putting our code on a website gives that permission. Is that enough?
+- **The personal check.** It compares somebody's email addresses with lists of stolen information, because they've asked it to. The addresses go to Have I Been Pwned, which is run from Australia and keeps its information in the United States. What does the law need you to have in place for that? And do you need to write down the risks first, in what the ICO calls a data protection impact assessment?
 
 ## Putting it live for the first time
 
@@ -125,11 +133,17 @@ You need a [Cloudflare](https://dash.cloudflare.com) account that has your domai
 | `SESSION_SECRET` | Protects sign-ins, codes and invitations. **If you change it, everybody is signed out and the recovery codes they saved for their account here stop working.** | Nothing runs |
 | `RESEND_API_KEY` | Sends email through [Resend](https://resend.com). Prove you own your domain there first, and make a key that can only send. | Nobody can sign in |
 | `STAFF_EMAILS` | The first of these addresses to sign in becomes the administrator, but only while there isn't one. Separate them with commas. Everybody else is added in the console. | No staff console |
+| `HIBP_API_KEY` | Says which hacked companies had somebody's email address. [Have I Been Pwned](https://haveibeenpwned.com/Subscription) sells it, from about $4 a month paid yearly. The cheapest plan is enough. | The personal check says that part isn't switched on. The rest of it works. |
+| `CERTSPOTTER_API_KEY` | Lets the checker look for a domain's other addresses more than a few times an hour. An account with [Cert Spotter](https://sslmate.com/account/api_credentials) is free to start. | When it's busy, that part says it couldn't look |
 | `STRIPE_SECRET_KEY` | Takes card payments. Make a restricted key that can only write Checkout Sessions. | "Buy" becomes "Request an invoice" |
 | `STRIPE_WEBHOOK_SECRET` | Proves a payment message came from [Stripe](https://dashboard.stripe.com/webhooks). Send `checkout.session.completed` and `checkout.session.async_payment_succeeded` to `https://yourdomain.com/api/stripe/webhook`. | Card payments stay off |
 | `ANTHROPIC_API_KEY` | Lets the assistant answer typed questions. Also choose a [Claude model](https://platform.claude.com/docs/en/models/overview) for `assistantModel` in `settings.ts`, and set a spending limit. | It keeps to its eight built-in answers |
 
 Refunds are made in Stripe, then recorded in the staff console.
+
+### How many websites it can watch
+
+Each website needs seven looks a day, and `watchLooks` in `settings.ts` says how many looks are taken each minute. Cloudflare's free plan has room for one, which is about 200 websites. When you have more than that, move to the Workers Paid plan and change it to 10. A very large website can also need more than the free plan's time for one look. When that happens, its page says that we didn't finish.
 
 ## Changing it afterwards
 
@@ -166,7 +180,7 @@ STAGING_DATABASE_ID=the uuid of its database
 
 If you've lost the file, the address is in the Cloudflare dashboard under Workers & Pages, and `npx cf d1 list --name founder-security-staging` shows the uuid.
 
-**Let it send sign-in codes.** Make a free account with [Resend](https://resend.com) and an API key there. You don't need a domain for this, but until you add one, emails only reach the address you used for that Resend account. Then, in the Cloudflare dashboard, open Workers & Pages, founder-security-staging, Settings. Under Variables and Secrets, choose Add, pick the type Secret, name it `RESEND_API_KEY`, paste the key as its value and press Deploy. To see the staff console there as well, add your own address the same way, as `STAFF_EMAILS`. Later updates keep both.
+**Let it send sign-in codes.** Make a free account with [Resend](https://resend.com) and an API key there. You don't need a domain for this, but until you add one, emails only reach the address you used for that Resend account. Then, in the Cloudflare dashboard, open Workers & Pages, founder-security-staging, Settings. Under Variables and Secrets, choose Add, pick the type Secret, name it `RESEND_API_KEY`, paste the key as its value and press Deploy. To see the staff console there as well, add your own address the same way, as `STAFF_EMAILS`. To let it look up email addresses, add `HIBP_API_KEY`. Later updates keep all of them.
 
 **Change its code**, which shuts everybody out until they type the new one. Use at least 12 letters and numbers:
 
@@ -211,9 +225,12 @@ One thing to switch on yourself: in the repository's Settings on GitHub, open Ad
 | --- | --- |
 | `src/shared` | The rules and the words: what counts as a problem, the questions, services, guides, plans and reports. Used by the browser and the server. |
 | `src/site` | The public website, turned into plain pages when it's built |
-| `src/check` | The free checks |
+| `src/check` | The five sets of questions |
+| `src/website` | The website check |
+| `src/personal` | The personal check |
+| `src/ui` | Pieces that more than one part uses, such as the doors and the windows |
 | `src/app` | The customer app, and the staff console in `src/app/staff` |
-| `src/worker` | The server: who may do what, and everything that's saved |
+| `src/worker` | The server: who may do what, and everything that's saved. The checker is in `src/worker/watch`, and looking up email addresses in `src/worker/personal`. |
 | `migrations` | Every change to the database, in order. After editing `src/worker/db/schema.ts`, run `npm run db:generate`. |
 | `test` | Unit, server and browser tests |
 

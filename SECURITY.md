@@ -10,7 +10,7 @@ Never send us a password, a key or anything that belongs to a customer. A descri
 
 We do the work of securing a business without asking its founder to give up control of it, even to us. So the strongest protection here is what's missing: there's nowhere in this service to put a password, a key or a recovery code, nothing that can sign in to a customer's accounts, and nothing that can read their email or files.
 
-What it does hold (which accounts a business has, who can reach them, what's weak) would still help somebody who wanted to get in, so it's treated as sensitive.
+What it does hold (which accounts a business has, who can reach them, what's weak, what's open on its website) would still help somebody who wanted to get in, so it's treated as sensitive.
 
 ## The rules, and what enforces them
 
@@ -22,7 +22,7 @@ These come from the product brief. A change that breaks one is wrong, however us
 | **We never ask for a master password** | No form or database column exists for one, and a password typed into any other box is refused. | `test/api/register.test.ts` |
 | **Recovery codes never reach our servers** | The app asks where they're kept, from a list, and nothing else. The one exception is the codes for signing in to this service itself: we make those, show them once and keep only a fingerprint. | `test/api/sign-in.test.ts` |
 | **Credentials stay in a vault the customer controls** | The app records a label, where copies have been and which steps are done, never the value. `src/shared/secret-guard.ts` refuses anything that looks like one. | `test/unit/secret-guard.test.ts`, `test/api/register.test.ts` |
-| **Logs hold nothing sensitive** | Each log line is a named event with counts, a status or a reference. Nothing a person typed goes in. | `test/api/upkeep.test.ts`, `test/api/assistant.test.ts` |
+| **Logs hold nothing sensitive** | Each log line is a named event with counts, a status or a reference. Nothing a person typed goes in. Cloudflare's tracing is off, because it keeps the address of everything we ask for, and that can have an email address in it. `cloudflare.config.ts` | `test/api/upkeep.test.ts`, `test/api/assistant.test.ts` |
 | **No analytics on sensitive pages** | There are none anywhere. The security headers also stop the browser loading anything from, or sending anything to, another address. `src/shared/headers.ts` | Every browser test fails if a page tries: `test/e2e/helpers.ts` |
 | **The least permission needed, for a limited time** | Each role sees only its own work. Support can open a customer's workspace only if the customer allows it, for one, three or seven days, and each look is written in the customer's record first. | `test/api/tenants.test.ts`, `test/api/team.test.ts`, `test/api/staff.test.ts` |
 | **Originals are never deleted automatically** | The app isn't connected to anything it could delete from. It tells the founder what to remove, last of all, and they do it. | Nothing to test: no such code |
@@ -32,6 +32,32 @@ These come from the product brief. A change that breaks one is wrong, however us
 | **An independent professional review before release** | `npm run deploy` refuses until `independentReview` in `src/shared/brand.ts` says who did it and when. The website says it hasn't happened yet until then. | `scripts/launch-check.mjs` |
 
 The secret guard recognises common kinds of key and password. It will miss some, so it's a safety net and the forms say so.
+
+## Looking at websites
+
+A tool that finds weaknesses can be pointed at anybody. So what this one will do depends on whose website it is.
+
+- Anybody can have us look at what any visitor sees: the home page, the robots.txt file and the public records of the domain. Everything else needs our code on the website or its domain. Each look checks that the code is there at that moment, so taking it away is enough to stop us. `src/worker/watch/run.ts`, `src/worker/watch/proof.ts`
+- Every request goes through `src/worker/watch/outside.ts`. It only reads, and it says who it is. It won't go to a private network, a number in place of a name, an unusual port or an address with a password in it. It stops at 44 requests, and takes no more of an answer than it needs.
+- It never signs in, guesses a password, sends a form, or sends anything meant to break a website.
+- We don't keep what's in a private file, or a key: only where it was, what kind it is, and a scrambled mark to know it by next time. A database is asked whether a stranger may read each list. We don't read the records.
+- One website is only visited so often, however many people ask, and it can turn us away in its robots.txt file.
+- For somebody without an account, nothing about the website is kept. What one step tells the next goes through their browser with our signature on it, so that nobody can swap in a different database for us to ask.
+- Fixed rules decide what counts as a problem, not AI. They're in `src/shared/watch/rules.ts`.
+
+`test/api/website-check.test.ts`, `test/api/website-steps.test.ts`, `test/api/website-code.test.ts`, `test/api/websites.test.ts` and `test/api/watch.test.ts` test all of this against a made-up internet, `test/internet.ts`.
+
+## Looking people up
+
+A tool that finds people can be pointed at anybody too. This one only works on the person using it.
+
+- We look up an email address only once a code we sent there has come back. Each person can have three. `src/worker/routes/personal.ts`
+- We don't search for a name or a face. There's nowhere to put a photo, a date of birth, a password or a card. The free page writes searches for people to run on themselves, and what they type there never reaches us.
+- The address goes to Have I Been Pwned, and a scrambled form of it to Gravatar. We keep which company was hacked and which kinds of thing were taken. We never see what was taken from the person.
+- Some kinds of website are too private to name on a screen that somebody else might see. We leave those out, and say where the person can look for themselves.
+- It belongs to the person, not to a business. The people they work with can't see it, and the staff console has no page for it. An email about it says only that there's something new.
+
+`test/api/personal.test.ts`, `test/unit/personal.test.ts`, `test/e2e/personal.spec.ts`
 
 ## Signing in
 
@@ -63,11 +89,14 @@ A second copy, for trying changes, has its own database and a front door: every 
 
 ## The record
 
-Every change is written down with who made it. The database itself refuses to edit or delete those entries, and they go only when the whole business is deleted. After that we keep one line for each thing the business bought, without its name, for our tax records.
+Every change to a business is written down with who made it. The database itself refuses to edit or delete those entries, and they go only when the whole business is deleted. The personal check isn't in it, because the people somebody works with can read a business's record. After that we keep one line for each thing the business bought, without its name, for our tax records.
 
 ## What this doesn't cover
 
 - Nobody independent has tested it yet.
 - Whoever controls the Cloudflare account, this repository or the email provider can get round all of this. Protect those three first, with passkeys and more than one trusted person.
 - Someone who can read a customer's inbox can sign in as them until they switch to passkeys only.
+- A website check that finds nothing doesn't show that there's nothing to find. It looks for particular things, from outside, on the day it looks.
+- Whoever can change a website or its domain can put our code there, and have us look closely at it.
+- Have I Been Pwned says its technical records can hold what it was asked for up to 31 days. Its private kind of search avoids that, and costs hundreds of dollars a month.
 - A change can be approved by one other person. Rules that need several people to agree aren't built yet.

@@ -6,6 +6,7 @@ import { daysBetween, formatMonth, listOf, plural } from './dates.ts';
 import { CREDENTIAL_ACTIONS, CREDENTIAL_KINDS, PERSON_KINDS, SEVERITIES, type Asset, type Workspace } from './model.ts';
 import { READINESS, scenarioStates } from './recovery.ts';
 import { areaStates, credentialDone, isOpen, openTasks, reviewsDue, reviewState, stagesFor, unknowns, URGENT } from './tasks.ts';
+import { needsDoing } from './watch/types.ts';
 
 /**
  * Part one: answers worked out from the register, with no AI involved.
@@ -164,6 +165,8 @@ export function assistantView(ws: Workspace, today: string, showServices: boolea
     refs[ref] = { label: f.title, to: `/app/help/findings/${f.id}` };
     lines.push(`[${ref}] review finding; severity ${SEVERITIES[f.severity]}; status ${f.status}.`);
   });
+  // How many, and nothing about what they are. A weakness in a website is no use to anybody who doesn't know whose it is, but it's still theirs to tell.
+  if (ws.websites.length) lines.push(`Websites our checker looks at from outside: ${ws.websites.length}. Things it saw that nobody has dealt with yet: ${ws.problems.filter(needsDoing).length}.`);
   openTasks(ws).slice(0, 25).forEach((t, i) => {
     const ref = `T${i + 1}`;
     refs[ref] = { label: t.title, to: t.link ?? `/app/plan?task=${t.id}` };
@@ -188,6 +191,7 @@ function describeTask(key: string | null, asset?: string | null, person?: string
   if (group === 'backup') return rule === 'restore' ? 'test restoring a backup' : 'check a backup is running';
   if (group === 'finding') return 'act on a review finding';
   if (group === 'request') return 'read and approve a quote';
+  if (group === 'problem') return 'put right something our checker saw on one of their websites';
   return 'a task the team wrote themselves (wording withheld)';
 }
 

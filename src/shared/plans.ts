@@ -37,12 +37,12 @@ export const OFFERS = {
   check: {
     id: 'check', name: 'Security Check', price: 'Free', cadence: '', status: 'available',
     summary: 'See where you stand and what to fix first.',
-    includes: ['All five checks, no sign-up needed', 'Your own action plan to download', 'A register for up to 8 accounts', 'Step-by-step guidance for two-step sign-in and password managers'],
+    includes: ['Website check, personal check and five sets of questions, without signing up', 'Your own action plan to download', `${PLANS.free.websites === 1 ? 'One website' : `${PLANS.free.websites} websites`} looked at every day, once you’ve made a free account`, `A register for up to ${PLANS.free.assets} accounts`, 'Step-by-step guidance for two-step sign-in and password managers'],
   },
   essentials: {
     id: 'essentials', name: 'Founder Essentials', price: '£49', cadence: 'one-time payment', pence: 4900, grants: 'essentials', status: 'available',
     summary: 'Know what you own and be ready for a bad day.',
-    includes: ['Everything in Security Check', 'Register every account, person and project', 'Developer and co-founder offboarding checklists', 'Access reviews with a history of decisions', 'Recovery planning, emergency document and handover checklist', 'All reports, to download or share'],
+    includes: ['Everything in Security Check', 'Register every account, person and project', `Up to ${PLANS.essentials.websites} websites looked at every day`, 'Developer and co-founder offboarding checklists', 'Access reviews with a history of decisions', 'Recovery planning, emergency document and handover checklist', 'All reports, to download or share'],
   },
   secure: {
     id: 'secure', name: 'Founder Secure', price: '£249', cadence: 'one-time payment', pence: 24900, grants: 'secure', status: 'available',
@@ -57,7 +57,7 @@ export const OFFERS = {
   continuous: {
     id: 'continuous', name: 'Continuous Protection', price: '£29', cadence: 'a month', status: 'coming',
     summary: 'Regular reviews so things do not slip back.',
-    includes: ['Monthly progress report', 'Scheduled access and recovery reviews', 'Monitoring of supported services'],
+    includes: ['Monthly progress report', 'Scheduled access and recovery reviews', 'Monitoring of other services you use, as well as your website'],
   },
   agency: {
     id: 'agency', name: 'Agency', price: 'From £199', cadence: 'a month', status: 'coming',
