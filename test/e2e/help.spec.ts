@@ -36,6 +36,18 @@ test('from asking for help to finished work, with nothing started before it’s 
   await said(page, 'Approved');
   await press(page, 'Ask for an invoice');
   await expect(page.getByText('You asked for an invoice for £180')).toBeVisible();
+  await expect(page.getByText('Waiting for payment')).toBeVisible();
+
+  // We can start as soon as they've asked for one. From then on it can't be cancelled with a button.
+  await staff.reload();
+  await press(staff, 'Start the work');
+  await press(staff, 'Start');
+  await said(staff, 'Started');
+  await page.reload();
+  await expect(page.getByText('The work is under way.')).toBeVisible();
+  await expect(page.getByText('Waiting for payment')).toHaveCount(0);
+  await expect(page.getByText('We’ve already started this work')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Cancel this order' })).toHaveCount(0);
 
   const office = await (await another('admin')).newPage();
   await office.goto('/app/staff/orders');
@@ -44,9 +56,6 @@ test('from asking for help to finished work, with nothing started before it’s 
   await said(office, 'Payment recorded');
 
   await staff.reload();
-  await press(staff, 'Start the work');
-  await press(staff, 'Start');
-  await said(staff, 'Started');
   await staff.getByLabel('Send them a message').fill('We’ve found the domain. Can you join a call at 3pm?');
   await press(staff, 'Send');
   await said(staff, 'Message sent');

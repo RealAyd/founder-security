@@ -102,6 +102,14 @@ test('staff get only the pages their job needs, until the day they leave', async
   await page.goto('/app/staff/team');
   await expect(page.getByText(who)).toHaveCount(0);
 
+  // Support can see how far a review has got, but not what it found.
+  const reviewer = as(await another('reviewer'));
+  const request = await started(await founder(await another()), reviewer);
+  await reviewer('POST', `/staff/requests/${request}/findings`, FINDING);
+  await page.goto(`/app/staff/requests/${request}`);
+  await expect(page.getByText('1 finding so far, including 1 draft the customer can’t see yet.')).toBeVisible();
+  await expect(page.getByText(FINDING.title)).toHaveCount(0);
+
   await admin.reload();
   await press(admin, 'Change role of Ade Brook');
   await admin.getByRole('radio', { name: /^Reviewer/ }).check();
@@ -110,6 +118,8 @@ test('staff get only the pages their job needs, until the day they leave', async
   await page.goto('/app/staff');
   await expect(menu.getByRole('link', { name: /^Work/ })).toBeVisible();
   await expect(menu.getByRole('link', { name: /^Enquiries/ })).toHaveCount(0);
+  await page.goto(`/app/staff/requests/${request}`);
+  await expect(page.getByText(FINDING.title)).toBeVisible();
 
   await press(admin, 'Remove Ade Brook');
   await press(admin, 'Remove them');

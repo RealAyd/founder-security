@@ -27,10 +27,12 @@ const ABOUT: Record<Kind, [about: string, price: string]> = {
   other: ['Tell us what’s worrying you and we’ll say whether we can help.', ''],
 };
 
+/** Once work has started on an unpaid invoice, the invoice is still shown, but the work isn't waiting for it. */
+const awaitsPayment = (r: ServiceRequest) => r.status === 'authorised' && Boolean(r.quotePence) && !r.paidAt;
 /** What a request is waiting for. Orange means it's waiting for the customer. */
 function state(r: ServiceRequest): [Tone, string] {
   if (r.status === 'quoted') return ['improve', REQUEST_STATUS.quoted];
-  if (r.authorisedAt && r.quotePence && !r.paidAt && r.status !== 'closed') return ['improve', 'Waiting for payment'];
+  if (awaitsPayment(r)) return ['improve', 'Waiting for payment'];
   return [r.status === 'delivered' ? 'good' : r.status === 'closed' ? 'not_asked' : 'unverified', REQUEST_STATUS[r.status]];
 }
 
@@ -108,7 +110,7 @@ export function OneRequest() {
   const agreed = r.authorisedAt !== null;
   const owed = agreed && Boolean(r.quotePence) && !r.paidAt;
   return (
-    <Page title={REQUEST_KINDS[r.kind]} back={{ to: '/app/help', label: 'Professional help' }} status={<StatusLabel tone={tone}>{words}</StatusLabel>} intro={<p>{owed ? 'You’ve approved the work. It starts once we’ve received your payment, or your request for an invoice.' : NEXT[r.status]}</p>}>
+    <Page title={REQUEST_KINDS[r.kind]} back={{ to: '/app/help', label: 'Professional help' }} status={<StatusLabel tone={tone}>{words}</StatusLabel>} intro={<p>{awaitsPayment(r) ? 'You’ve approved the work. It starts once we’ve received your payment, or your request for an invoice.' : NEXT[r.status]}</p>}>
       <PaidNote />
       {r.status === 'quoted' && <Sect title="Scope and price" note="Read all of it. This is what you’re agreeing to, and what we’ll be held to."><Quote request={r} /></Sect>}
       {owed && <Sect title="Payment"><Payment request={r} /></Sect>}

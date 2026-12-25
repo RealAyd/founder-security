@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { codeIn, email, expect, founder, now, passkeyDevice, press, said, someone, test } from './helpers.ts';
+import { accessible, codeIn, email, expect, founder, now, passkeyDevice, press, said, someone, test } from './helpers.ts';
 
 test('an emailed code, then a passkey, then nothing but passkeys', async ({ page, context, another }) => {
   test.slow();
@@ -80,6 +80,47 @@ test('an emailed code, then a passkey, then nothing but passkeys', async ({ page
   await press(page, 'Allow emailed codes');
   await said(page, 'Emailed codes work again');
   expect(await context.cookies()).toEqual([expect.objectContaining({ httpOnly: true, sameSite: 'Lax' })]);
+});
+
+test('somebody who signed in a while ago proves it’s them, and then carries on where they were', async ({ page, context }) => {
+  const f = await founder(context);
+  await passkeyDevice(page);
+  // The server starts asking 15 minutes after somebody signs in. Here it seems to ask straight away, so the test doesn't have to wait.
+  let stale = true;
+  const refusal = { status: 403, json: { error: { code: 'confirm_identity', message: 'Confirm it’s you before you continue.' } } };
+  await page.route(/\/api\/b\/\w+\/(invites|export)$/, (route) => (stale ? route.fulfill(refusal) : route.continue()));
+  const box = page.getByRole('dialog', { name: 'Confirm it’s you' });
+
+  await page.goto('/app/settings/team');
+  await press(page, 'Invite someone');
+  await page.getByLabel('Their email address').fill(someone('kit'));
+  await page.getByRole('radio', { name: /^Administrator/ }).check();
+  await press(page, 'Send the invitation');
+  await accessible(page);
+  await box.getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByText('Nothing was changed, because you didn’t confirm it’s you.')).toBeVisible();
+  await press(page, 'Send the invitation');
+  const after = now();
+  await box.getByRole('button', { name: 'Email me a code' }).click();
+  await box.getByLabel('8-digit code').fill(codeIn(await email(f.email, after)));
+  stale = false;
+  await box.getByRole('button', { name: 'Confirm' }).click();
+  await said(page, 'Invitation sent');
+  expect((await f.workspace()).invites).toMatchObject([{ role: 'admin' }]);
+
+  // With a passkey, there's no email to wait for.
+  await page.goto('/app/settings/sign-in');
+  await press(page, 'Add a passkey');
+  await press(page, 'Continue');
+  await said(page, 'Passkey added');
+  await page.goto('/app/settings/privacy');
+  stale = true;
+  const copy = page.waitForEvent('download');
+  await press(page, 'Download everything');
+  await expect(box).toBeVisible();
+  stale = false;
+  await box.getByRole('button', { name: 'Use a passkey' }).click();
+  await copy;
 });
 
 test('changing your name, your email address and which emails you get', async ({ page, context }) => {
