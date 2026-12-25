@@ -1,11 +1,12 @@
 import { bindings, defineConfig, triggers } from 'cf/config';
 import * as entrypoint from './src/worker/index.ts' with { type: 'cf-worker' };
-import { ADDRESS } from './scripts/address.ts';
 import { LOCAL_DATABASE_ID } from './scripts/local-database-id.ts';
 import { localSecrets } from './scripts/local-secrets.ts';
+import { settingsFor } from './settings.ts';
 
 /**
- * One Worker serves the public site, the customer app and the API.
+ * One Worker serves the public site, the customer app and the API. What changes
+ * from one copy to another is in settings.ts.
  *
  * Secrets are never written here. Set them with `cf workers secrets update`
  * (names are listed in .dev.vars.example).
@@ -14,7 +15,8 @@ export default defineConfig(({ mode }) => {
   const staging = mode === 'staging';
   // Named one by one, so that a build nobody has thought about is treated as a real one, and sends its emails instead of printing them.
   const local = mode === 'development' || mode === 'test' || mode === 'browser-tests';
-  const origin = process.env.APP_ORIGIN ?? (local ? 'http://localhost:5173' : ADDRESS);
+  const { address, databaseId, emailFrom, assistantModel } = settingsFor(mode ?? 'production');
+  const host = local || !address ? '' : new URL(address).hostname;
 
   return {
     worker: {
@@ -22,6 +24,8 @@ export default defineConfig(({ mode }) => {
       compatibilityDate: '2026-12-17',
       compatibilityFlags: ['nodejs_compat'],
       entrypoint,
+      // Your own domain is connected when you deploy, and the workers.dev address is then switched off, so there's only one way in.
+      ...(host && !host.endsWith('.workers.dev') ? { domains: [host], workersDev: false } : {}),
       assets: {
         htmlHandling: 'auto-trailing-slash',
         notFoundHandling: '404-page',
@@ -31,16 +35,15 @@ export default defineConfig(({ mode }) => {
         DB: bindings.d1({
           name: staging ? 'founder-security-staging' : 'founder-security',
           // Make the database first, as the README describes. Without its id a deploy stops, so it can't quietly start again with an empty one.
-          id: local ? LOCAL_DATABASE_ID : process.env.D1_DATABASE_ID || undefined,
+          id: local ? LOCAL_DATABASE_ID : databaseId || undefined,
           // Customer records are kept in the EU. That's fixed when the database is made.
           jurisdiction: 'eu',
         }),
         ASSETS: bindings.assets(),
         APP_ENV: bindings.text(local ? 'development' : 'production'),
-        APP_ORIGIN: bindings.text(origin),
-        EMAIL_FROM: bindings.text(process.env.EMAIL_FROM ?? ''),
-        // Which Claude model the assistant uses. Empty keeps the assistant on its built-in answers.
-        ASSISTANT_MODEL: bindings.text(process.env.ASSISTANT_MODEL ?? ''),
+        APP_ORIGIN: bindings.text(local ? process.env.APP_ORIGIN ?? 'http://localhost:5173' : address),
+        EMAIL_FROM: bindings.text(emailFrom),
+        ASSISTANT_MODEL: bindings.text(assistantModel),
         SESSION_SECRET: bindings.secret(),
         ...(local ? localSecrets(mode) : {}),
       },

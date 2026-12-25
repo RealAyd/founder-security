@@ -1,33 +1,37 @@
-/** Opens every outside link in the catalogue and guides. Help pages move, so run this every month or so. */
-const { SERVICES } = await import('../src/shared/catalogue/services.ts');
-const { VAULTS, SECRET_MANAGERS } = await import('../src/shared/catalogue/vaults.ts');
-const { GUIDES } = await import('../src/shared/guides.ts');
+import { readdirSync, readFileSync } from 'node:fs';
+
+/** Opens every outside link that a person can follow. Providers move their help pages, so run this every month or so. */
+const PLACES = ['README.md', 'SECURITY.md', 'src/shared', 'src/check', 'src/site', 'src/app'];
+/** Made-up addresses, and the name of a file format that only looks like one. */
+const NOT_LINKS = /^https?:\/\/(localhost|yourdomain\.com|www\.sitemaps\.org|([\w-]+\.)*example(\.com|\.test)?([/:]|$))/;
 
 const links = new Map();
-const add = (where, url) => url && links.set(url, [...(links.get(url) ?? []), where]);
-for (const s of SERVICES) for (const k of ['secure', 'recovery', 'people', 'transfer']) add(`${s.name} (${k})`, s[k]?.url);
-for (const v of VAULTS) for (const k of ['start', 'import', 'share', 'emergency']) add(`${v.name} (${k})`, v[k]?.url);
-for (const m of SECRET_MANAGERS) add(m.label, m.url);
-for (const g of GUIDES) for (const m of JSON.stringify(g).matchAll(/https?:\/\/[^\s"')\\]+/g)) add(`Guide: ${g.title}`, m[0]);
+const files = PLACES.flatMap((p) => (p.endsWith('.md') ? p : readdirSync(p, { recursive: true }).filter((f) => /\.tsx?$/.test(f)).map((f) => `${p}/${f}`)));
+for (const file of files) {
+  readFileSync(file, 'utf8').split('\n').forEach((line, i) => {
+    for (const [url] of line.matchAll(/https?:\/\/[^\s"'`<>()\\\]${}]+\.[^\s"'`<>()\\\]${}]+/g)) if (!NOT_LINKS.test(url)) links.set(url, [...(links.get(url) ?? []), `${file}:${i + 1}`]);
+  });
+}
 
 const agent = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0 Safari/537.36';
 const queue = [...links];
 const broken = [];
-const blocked = [];
+const byHand = [];
 await Promise.all(Array.from({ length: 12 }, async () => {
   for (let next = queue.shift(); next; next = queue.shift()) {
     const [url, where] = next;
     try {
       const res = await fetch(url, { headers: { 'user-agent': agent, 'accept-language': 'en-GB,en' }, signal: AbortSignal.timeout(20_000) });
       if (res.status === 404 || res.status === 410) broken.push([res.status, url, where]);
-      else if (!res.ok) blocked.push([res.status, url, where]);
+      else if (!res.ok) byHand.push([res.status, url, where]);
     } catch (error) {
-      blocked.push([error.name, url, where]);
+      byHand.push([error.name, url, where]);
     }
   }
 }));
 
-for (const [status, url, where] of blocked) console.log(`Check by hand (${status}): ${url}  [${where.join(', ')}]`);
-for (const [status, url, where] of broken) console.log(`BROKEN (${status}): ${url}  [${where.join(', ')}]`);
-console.log(`${links.size} links checked, ${broken.length} broken, ${blocked.length} to check by hand.`);
+// Some sites turn away anything that isn't a person, so those are for you to open.
+for (const [status, url, where] of byHand) console.log(`Open it yourself (${status}): ${url}\n  ${where.join('\n  ')}`);
+for (const [status, url, where] of broken) console.log(`BROKEN (${status}): ${url}\n  ${where.join('\n  ')}`);
+console.log(`${links.size} links checked. ${broken.length} broken, ${byHand.length} to open yourself.`);
 process.exit(broken.length ? 1 : 0);

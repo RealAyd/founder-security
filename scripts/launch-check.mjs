@@ -3,19 +3,19 @@
  * runs it first, and stops while anything under "Before you deploy" is open.
  * A private staging copy needs only the first three.
  */
-import { ADDRESS } from './address.ts';
+import { settingsFor } from '../settings.ts';
+import { brand, team } from '../src/shared/brand.ts';
 
-const { brand, team } = await import('../src/shared/brand.ts');
 const { legal, email, founderName, independentReview } = brand;
-const { APP_ORIGIN, EMAIL_FROM, D1_DATABASE_ID, ASSISTANT_MODEL } = process.env;
 const staging = process.argv[2] === 'staging';
-const address = APP_ORIGIN ?? (staging ? '' : ADDRESS);
+const { address, databaseId, emailFrom, assistantModel } = settingsFor(staging ? 'staging' : 'production');
+const place = `${staging ? 'staging' : 'live'} in settings.ts`;
 
 /** What the code can't work without. */
 const setUp = [
-  [!address.startsWith('https://') || address.endsWith('.example'), staging ? 'Set APP_ORIGIN to the staging copy’s own address, such as https://founder-security-staging.yourname.workers.dev.' : 'Choose the web address, and put it in scripts/address.ts.'],
-  [!D1_DATABASE_ID, 'Make the database, and set D1_DATABASE_ID to its id.'],
-  [!EMAIL_FROM, 'Set EMAIL_FROM to the address your emails come from, such as "Founder Security <hello@yourdomain>". Nobody can sign in without email.'],
+  [!/^https:\/\/[a-z0-9.-]+$/.test(address) || address.endsWith('.example'), `Choose the web address and add it: address under ${place}.${staging ? ' The free one Cloudflare gives you is fine, such as https://founder-security-staging.yourname.workers.dev.' : ''}`],
+  [!databaseId, `Make the database and add its id: databaseId under ${place}.`],
+  [!emailFrom, `Add the address your emails come from: emailFrom under ${place}. Nobody can sign in without email.`],
 ];
 /** What the law asks for, or the site promises. Nobody can fill these in for you. */
 const live = [
@@ -29,7 +29,7 @@ const live = [
 /** The site is honest about these, so it can run without them. */
 const later = [
   [!team.length, 'Nobody is on the team page, so application reviews can’t be sold yet. Add people in src/shared/brand.ts, with links to their qualifications.'],
-  [!ASSISTANT_MODEL, 'ASSISTANT_MODEL is empty, so the assistant only gives its built-in answers.'],
+  [!assistantModel, `No Claude model is chosen, so the assistant only gives its built-in answers. To change that, fill in assistantModel under ${place} and set ANTHROPIC_API_KEY.`],
 ];
 
 const show = (title, list) => { if (list.length) console.log(`\n${title}\n${list.map(([, words]) => `  - ${words}`).join('\n')}`); };

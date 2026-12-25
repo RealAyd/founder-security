@@ -1,5 +1,5 @@
 import { runnerImport, type Plugin, type ViteDevServer } from 'vite';
-import { ADDRESS } from './address.ts';
+import { settingsFor } from '../settings.ts';
 
 type Assets = { js: string[]; css: string[]; fonts: string[] };
 type Rendered = { path: string; file: string; html: string };
@@ -70,7 +70,7 @@ export function staticPages(entries: Record<string, string>): Plugin {
           collect(chunk.fileName);
           assets[chunk.name] = { js: [`/${chunk.fileName}`], css: [...css], fonts };
         }
-        const pages = (await load()).renderSite({ assets, origin: process.env.APP_ORIGIN ?? ADDRESS, indexable: mode === 'production' });
+        const pages = (await load()).renderSite({ assets, origin: process.env.APP_ORIGIN ?? settingsFor(mode).address, indexable: mode === 'production' });
         for (const page of pages) this.emitFile({ type: 'asset', fileName: page.file, source: page.html });
       },
     },

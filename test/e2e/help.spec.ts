@@ -5,11 +5,12 @@ const SCOPE = 'We’ll go through who holds the domain and the code, with you th
 
 test('from asking for help to finished work, with nothing started before it’s agreed and paid for', async ({ page, context, another }) => {
   test.slow();
-  await founder(context, { name: 'Harbour Works' });
+  const { email: customer } = await founder(context);
   await page.goto('/app/help/new?kind=handover');
   await page.getByLabel('What’s going on?').fill('Our developer has stopped replying and the domain is in their name.');
   await press(page, 'Send request');
   await said(page, 'Request sent');
+  await page.waitForURL(/\/app\/help\/req_\w+$/);
   const request = new URL(page.url()).pathname.split('/').at(-1)!;
 
   const staff = await (await another('reviewer')).newPage();
@@ -38,7 +39,7 @@ test('from asking for help to finished work, with nothing started before it’s 
 
   const office = await (await another('admin')).newPage();
   await office.goto('/app/staff/orders');
-  await press(office, 'Record the payment from Harbour Works');
+  await office.getByRole('row').filter({ hasText: customer }).getByRole('button', { name: /^Record the payment from/ }).click();
   await press(office, 'Yes, it’s arrived');
   await said(office, 'Payment recorded');
 
@@ -87,6 +88,7 @@ test('a finding is checked by a second person, and its fix is checked twice', as
   await writing.getByLabel('What this doesn’t cover').fill('Only the web version was looked at.');
   await press(writing, 'Save as a draft');
   await said(writing, 'Draft saved');
+  await writing.waitForURL(/\/findings\/fnd_\w+$/);
   await expect(writing.getByRole('button', { name: 'Publish to the customer' })).toHaveCount(0);
   await page.goto('/app/help/findings');
   await expect(page.getByText('No findings')).toBeVisible();

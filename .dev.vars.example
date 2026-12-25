@@ -12,8 +12,8 @@ SESSION_SECRET=
 # STRIPE_SECRET_KEY=
 # STRIPE_WEBHOOK_SECRET=
 
-# Free-text assistant answers. Without it (or without ASSISTANT_MODEL in
-# cloudflare.config.ts) the assistant only gives its built-in answers.
+# Free-text assistant answers. Without it (or without a model in settings.ts)
+# the assistant only gives its built-in answers.
 # ANTHROPIC_API_KEY=
 
 # Comma-separated emails that become staff administrators at first sign-in.

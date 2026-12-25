@@ -80,6 +80,10 @@ describe('the register and the action plan', () => {
     expect((await b.post(`${at}/tasks/${(await live()).id}/done`, {})).data.error).toMatchObject({ code: 'finish_elsewhere', link: `/app/credentials/${id}` });
     for (const stage of ['replaced', 'stored', 'verified', 'revoked']) await must(b.post(`${at}/credentials/${id}/stage`, { stage, done: true }));
     expect((await live()).status).toBe('open');
+    // Something broke after all: the step can be taken back, and it's on the plan again.
+    await must(b.post(`${at}/credentials/${id}/stage`, { stage: 'verified', done: false }));
+    expect((await live()).steps).toContain('Checked that everything still works.');
+    await must(b.post(`${at}/credentials/${id}/stage`, { stage: 'verified', done: true }));
     await must(b.post(`${at}/credentials/${id}/stage`, { stage: 'cleaned', done: true }));
     expect((await live()).status).toBe('done');
   });

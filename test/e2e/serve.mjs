@@ -14,7 +14,7 @@ const STATE = `${FOLDER}/state`;
 const SECRETS = `.dev.vars.${MODE}`;
 const PORT = '4180';
 
-const env = { ...process.env, APP_ORIGIN: `http://localhost:${PORT}`, LOCAL_STATE: STATE, EMAIL_FROM: '', ASSISTANT_MODEL: '' };
+const env = { ...process.env, APP_ORIGIN: `http://localhost:${PORT}`, LOCAL_STATE: STATE };
 const run = (...args) => spawn(process.execPath, args, { env, stdio: ['ignore', 'pipe', 'pipe'] });
 const finish = (child) => new Promise((resolve, reject) => {
   let said = '';
