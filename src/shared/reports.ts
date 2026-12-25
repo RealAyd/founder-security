@@ -7,10 +7,10 @@ import { CATEGORIES } from './catalogue/categories.ts';
 import { serviceById } from './catalogue/services.ts';
 import { dayOf, formatDay, formatMonth, plural } from './dates.ts';
 import {
-  ACCESS_LEVELS, CRITICALITY, FINDING_STATUS, OWNERS, PERSON_KINDS, RECOVERY, SEVERITIES, STORAGE, TWO_STEP, VERIFICATION, type Asset, type Workspace,
+  ACCESS_LEVELS, CRITICALITY, FINDING_STATUS, PERSON_KINDS, RECOVERY, SEVERITIES, STORAGE, TWO_STEP, VERIFICATION, type Asset, type Workspace,
 } from './model.ts';
 import { READINESS, RECOVERY_AREAS, readiness, scenarioStates } from './recovery.ts';
-import { ASSET_STATE, areaStates, assetState, isOpen, known, openTasks, reviewState } from './tasks.ts';
+import { ASSET_STATE, areaStates, assetState, holder, isOpen, known, openTasks, reviewState } from './tasks.ts';
 
 /** A report is plain data, so the screen, the PDF and the printed page always say the same thing. */
 export type Block =
@@ -59,7 +59,6 @@ export function checkReport(check: Check, answers: Answers, ctx: Context, date =
 
 /* ---------- From the register ---------- */
 
-const holder = (a: Asset, ws: Workspace) => (a.owner === 'other' ? (ws.people.find((p) => p.id === a.ownerPersonId)?.name ?? 'Someone else') : OWNERS[a.owner]);
 const byCategory = (ws: Workspace) => {
   const order = Object.keys(CATEGORIES);
   return [...ws.assets].sort((a, b) => order.indexOf(a.category) - order.indexOf(b.category) || a.name.localeCompare(b.name));

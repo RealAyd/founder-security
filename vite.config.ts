@@ -14,7 +14,10 @@ const serverPackages = [
   '@anthropic-ai/sdk', '@simplewebauthn/server', '@simplewebauthn/server/helpers', 'drizzle-orm', 'drizzle-orm/batch', 'drizzle-orm/d1', 'drizzle-orm/sqlite-core',
   'hono', 'hono/cookie', 'hono/route', 'zod',
 ];
-const browserPackages = ['react', 'react-dom/client', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'zod', '@cantoo/pdf-lib', '@cantoo/fontkit'];
+const browserPackages = [
+  'react', 'react-dom/client', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'zod', '@cantoo/pdf-lib', '@cantoo/fontkit',
+  'react-router', 'react-router/dom', '@tanstack/react-query', '@simplewebauthn/browser',
+];
 
 export default defineConfig({
   plugins: [staticPages(entries), react(), cloudflare()],

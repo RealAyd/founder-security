@@ -1,3 +1,68 @@
-import '../styles/site.css';
+import '../styles/app.css';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { type ComponentType, StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-createRoot(document.getElementById('root')!).render(<p>Coming next</p>);
+import { createBrowserRouter, useRouteError } from 'react-router';
+import { RouterProvider } from 'react-router/dom';
+import { hooks } from './api.ts';
+import { CantLoad, Loading, NotThere } from './parts/page.tsx';
+import { queries } from './session.tsx';
+import { Inside, Root, signInPath } from './shell.tsx';
+import { Outside } from './screens/outside.tsx';
+
+/** Each screen is fetched the first time somebody opens it. */
+const from = <M extends object>(load: () => Promise<M>) => (name: keyof M) => ({ lazy: async () => ({ Component: (await load())[name] as ComponentType }) });
+const entry = from(() => import('./screens/sign-in.tsx'));
+const start = from(() => import('./screens/start.tsx'));
+const overview = from(() => import('./screens/overview.tsx'));
+const accounts = from(() => import('./screens/accounts.tsx'));
+const adding = from(() => import('./screens/account-add.tsx'));
+const account = from(() => import('./screens/account.tsx'));
+
+function Broken() {
+  const error = useRouteError();
+  console.error(error);
+  return <CantLoad error={new Error('Something went wrong on this page. Your information is safe. Try loading it again.')} />;
+}
+
+const router = createBrowserRouter([
+  {
+    path: '/app', Component: Root, ErrorBoundary: Broken, HydrateFallback: () => <Loading what="Opening your account" />,
+    children: [
+      { Component: Outside, children: [{ path: 'sign-in', ...entry('SignIn') }, { path: 'invite', ...entry('Invitation') }, { path: 'start', ...start('Start') }] },
+      {
+        Component: Inside, ErrorBoundary: Broken,
+        children: [
+          { index: true, ...overview('Overview') },
+          { path: 'accounts', ...accounts('Accounts') },
+          { path: 'accounts/projects', ...accounts('Projects') },
+          { path: 'accounts/add', ...adding('AddAccounts') },
+          { path: 'accounts/check', ...adding('CheckAccounts') },
+          { path: 'accounts/import', ...adding('ImportAccounts') },
+          { path: 'accounts/new', ...account('EditAccount') },
+          { path: 'accounts/:id', ...account('Account') },
+          { path: 'accounts/:id/edit', ...account('EditAccount') },
+          { path: '*', Component: NotThere },
+        ],
+      },
+    ],
+  },
+]);
+
+/** A session can end while a page is open. Go back to where they were once they have signed in again. */
+hooks.signedOut = () => {
+  if (!queries.getQueryData(['me'])) return;
+  queries.clear();
+  void router.navigate(signInPath(router.state.location));
+};
+
+// After an update, a page that was already open can ask for a file that has been replaced. Loading the page again fixes it.
+window.addEventListener('vite:preloadError', (event) => {
+  const last = Number(sessionStorage.getItem('reloaded') ?? 0);
+  if (Date.now() - last < 10_000) return;
+  sessionStorage.setItem('reloaded', String(Date.now()));
+  event.preventDefault();
+  location.reload();
+});
+
+createRoot(document.getElementById('root')!).render(<StrictMode><QueryClientProvider client={queries}><RouterProvider router={router} /></QueryClientProvider></StrictMode>);

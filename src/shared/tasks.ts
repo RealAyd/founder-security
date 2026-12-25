@@ -5,7 +5,7 @@ import type { CategoryId } from './catalogue/categories.ts';
 import { serviceById } from './catalogue/services.ts';
 import { addDays, daysBetween, formatDay, listOf, plural } from './dates.ts';
 import {
-  CREDENTIAL_ACTIONS, type Access, type Asset, type Backup, type Credential, type CredentialStage, type Person, type Task, type Workspace,
+  CREDENTIAL_ACTIONS, OWNERS, type Access, type Asset, type Backup, type Credential, type CredentialStage, type Person, type Task, type Workspace,
 } from './model.ts';
 
 /** What "mark as done" changes. Tasks follow the facts, so completing one updates the record behind it. */
@@ -36,7 +36,7 @@ export const REVIEW_EVERY_DAYS = 90;
 const WEIGHT = { essential: 1, important: 0.86, useful: 0.62 } as const;
 
 const MAIL = new Set(['google-workspace', 'gmail', 'microsoft-365', 'outlook']);
-const isMailbox = (a: Asset) => a.category === 'email' && (!a.serviceId || MAIL.has(a.serviceId));
+export const isMailbox = (a: Asset) => a.category === 'email' && (!a.serviceId || MAIL.has(a.serviceId));
 const inCategories = (...ids: CategoryId[]) => (a: Asset) => ids.includes(a.category);
 
 /** Once an account is in the register, what is recorded there replaces the earlier yes or no answer. */
@@ -109,6 +109,9 @@ export function reviewState(person: Person, access: Access[], today: string): Re
   const age = daysBetween(person.reviewedAt, today);
   return age > REVIEW_EVERY_DAYS + 30 ? 'outstanding' : age >= REVIEW_EVERY_DAYS ? 'due' : 'current';
 }
+
+/** Who holds an account, by name when we have one. */
+export const holder = (a: Asset, ws: Pick<Workspace, 'people'>) => (a.owner === 'other' ? (ws.people.find((p) => p.id === a.ownerPersonId)?.name ?? 'Someone else') : OWNERS[a.owner]);
 
 export type AssetState = 'action' | 'confirm' | 'ok';
 export const ASSET_STATE: Record<AssetState, string> = { action: 'Action needed', confirm: 'Details to confirm', ok: 'In order' };

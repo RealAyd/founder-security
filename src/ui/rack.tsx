@@ -8,12 +8,13 @@ export type Slot = { id: string; label: ReactNode; state: SlotState; children: R
 /**
  * The key rack. Every hook has the outline of its key painted on the board,
  * the way a workshop marks where each tool belongs, so a missing key is obvious.
+ * `moved` names the keys that have changed since the board was last seen.
  */
-export function Rack({ slots, className }: { slots: Slot[]; className?: string }) {
+export function Rack({ slots, className, moved }: { slots: Slot[]; className?: string; moved?: ReadonlySet<string> }) {
   return (
     <ul className={`rack${className ? ` ${className}` : ''}`}>
       {slots.map((s, i) => (
-        <li key={s.id} className="slot" data-state={s.state} data-slot={s.id}>
+        <li key={s.id} className="slot" data-state={s.state} data-slot={s.id} data-moved={moved?.has(s.id) || undefined}>
           <span className="hook">
             <KeyShape cut={i} className="key-outline" />
             <KeyShape cut={i} className="key" />

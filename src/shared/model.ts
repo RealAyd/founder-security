@@ -41,6 +41,7 @@ export const PERSON_KINDS = {
   employee: 'Employee',
   adviser: 'Adviser',
 } as const;
+export type PersonKind = keyof typeof PERSON_KINDS;
 export const ACCESS_LEVELS = { owner: 'Owner', admin: 'Administrator', member: 'Limited access' } as const;
 
 export const PROJECT_KINDS = {

@@ -4,6 +4,7 @@ import { brand } from '../shared/brand.ts';
 import { formatDay } from '../shared/dates.ts';
 import type { Block, Report } from '../shared/reports.ts';
 import { type Tone, toneOf } from './tones.ts';
+import { saveFile } from './save-file.ts';
 
 /**
  * Turns a report into an A4 PDF, in the browser. Nothing is uploaded to make it.
@@ -216,14 +217,4 @@ export async function downloadPdf(report: Report, name: string): Promise<void> {
   let fonts: Fonts;
   try { fonts = await loaded; } catch (error) { loaded = undefined; throw error; }
   saveFile(await makePdf(report, fonts), `${name}-${report.date}.pdf`, 'application/pdf');
-}
-
-export function saveFile(content: Uint8Array | string, name: string, type: string): void {
-  const url = URL.createObjectURL(new Blob([content as BlobPart], { type }));
-  const a = Object.assign(document.createElement('a'), { href: url, download: name });
-  document.body.append(a);
-  a.click();
-  a.remove();
-  // Long enough for a slow phone to start saving it.
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
