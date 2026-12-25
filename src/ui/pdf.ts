@@ -184,7 +184,7 @@ export async function makePdf(report: Report, fonts: Fonts): Promise<Uint8Array>
   y -= 26;
   write(report.title, { bold: true, size: 23, leading: 1.2 });
   y -= 4;
-  write(`${report.subject.replace(/\.$/, '')}. ${formatDay(report.date)}`, { colour: SOFT });
+  write(`${report.subject.replace(/\.$/, '')}. Written on ${formatDay(report.date)}`, { colour: SOFT });
   y -= 8;
   write(report.summary, { size: 12 });
   y -= 14;

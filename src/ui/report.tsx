@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import { formatDay } from '../shared/dates.ts';
 import type { Block, Report } from '../shared/reports.ts';
 import { StatusLabel } from './icons.tsx';
@@ -46,13 +46,13 @@ export function ReportBlock({ block }: { block: Block }): ReactNode {
 }
 
 /** The same report a PDF is made from. */
-export function ReportView({ report, headingLevel = 'h1' }: { report: Report; headingLevel?: 'h1' | 'h2' }) {
+export function ReportView({ report, headingLevel = 'h1', head }: { report: Report; headingLevel?: 'h1' | 'h2'; head?: RefObject<HTMLHeadingElement | null> }) {
   const Title = headingLevel;
   return (
     <div className="report">
       <header>
-        <Title>{report.title}</Title>
-        <p className="quiet">{report.subject}. {formatDay(report.date)}</p>
+        <Title ref={head} tabIndex={head && -1}>{report.title}</Title>
+        <p className="quiet">{report.subject.replace(/\.$/, '')}. Written on {formatDay(report.date)}</p>
         <p className="lead">{report.summary}</p>
       </header>
       {report.sections.map((s) => (

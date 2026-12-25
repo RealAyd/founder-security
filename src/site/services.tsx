@@ -1,33 +1,8 @@
-import { CREDENTIAL_ACTIONS, FINDING_FLOW, SCOPES } from '../shared/model.ts';
+import { CREDENTIAL_ACTIONS, FINDING_FLOW, FINDING_STEPS, SCOPE_COVERS, SCOPES } from '../shared/model.ts';
 import { OFFERS, type Offer, PLANS } from '../shared/plans.ts';
 import { Closing, Opening, type Page, Part } from './layout.tsx';
 
 /* ---------- For founders ---------- */
-
-const COVERS: Record<keyof typeof SCOPES, string> = {
-  signin: 'How people prove who they are, and what happens when they forget',
-  permissions: 'Whether each person can reach only what they should',
-  database: 'How it’s set up, and who and what may read or change it',
-  data: 'What you hold about people, where it goes and how it’s protected',
-  admin: 'Who has the most powerful access, and whether they still need it',
-  secrets: 'Where keys are kept, and whether any are exposed',
-  dependencies: 'Known problems in the code you didn’t write',
-  payments: 'Whether orders and refunds can be tampered with',
-  hosting: 'Settings that leave something open that should be shut',
-  backups: 'Whether you could really get your data back',
-  mobile: 'What the app stores on the phone and how it talks to your server',
-  encryption: 'Whether information is protected with current, supported methods',
-};
-
-const FLOW: Record<(typeof FINDING_FLOW)[number], [string, string]> = {
-  confirmed: ['Finding confirmed', 'We show you the evidence and what it means for your customers.'],
-  proposed: ['Correction proposed', 'We explain what should change and roughly how much work it is.'],
-  approved: ['You approve it', 'Nothing changes until you say so.'],
-  testing: ['Tried in a test environment', 'The change is made somewhere that isn’t your live application.'],
-  verified_test: ['Checked', 'We test that the problem has gone and that everything else still works.'],
-  released: ['Released', 'You put the change live when you’re ready.'],
-  verified: ['Checked again', 'We repeat the test on the live application.'],
-};
 
 const founders: Page = {
   path: '/services/founders',
@@ -56,10 +31,10 @@ const founders: Page = {
         <p><strong>{OFFERS.review.name}, {OFFERS.review.price.toLowerCase()}.</strong> A named person examines your application, tells you what they found and shows you how they know. We agree in writing what will and won’t be looked at before anything starts.</p>
         <p>We review websites, online shops, SaaS products, customer portals, internal tools and mobile apps, including ones built with AI.</p>
         <h3>What a review can cover</h3>
-        <dl className="pairs">{(Object.keys(SCOPES) as (keyof typeof SCOPES)[]).map((k) => <div key={k}><dt>{SCOPES[k]}</dt><dd>{COVERS[k]}</dd></div>)}</dl>
+        <dl className="pairs">{(Object.keys(SCOPES) as (keyof typeof SCOPES)[]).map((k) => <div key={k}><dt>{SCOPES[k]}</dt><dd>{SCOPE_COVERS[k]}</dd></div>)}</dl>
         <h3>From finding to fixed</h3>
         <p>Code that runs isn’t proof that a problem is gone, so every correction goes through the same steps.</p>
-        <ol className="flow">{FINDING_FLOW.map((k) => <li key={k}><strong>{FLOW[k][0]}</strong><span>{FLOW[k][1]}</span></li>)}</ol>
+        <ol className="flow">{FINDING_FLOW.map((k) => <li key={k}><strong>{FINDING_STEPS[k][0]}</strong><span>{FINDING_STEPS[k][1]}</span></li>)}</ol>
         <p>Every finding also says who’s responsible for fixing it, and what it doesn’t cover.</p>
         <p><a href="/team">Who does the reviews</a></p>
       </Part>

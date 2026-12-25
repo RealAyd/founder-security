@@ -73,7 +73,7 @@ export async function placeOrder(c: Ctx, order: { item: string; pence: number; r
 
 export const billing = new Hono<App>()
   .get('/', managers, async (c) => {
-    const rows = await c.get('db').select({ id: t.orders.id, item: t.orders.item, pence: t.orders.pence, method: t.orders.method, status: t.orders.status, createdAt: t.orders.createdAt, paidAt: t.orders.paidAt })
+    const rows = await c.get('db').select({ id: t.orders.id, item: t.orders.item, requestId: t.orders.requestId, pence: t.orders.pence, method: t.orders.method, status: t.orders.status, createdAt: t.orders.createdAt, paidAt: t.orders.paidAt })
       .from(t.orders).where(eq(t.orders.businessId, c.get('business').id)).orderBy(desc(t.orders.createdAt)).limit(100);
     return c.json({ orders: rows.map((o) => ({ ...o, name: orderName(o) })) });
   })

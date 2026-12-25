@@ -5,7 +5,7 @@ import type { Check } from './assessment/checks.ts';
 import type { Context } from './assessment/types.ts';
 import { CATEGORIES } from './catalogue/categories.ts';
 import { serviceById } from './catalogue/services.ts';
-import { dayOf, formatDay, formatMonth, plural } from './dates.ts';
+import { dayOf, formatDay, formatMonth, listOf, plural } from './dates.ts';
 import {
   ACCESS_LEVELS, CRITICALITY, DECISIONS, FINDING_STATUS, PERSON_KINDS, RECOVERY, SEVERITIES, STORAGE, TWO_STEP, VERIFICATION, type Asset, type Workspace,
 } from './model.ts';
@@ -143,7 +143,7 @@ export function buildReport(id: ReportId, ws: Workspace, today = dayOf(), month 
           { title: 'What the business depends on', blocks: [table([['Account', 28], ['What it does', 26], ['Held by', 22], ['Recovery contact', 24]], essential.map((a) => [a.name, CATEGORIES[a.category].hint, holder(a, ws), a.recoveryContact || 'Not recorded']), 'No essential accounts recorded yet.')] },
           { title: 'Where passwords are kept', blocks: [{ type: 'text', text: ws.assets.some((a) => a.category === 'vault') ? `Passwords are in ${ws.assets.filter((a) => a.category === 'vault').map((a) => a.name).join(' and ')}. Ask the emergency contact how to request access. This document deliberately contains no passwords or codes.` : 'No password manager is recorded. This document deliberately contains no passwords or codes.' }] },
           { title: 'Backups', blocks: [table([['What', 40], ['Where', 34], ['Last backup', 26]], ws.backups.map((b) => [b.what, b.where || 'Not recorded', formatDay(b.lastBackupOn, 'short')]), 'No backups recorded yet.')] },
-          { title: 'If you think a crime has been committed', blocks: [{ type: 'text', text: 'In England, Wales and Northern Ireland, report cyber crime and fraud at reportfraud.police.uk or on 0300 123 2040. In Scotland, call Police Scotland on 101. If customers’ personal information may be affected, the Information Commissioner’s Office may need to be told within 72 hours.' }] },
+          { title: 'If you think a crime has been committed', blocks: [{ type: 'text', text: 'In England, Wales and Northern Ireland, report cyber crime and fraud at reportfraud.police.uk or on 0300 123 2040. In Scotland, call Police Scotland on 101. If customers’ personal information may be affected, the Information Commission (ICO) may need to be told within 72 hours.' }] },
         ],
         footer: 'Contains no passwords, keys or recovery codes. Review it every six months and whenever someone joins or leaves.',
       };
@@ -178,8 +178,9 @@ export function buildReport(id: ReportId, ws: Workspace, today = dayOf(), month 
       const stated = ws.assets.filter((a) => a.verification === 'stated');
       const unanswered = scenarioStates(ws, today).flatMap((s) => s.items).filter((i) => i.state === 'unanswered').length;
       const names = (list: { title: string }[]) => list.map((t) => t.title);
+      const added = ws.assets.filter((a) => inMonth(a.createdAt));
       const changed = [
-        ...ws.assets.filter((a) => inMonth(a.createdAt)).map((a) => `${a.name} was added to the register.`),
+        ...(added.length ? [`${plural(added.length, 'account')} added to the register: ${listOf(added.map((a) => a.name))}.`] : []),
         ...decisions.map((d) => `${ws.people.find((p) => p.id === d.personId)?.name ?? 'Someone'}’s access to ${ws.assets.find((a) => a.id === d.assetId)?.name ?? 'a service'} was reviewed: ${DECISIONS[d.decision].charAt(0).toLowerCase()}${DECISIONS[d.decision].slice(1)}.`),
         ...ws.offboardings.filter((o) => inMonth(o.completedAt)).map((o) => `${ws.people.find((p) => p.id === o.personId)?.name ?? 'Someone'} finished offboarding.`),
       ];

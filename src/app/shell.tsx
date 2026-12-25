@@ -40,7 +40,15 @@ function OneBusiness({ me }: { me: Me }) {
   const { data, error, refetch } = useQuery({ queryKey: ['workspace', bid], queryFn: () => get<Workspace>(`/b/${bid}/workspace`) });
   if (error && !data) return <CantLoad error={error} retry={refetch} />;
   if (!data) return <Loading what="Opening your account" />;
-  return <InsideProvider ws={data} me={me} switchTo={choose}><Frame><Outlet /></Frame></InsideProvider>;
+  return <InsideProvider ws={data} me={me} switchTo={choose}><Frame><Screen /></Frame></InsideProvider>;
+}
+
+/** Somebody invited only to help sees their own tasks, not the rest of the business. The server sends them nothing else. */
+const FOR_HELPERS = /^\/app\/(plan|plan\/finished|help\/findings\/\w+|notifications|settings|settings\/sign-in)\/?$/;
+function Screen() {
+  const { can } = useInside();
+  const { pathname } = useLocation();
+  return can.read || FOR_HELPERS.test(pathname) ? <Outlet /> : <Navigate to="/app/plan" replace />;
 }
 
 type NavGroup = [to: string, label: string, count?: number][];

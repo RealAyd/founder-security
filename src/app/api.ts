@@ -31,6 +31,7 @@ export async function open(method: Method, path: string, body?: unknown, options
     .catch(() => { throw new ApiError(0, 'offline', 'We couldn’t reach our server. Check your connection, then try again.'); });
   if (res.ok) return res;
   const { error } = (await res.json().catch(() => ({}))) as { error?: { code: string; message: string; fields?: Record<string, string>; link?: string } };
+  if (error?.code === 'signed_out') hooks.signedOut();
   throw new ApiError(res.status, error?.code ?? 'unexpected', error?.message ?? 'Something went wrong on our side. Try again in a moment.', error?.fields, error?.link);
 }
 
@@ -39,9 +40,7 @@ export async function api<T>(method: Method, path: string, body?: unknown, optio
   try {
     return await attempt();
   } catch (error) {
-    if (!(error instanceof ApiError)) throw error;
-    if (error.code === 'signed_out') hooks.signedOut();
-    if (error.code !== 'confirm_identity') throw error;
+    if (!(error instanceof ApiError) || error.code !== 'confirm_identity') throw error;
     if (!(await hooks.confirmIdentity())) throw new ApiError(0, 'cancelled', 'Nothing was changed, because you didn’t confirm it’s you.');
     return attempt();
   }

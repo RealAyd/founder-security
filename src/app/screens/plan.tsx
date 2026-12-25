@@ -12,6 +12,7 @@ import { Icon, StatusLabel } from '../../ui/icons.tsx';
 import { readSaved } from '../../ui/saved-check.ts';
 import { ActButton, Button } from '../parts/act.tsx';
 import { AnswerRow } from '../parts/answer.tsx';
+import { AssignForm } from '../parts/assign.tsx';
 import { AskFirst } from '../parts/dialog.tsx';
 import { AreaField, DateField, FormBox, optionsOf, SelectField, TextField, useForm } from '../parts/form.tsx';
 import { Away, Empty, Go, Page, Sect, Tabs, Typed } from '../parts/page.tsx';
@@ -128,7 +129,7 @@ function TaskActions({ task: t, elsewhere }: { task: Task; elsewhere: boolean })
         : t.status === 'waiting' ? <ActButton work={() => post('done')} done="Recorded as done">Yes, it’s done</ActButton>
         : <DialogButton look="main" label="Mark as done" title={t.title}>{(close) => <DoneForm task={t} close={close} />}</DialogButton>}
       {t.status === 'waiting' && <ActButton look="plain" work={() => post('reopen')} done="Sent back">Not yet, send it back</ActButton>}
-      <DialogButton label={t.assigneeId ? 'Give to someone else' : 'Give to someone'} title="Who should do this?">{(close) => <AssignForm task={t} close={close} />}</DialogButton>
+      <DialogButton label={t.assigneeId ? 'Give to someone else' : 'Give to someone'} title="Who should do this?">{(close) => <AssignForm to={t.assigneeId} what="a task" save={(assigneeId) => post('assign', { assigneeId })} close={close} />}</DialogButton>
       {t.kind === 'manual' && <DialogButton look="link" label="Edit" title="Edit this task">{(close) => <TaskForm task={t} close={close} />}</DialogButton>}
       {t.kind === 'manual'
         ? <AskFirst label="Delete" title="Delete this task?" confirm="Delete task" done="Task deleted" work={() => change('DELETE', `/tasks/${t.id}`)}><p>{t.title}</p></AskFirst>
@@ -159,18 +160,6 @@ function DismissForm({ task: t, close }: { task: Task; close: () => void }) {
     <FormBox form={form} button="Mark as not needed" cancel={close}>
       <p>“{t.title}” will move to your finished list with your reason, and stop counting. You can bring it back at any time.</p>
       <AreaField form={form} name="note" label="Your reason" />
-    </FormBox>
-  );
-}
-
-const assignInput = taskInput.pick({ assigneeId: true });
-function AssignForm({ task: t, close }: { task: Task; close: () => void }) {
-  const { ws, change } = useInside();
-  const options = assigneeOptions(ws);
-  const form = useForm(assignInput, { assigneeId: t.assigneeId }, async (v) => { await change('POST', `/tasks/${t.id}/assign`, v); close(); }, 'Task updated');
-  return (
-    <FormBox form={form} button="Save" cancel={close}>
-      <SelectField form={form} name="assigneeId" label="Give it to" empty="Nobody in particular" options={options} hint={<>They’ll get an email saying there’s a task, without saying what it is. {options.length < 2 && <>To give work to somebody else, <Link to="/app/settings/team">invite them first</Link>.</>}</>} />
     </FormBox>
   );
 }

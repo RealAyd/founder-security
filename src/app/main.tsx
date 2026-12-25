@@ -24,6 +24,10 @@ const credentials = from(() => import('./screens/credentials.tsx'));
 const people = from(() => import('./screens/people.tsx'));
 const leaving = from(() => import('./screens/offboarding.tsx'));
 const recovery = from(() => import('./screens/recovery.tsx'));
+const help = from(() => import('./screens/help.tsx'));
+const findings = from(() => import('./screens/findings.tsx'));
+const reports = from(() => import('./screens/reports.tsx'));
+const assistant = from(() => import('./screens/assistant.tsx'));
 
 function Broken() {
   const error = useRouteError();
@@ -63,6 +67,14 @@ const router = createBrowserRouter([
           { path: 'people/:id', ...people('OnePerson') },
           { path: 'people/:id/offboarding', ...leaving('Leaving') },
           { path: 'recovery', ...recovery('Recovery') },
+          { path: 'help', ...help('Help') },
+          { path: 'help/new', ...help('NewRequest') },
+          { path: 'help/findings', ...findings('Findings') },
+          { path: 'help/findings/:id', ...findings('OneFinding') },
+          { path: 'help/:id', ...help('OneRequest') },
+          { path: 'reports', ...reports('Reports') },
+          { path: 'reports/:id', ...reports('OneReport') },
+          { path: 'assistant', ...assistant('Assistant') },
           { path: '*', Component: NotThere },
         ],
       },

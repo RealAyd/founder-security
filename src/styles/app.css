@@ -57,6 +57,8 @@
 .page-head { display: grid; gap: 0.75rem; justify-items: start; }
 .page-head h1 { max-width: 30ch; font-size: clamp(1.75rem, 1.4rem + 1.3vw, 2.3rem); line-height: 1.15; overflow-wrap: anywhere; }
 .page-head h1.is-own { font: 700 clamp(1.65rem, 1.35rem + 1.2vw, 2.1rem)/1.2 var(--sans); letter-spacing: -0.012em; }
+/* An even second line would leave a gap between the title and the status beside it. */
+.page-title h1 { text-wrap: wrap; }
 .page-title { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.4rem; }
 .page-head .lead { display: grid; gap: 0.5rem; max-width: 64ch; font-size: 1.125rem; }
 .page-head .row { margin-top: 0.5rem; }
@@ -120,6 +122,15 @@
 .flow .is-done::before { content: '✓'; background: var(--good); }
 .flow .is-later { color: var(--soft); }
 .flow .is-later::before { background: #fff; border: 2px solid var(--field); color: var(--soft); }
+
+/* A conversation. Our side sits on the tint, so it's clear who said what without reading the names. */
+.talk { display: grid; gap: 0.6rem; list-style: none; }
+.talk > li { display: grid; gap: 0.25rem; max-width: 46rem; padding: 0.9rem 1.1rem; border: 1px solid var(--line); border-radius: 4px; }
+.talk .is-staff { border-color: transparent; background: var(--mist); }
+.talk-who .quiet { margin-left: 0.4rem; }
+.talk h3 { font-size: 1.125rem; overflow-wrap: anywhere; }
+.talk .steps { gap: 0.6rem; margin-block: 0.35rem; }
+.sect-body > .folds .stack { padding-bottom: 1.3rem; }
 
 /* ---------- Overview ---------- */
 .band { display: grid; gap: 1.8rem; padding: clamp(1.6rem, 1rem + 2vw, 2.7rem) var(--gutter) 2.4rem; background: var(--board); color: #fff; }

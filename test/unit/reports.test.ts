@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { mainCheck } from '../../src/shared/assessment/checks.ts';
-import { answerIntent, assistantView, INTENTS } from '../../src/shared/assistant.ts';
+import { answerIntent, assistantView, INTENTS, readReply } from '../../src/shared/assistant.ts';
 import { buildReport, checkReport, REGISTER_COLUMNS, registerRows, REPORTS, toCsv, type ReportId } from '../../src/shared/reports.ts';
 import { findSecrets } from '../../src/shared/secret-guard.ts';
 import { emptyWorkspace, sampleWorkspace, today } from './helpers.ts';
@@ -89,5 +89,24 @@ describe('what an AI model may see', () => {
   });
   it('contains nothing the secret guard would stop', () => {
     expect(findSecrets(assistantView(sampleWorkspace(), today, true).lines.join('\n'))).toEqual([]);
+  });
+});
+
+describe('reading a reply from the AI', () => {
+  it('finds paragraphs and lists, and keeps a list’s own numbering', () => {
+    expect(readReply('Start with [A1].\n\n1. Turn on two-step sign-in.\n2. Save the codes.\n   Keep them offline.\n\nThen:\n- rest\n- repeat')).toEqual([
+      { list: null, start: 1, lines: ['Start with [A1].'] },
+      { list: 'numbered', start: 1, lines: ['Turn on two-step sign-in.', 'Save the codes. Keep them offline.'] },
+      { list: null, start: 1, lines: ['Then:'] },
+      { list: 'dashed', start: 1, lines: ['rest', 'repeat'] },
+    ]);
+  });
+  it('carries on counting after a paragraph interrupts the list', () => {
+    expect(readReply('1. One\n\nA note.\n\n2. Two').at(-1)).toEqual({ list: 'numbered', start: 2, lines: ['Two'] });
+  });
+  it('hides a reference that has only half arrived, and leftover bold marks', () => {
+    expect(readReply('Look at **this** [A')).toEqual([{ list: null, start: 1, lines: ['Look at this'] }]);
+    expect(readReply('Look at [A1]')[0]!.lines[0]).toBe('Look at [A1]');
+    expect(readReply('')).toEqual([]);
   });
 });

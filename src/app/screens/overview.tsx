@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, Navigate } from 'react-router';
+import { Link } from 'react-router';
 import { AREAS, STATUS } from '../../shared/assessment/types.ts';
 import { formatDay, plural, relativeDay } from '../../shared/dates.ts';
 import { comingUp, rackKeys, rackSummary } from '../../shared/overview.ts';
@@ -18,7 +18,6 @@ export function Overview() {
   const keys = rackKeys(ws);
   const [moved] = useState(() => new Set(keys.filter((k) => keysSeen.has(`${bid}:${k.id}`) && keysSeen.get(`${bid}:${k.id}`) !== k.state).map((k) => k.id as string)));
   useEffect(() => { for (const k of rackKeys(ws)) keysSeen.set(`${ws.business.id}:${k.id}`, k.state); }, [ws]);
-  if (!can.read) return <Navigate to="/app/plan" replace />;
 
   const open = openTasks(ws);
   const areas = areaStates(ws, today);

@@ -23,7 +23,7 @@ export const INTENTS = [
 ] as const;
 export type IntentId = (typeof INTENTS)[number]['id'];
 
-export type AssistantAnswer = { text: string[]; items: string[]; taskIds: string[]; links: { label: string; to: string }[] };
+export type AssistantAnswer = { text: string[]; items: string[]; checks?: { text: string; done: boolean }[]; taskIds: string[]; links: { label: string; to: string }[] };
 
 export function answerIntent(id: IntentId, ws: Workspace, today: string): AssistantAnswer {
   const open = openTasks(ws);
@@ -87,7 +87,7 @@ export function answerIntent(id: IntentId, ws: Workspace, today: string): Assist
       const status = (qid: (typeof list)[number]) => ws.facts[qid]?.answer === question(qid).good;
       return {
         text: ['Before real customers use it, make sure all of these are true. A tick means you have told us it is done.'],
-        items: list.map((q) => `${status(q) ? '✓ ' : ''}${status(q) ? question(q).ok : question(q).gap.title}`),
+        items: [], checks: list.map((q) => ({ text: status(q) ? question(q).ok : question(q).gap.title, done: status(q) })),
         taskIds: [], links: [{ label: 'Take the Launch Readiness Check', to: '/check/launch-readiness' }, { label: 'Request a professional review', to: '/app/help' }],
       };
     }
@@ -193,4 +193,26 @@ function describeTask(key: string | null, asset?: string | null, person?: string
 
 /** Reference tokens the browser may turn into names, for example [T3]. */
 export const REF_PATTERN = /\[([ACFPT]\d{1,2})\]/g;
+
+/** A reply is plain text. This finds its paragraphs and lists, and nothing in it can become a button or a web link. */
+export type Passage = { list: 'numbered' | 'dashed' | null; start: number; lines: string[] };
+export function readReply(text: string): Passage[] {
+  const out: Passage[] = [];
+  let gap = true;
+  // While a reply is still arriving it can stop halfway through a reference, which would look like a mistake.
+  for (const raw of text.replace(/\[[ACFPT]?\d{0,2}$/, '').replaceAll('**', '').split('\n')) {
+    const line = raw.trim();
+    if (!line) { gap = true; continue; }
+    const numbered = /^(\d+)[.)]\s+(.+)/.exec(line);
+    const dashed = /^[-*•]\s+(.+)/.exec(line);
+    const list = numbered ? 'numbered' : dashed ? 'dashed' : null;
+    const words = numbered?.[2] ?? dashed?.[1] ?? line;
+    const last = out.at(-1);
+    if (list && last?.list === list) last.lines.push(words);
+    else if (!list && last && !gap) last.lines.push(`${last.lines.pop()} ${words}`);
+    else out.push({ list, start: Number(numbered?.[1] ?? 1), lines: [words] });
+    gap = false;
+  }
+  return out;
+}
 export { isOpen };

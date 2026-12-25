@@ -18,7 +18,6 @@ async function request(c: Ctx) {
 export const requests = new Hono<App>().use(managers)
   .post('/', async (c) => {
     const input = await body(c, requestInput);
-    if (input.kind === 'review' && !input.scopes.length) throw new Problem(422, 'invalid', 'Choose at least one thing for us to look at.', { fields: { scopes: 'Choose at least one thing for us to look at.' } });
     await mustBelong(c, { projects: [input.projectId] });
     const id = newId('req');
     const res = await commit(c, [c.get('db').insert(t.requests).values({ id, businessId: c.get('business').id, ...input }), audit(c, 'request.create', REQUEST_KINDS[input.kind])], { id });

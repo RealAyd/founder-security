@@ -108,6 +108,15 @@ export const FINDING_STATUS = {
   accepted: 'Risk accepted by you',
 } as const;
 export const FINDING_FLOW = ['confirmed', 'proposed', 'approved', 'testing', 'verified_test', 'released', 'verified'] as const;
+export const FINDING_STEPS: Record<(typeof FINDING_FLOW)[number], [title: string, text: string]> = {
+  confirmed: ['Finding confirmed', 'We show you the evidence and what it means for your customers.'],
+  proposed: ['Correction proposed', 'We explain what should change and roughly how much work it is.'],
+  approved: ['You approve it', 'Nothing changes until you say so.'],
+  testing: ['Tried in a test environment', 'The change is made somewhere that isn’t your live application.'],
+  verified_test: ['Checked', 'We test that the problem has gone and that everything else still works.'],
+  released: ['Released', 'You put the change live when you’re ready.'],
+  verified: ['Checked again', 'We repeat the test on the live application.'],
+};
 
 export const REQUEST_KINDS = {
   review: 'Application security review',
@@ -140,6 +149,21 @@ export const SCOPES = {
   mobile: 'Mobile app',
   encryption: 'Encryption',
 } as const;
+/** What each part of a review looks at, in the words the website and the request form both use. */
+export const SCOPE_COVERS: Record<keyof typeof SCOPES, string> = {
+  signin: 'How people prove who they are, and what happens when they forget',
+  permissions: 'Whether each person can reach only what they should',
+  database: 'How it’s set up, and who and what may read or change it',
+  data: 'What you hold about people, where it goes and how it’s protected',
+  admin: 'Who has the most powerful access, and whether they still need it',
+  secrets: 'Where keys are kept, and whether any are exposed',
+  dependencies: 'Known problems in the code you didn’t write',
+  payments: 'Whether orders and refunds can be tampered with',
+  hosting: 'Settings that leave something open that should be shut',
+  backups: 'Whether you could really get your data back',
+  mobile: 'What the app stores on the phone and how it talks to your server',
+  encryption: 'Whether information is protected with current, supported methods',
+};
 
 /* ---------- The record of changes ---------- */
 
@@ -208,6 +232,10 @@ export const FINDING_MOVES: Record<keyof typeof FINDING_STATUS, FindingMove[]> =
   verified: [],
   accepted: [{ to: 'confirmed', by: 'you', label: 'Reopen this finding', managersOnly: true }],
 };
+
+/** Who has to do something next. Nobody, once it is fixed and checked or the risk has been accepted. */
+export const findingTurn = (status: keyof typeof FINDING_STATUS): 'us' | 'you' | null =>
+  FINDING_MOVES[status].some((m) => m.by === 'us') ? 'us' : status === 'accepted' || !FINDING_MOVES[status].length ? null : 'you';
 
 /** How a request moves on our side. Work can only start from "authorised", which only the customer can set. */
 export const REQUEST_MOVES: Record<keyof typeof REQUEST_STATUS, (keyof typeof REQUEST_STATUS)[]> = {
@@ -335,7 +363,7 @@ export const requestInput = z.object({
   scopes: z.array(oneOf(SCOPES)).max(12).default([]),
   details: name('a few words about what you need', 2000),
   timing: text(160).default(''),
-});
+}).refine((r) => r.kind !== 'review' || r.scopes.length > 0, { path: ['scopes'], message: 'Choose at least one thing for us to look at.' });
 
 export const messageInput = z.object({ body: name('a message', 2000) });
 

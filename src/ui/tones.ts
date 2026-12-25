@@ -18,6 +18,7 @@ const WORDS = new Map<string, Tone>([
   ...(Object.keys(SEVERITIES) as (keyof typeof SEVERITIES)[]).map((k) => [SEVERITIES[k], SEVERITY_TONE[k]] as const),
   ...(Object.keys(READINESS) as (keyof typeof READINESS)[]).map((k) => [READINESS[k], READINESS_TONE[k]] as const),
   ...(Object.keys(ASSET_STATE) as (keyof typeof ASSET_STATE)[]).map((k) => [ASSET_STATE[k], ASSET_TONE[k]] as const),
+  [TWO_STEP.on, 'good'], [TWO_STEP.off, 'attention'], [RECOVERY.not_ready, 'improve'],
   [FINDING_STATUS.verified, 'good'],
 ]);
 

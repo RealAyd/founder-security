@@ -64,7 +64,7 @@ export function useForm<S extends z.ZodType>(schema: S, initial: z.input<S>, sav
   };
 }
 
-export function FormBox<V>({ form, button, cancel, children, extra }: { form: Form<V>; button: string; cancel?: () => void; children: ReactNode; extra?: ReactNode }) {
+export function FormBox<V>({ form, button, working = 'Saving', cancel, children, extra }: { form: Form<V>; button: string; working?: string; cancel?: () => void; children: ReactNode; extra?: ReactNode }) {
   const box = useRef<HTMLFormElement>(null);
   useEffect(() => { if (form.failed) box.current?.querySelector<HTMLElement>('[aria-invalid="true"], [data-wrong] input')?.focus(); }, [form.failed]);
   const general = form.errors.form;
@@ -73,7 +73,7 @@ export function FormBox<V>({ form, button, cancel, children, extra }: { form: Fo
       {children}
       {general && <p className="note is-error" role="alert">{general}</p>}
       <Problem error={form.problem} />
-      <div className="row"><Button submit busy={form.busy}>{form.busy ? 'Saving' : button}</Button>{cancel && <Button look="plain" onClick={cancel}>Cancel</Button>}{extra}</div>
+      <div className="row"><Button submit busy={form.busy}>{form.busy ? working : button}</Button>{cancel && <Button look="plain" onClick={cancel}>Cancel</Button>}{extra}</div>
     </form>
   );
 }
@@ -141,14 +141,14 @@ export function ChoiceField<V>(props: Base<V> & { options: readonly (readonly [v
     </fieldset>
   );
 }
-export function ChecksField<V>(props: Base<V> & { options: Options; columns?: boolean }) {
+export function ChecksField<V>(props: Base<V> & { options: readonly (readonly [value: string, label: ReactNode, hint?: ReactNode])[]; columns?: boolean }) {
   const f = useField(props);
   const chosen = (f.value ?? []) as string[];
   return (
     <fieldset className={`choices${props.columns ? ' is-columns' : ''}`} data-wrong={f.error ? '' : undefined} aria-describedby={f.aria['aria-describedby']}>
       <legend>{props.label}</legend>
       {props.hint && <p className="hint" id={`${f.id}-hint`}>{props.hint}</p>}
-      <div className="choices-in">{props.options.map(([v, label]) => <label key={v} className="choice"><input type="checkbox" value={v} checked={chosen.includes(v)} onChange={() => props.form.set(props.name, (chosen.includes(v) ? chosen.filter((x) => x !== v) : [...chosen, v]) as V[typeof props.name])} /><span>{label}</span></label>)}</div>
+      <div className="choices-in">{props.options.map(([v, label, hint]) => <label key={v} className="choice"><input type="checkbox" value={v} checked={chosen.includes(v)} onChange={() => props.form.set(props.name, (chosen.includes(v) ? chosen.filter((x) => x !== v) : [...chosen, v]) as V[typeof props.name])} /><span>{label}</span>{hint && <span className="hint">{hint}</span>}</label>)}</div>
       {f.error && <p className="error" id={`${f.id}-error`}>{f.error}</p>}
     </fieldset>
   );
