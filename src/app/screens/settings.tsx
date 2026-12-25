@@ -60,7 +60,7 @@ export function Team() {
             <li key={i.id}>
               <span className="grow"><strong>{i.email}</strong><span className="under">{ROLES[i.role].label}. The invitation ends on {formatDay(i.expiresAt)}.</span></span>
               {(can.own || i.role !== 'admin') && <span className="row">
-                <ActButton look="link" label={`Send the invitation to ${i.email} again`} done="Sent again" work={() => change('POST', '/invites', { email: i.email, role: i.role, personId: i.personId })}>Send again</ActButton>
+                <ActButton look="link" label={`Send again: ${i.email}`} done="Sent again" work={() => change('POST', '/invites', { email: i.email, role: i.role, personId: i.personId })}>Send again</ActButton>
                 <AskFirst label="Cancel" title={`Cancel the invitation to ${i.email}?`} confirm="Cancel the invitation" done="Invitation cancelled" work={() => change('DELETE', `/invites/${i.id}`)}><p>The link in their email will stop working. Anything you’ve given them to do goes back to nobody.</p></AskFirst>
               </span>}
             </li>

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router';
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { z } from 'zod';
 import { ContextFields } from '../../check/context.tsx';
 import { EMPTY_CONTEXT } from '../../shared/assessment/types.ts';
@@ -50,7 +50,7 @@ function NewBusiness({ me }: { me: Me }) {
     void navigate(plan === 'essentials' || plan === 'secure' ? `/app/settings/billing?choose=${plan}` : at || '/app/accounts/add?first=yes', { replace: true });
   });
   return (
-    <Page title="Set up your business" intro={<p>This decides what we ask you about. You can change any of it later.</p>}>
+    <Page title="Set up your business" intro={<><p>This decides what we ask you about. You can change any of it later.</p>{!me.businesses.length && <p>Only here for the personal check? <Link to="/app/personal">Go straight to it</Link>. It doesn’t need a business.</p>}</>}>
       <FormBox form={form} button="Continue" cancel={me.businesses.length ? () => void navigate('/app') : undefined}>
         <TextField form={form} name="yourName" label="Your name" autoComplete="name" />
         <TextField form={form} name="name" label="Business name" hint="The name you trade under. A working title is fine." autoComplete="organization" />

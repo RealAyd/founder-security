@@ -1,9 +1,11 @@
 import { readdirSync, readFileSync } from 'node:fs';
 
 /** Opens every outside link that a person can follow. Providers move their help pages, so run this every month or so. */
-const PLACES = ['README.md', 'SECURITY.md', 'src/shared', 'src/check', 'src/site', 'src/app'];
+const PLACES = ['README.md', 'SECURITY.md', ...readdirSync('src').filter((d) => d !== 'worker').map((d) => `src/${d}`)];
+/** Half an address that our code finishes, with an ending to try it with. */
+const ENDINGS = { 'https://haveibeenpwned.com/Breach/': 'Adobe' };
 /** Made-up addresses, and the name of a file format that only looks like one. */
-const NOT_LINKS = /^https?:\/\/(localhost|yourdomain\.com|www\.sitemaps\.org|([\w-]+\.)*example(\.com|\.test)?([/:]|$))/;
+const NOT_LINKS = /^https?:\/\/(localhost|yourdomain\.com|[\w-]+\.YOUR-NAME\.workers\.dev|www\.sitemaps\.org|([\w-]+\.)*example(\.com|\.test)?([/:]|$))/;
 
 const links = new Map();
 const files = PLACES.flatMap((p) => (p.endsWith('.md') ? p : readdirSync(p, { recursive: true }).filter((f) => /\.tsx?$/.test(f)).map((f) => `${p}/${f}`)));
@@ -21,7 +23,7 @@ await Promise.all(Array.from({ length: 12 }, async () => {
   for (let next = queue.shift(); next; next = queue.shift()) {
     const [url, where] = next;
     try {
-      const res = await fetch(url, { headers: { 'user-agent': agent, 'accept-language': 'en-GB,en' }, signal: AbortSignal.timeout(20_000) });
+      const res = await fetch(url + (ENDINGS[url] ?? ''), { headers: { 'user-agent': agent, 'accept-language': 'en-GB,en' }, signal: AbortSignal.timeout(20_000) });
       if (res.status === 404 || res.status === 410) broken.push([res.status, url, where]);
       else if (!res.ok) byHand.push([res.status, url, where]);
     } catch (error) {

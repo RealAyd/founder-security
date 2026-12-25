@@ -3,14 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { OFFERS } from '../../src/shared/plans.ts';
 import { PAGES, renderSite } from '../../src/site/render.tsx';
 
-const assets = Object.fromEntries(['site', 'check', 'website', 'app'].map((n) => [n, { js: [`/assets/${n}.js`], css: ['/assets/site.css'], fonts: [] }]));
+const assets = Object.fromEntries(['site', 'check', 'website', 'personal', 'app'].map((n) => [n, { js: [`/assets/${n}.js`], css: ['/assets/site.css'], fonts: [] }]));
 const files = renderSite({ assets, origin: 'https://site.example', indexable: true });
 const pages = files.filter((f) => f.file.endsWith('.html'));
 const byPath = new Map(pages.map((p) => [p.path, p.html]));
 const attributes = (html: string, name: string) => [...html.matchAll(new RegExp(`\\s${name}="([^"]*)"`, 'g'))].map((m) => m[1]!.replaceAll('&amp;', '&').replaceAll('&#x27;', "'"));
 
 /** The app draws these itself, so they are listed here and checked again in the browser tests. */
-const APP = [/^\/app$/, /^\/app\/(sign-in|start)(\?plan=(essentials|secure))?$/, /^\/app\/help(\?.*)?$/];
+const APP = [/^\/app$/, /^\/app\/personal$/, /^\/app\/(sign-in|start)(\?plan=(essentials|secure))?$/, /^\/app\/help(\?.*)?$/];
 
 describe('the public website', () => {
   it.each(pages.map((p) => [p.path, p.html] as const))('%s has working links and one clear heading', (path, html) => {
@@ -69,7 +69,8 @@ describe('the public website', () => {
   });
 
   it('loads nothing from anyone else', () => {
-    for (const dir of ['src/site', 'src/check', 'src/website', 'src/ui', 'src/styles', 'src/app']) for (const f of readdirSync(dir, { recursive: true, encoding: 'utf8' })) {
+    // Everything a browser is sent, so that a new folder can't be forgotten. The shared one names other companies on purpose.
+    for (const dir of readdirSync('src').filter((d) => d !== 'worker' && d !== 'shared').map((d) => `src/${d}`)) for (const f of readdirSync(dir, { recursive: true, encoding: 'utf8' })) {
       if (!/\.(tsx?|css)$/.test(f)) continue;
       expect(readFileSync(`${dir}/${f}`, 'utf8'), f).not.toMatch(/fonts\.googleapis|googletagmanager|cdn\.|unpkg|jsdelivr|plausible|posthog|segment\.com|dangerouslySetInnerHTML|innerHTML/);
     }

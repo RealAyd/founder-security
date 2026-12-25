@@ -11,7 +11,9 @@ export type Me = {
   user: { id: string; email: string; name: string; passkeyOnly: boolean; passkeys: number };
   businesses: { id: string; name: string; plan: PlanId; role: Role; emailReminders: boolean }[];
   staffRole: StaffRole | null;
-  features: { cards: boolean; assistant: boolean };
+  /** From their personal check, still to be sorted out. */
+  leaks: number;
+  features: { cards: boolean; assistant: boolean; leaks: boolean };
 };
 
 export const queries = new QueryClient({
@@ -64,6 +66,8 @@ type Inside = {
   switchTo: (id: string) => void;
 };
 const InsideContext = createContext<Inside | null>(null);
+/** For the few pages that also open for somebody with no business. */
+export const useHasBusiness = () => useContext(InsideContext) !== null;
 
 export function useInside(): Inside {
   const value = useContext(InsideContext);

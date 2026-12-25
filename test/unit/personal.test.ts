@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { DOMAINS, servicesAt } from '../../src/shared/catalogue/domains.ts';
 import { SERVICES } from '../../src/shared/catalogue/services.ts';
 import { listOf } from '../../src/shared/dates.ts';
-import { type Breach, mustAct, readBreach, taken, whatHappened, whatToDo } from '../../src/shared/personal/breaches.ts';
-import { letterInput, removalLetter, SHOWN } from '../../src/shared/personal/letter.ts';
-import { cleanTicks, PARTS, seen, STEPS } from '../../src/shared/personal/parts.ts';
-import { type About, addressOf, NOBODY, phoneForms, searchesFor } from '../../src/shared/personal/searches.ts';
-import { stepsInput, toSortOut } from '../../src/shared/personal/types.ts';
+import { type Breach, howMany, mustAct, readBreach, taken, whatHappened, whatToDo } from '../../src/shared/personal/breaches.ts';
+import { type Letter, missing, removalLetter, SHOWN } from '../../src/shared/personal/letter.ts';
+import { CANT_SEE, cleanTicks, LEFT_OUT, PARTS, seen, STEPS, views } from '../../src/shared/personal/parts.ts';
+import { type About, NOBODY, phoneForms, placeOf, searchesFor } from '../../src/shared/personal/searches.ts';
+import { type PersonalEmail, standing, stepsInput, ticksOf, toSortOut } from '../../src/shared/personal/types.ts';
 
 /** The shape Have I Been Pwned sends. */
 const raw = (over: Record<string, unknown> = {}) => ({
@@ -57,6 +57,16 @@ describe('the list of hacked companies', () => {
     expect(whatHappened(breach())).toBe('Adobe (adobe.com) was hacked in or around October 2013.');
     expect(whatHappened(breach({ IsVerified: false }))).toContain('may not be real');
   });
+  it('only says somebody’s address was in it when that’s known, and not when they searched for its name', () => {
+    for (const flags of [{ IsStealerLog: true, Domain: '' }, { IsSpamList: true, Domain: '' }]) {
+      expect(whatHappened(breach(flags))).toContain('your address');
+      expect(whatHappened(breach(flags), false)).not.toMatch(/\byour?\b/);
+    }
+    expect(whatHappened(breach(), false)).toBe(whatHappened(breach()));
+  });
+  it('says how many people were in it the way people say big numbers', () => {
+    expect([152_445_165, 1_400_000, 68_648, 9_999, 1, 0].map((PwnCount) => howMany(breach({ PwnCount })))).toEqual(['About 152 million accounts', 'About 1 million accounts', 'About 69,000 accounts', '9,999 accounts', '1 account', '']);
+  });
   it('always has something to say, whatever was taken', () => {
     const kinds = ['Email addresses', 'Passwords', 'Auth tokens', 'Security questions and answers', 'Credit cards', 'Partial credit card data', 'Bank account numbers', 'Passport numbers', 'Phone numbers', 'Dates of birth', 'Private messages', 'Brand new kind'];
     for (const flags of [{}, { Domain: '' }, { IsSpamList: true }, { IsStealerLog: true }]) for (const kind of kinds) {
@@ -68,7 +78,7 @@ describe('the list of hacked companies', () => {
 });
 
 describe('the seven parts', () => {
-  const words = JSON.stringify(PARTS);
+  const words = JSON.stringify([PARTS, CANT_SEE, LEFT_OUT]);
   it('has an id of its own for every step, because that’s what gets kept', () => {
     expect(PARTS).toHaveLength(7);
     expect(STEPS.size).toBe(PARTS.flatMap((p) => p.steps).length);
@@ -82,17 +92,20 @@ describe('the seven parts', () => {
     expect(words).not.toMatch(/["' ](?:MFA|2FA)\b/);
   });
   it('uses straight quotes nowhere, except in something to paste', () => {
-    for (const s of PARTS.flatMap((p) => [p.title, p.intro, ...p.steps.flatMap((x) => [x.title, x.why, ...x.how])])) expect(s).not.toMatch(/['"]/);
+    for (const s of PARTS.flatMap((p) => [p.title, p.intro, ...p.steps.flatMap((x) => [x.title, x.why, ...x.how])]).concat(CANT_SEE, LEFT_OUT.flatMap((l) => [l.what, l.why]))) expect(s).not.toMatch(/['"]/);
   });
   it('draws each window from what’s been done, and always says the same in words', () => {
     const part = PARTS[0]!;
     const [one, ...rest] = part.steps.map((s) => s.id);
     const at = '2026-12-25T10:00:00.000Z';
-    expect(seen(part, {})).toEqual({ state: 'bare', words: 'Not looked at yet' });
-    expect(seen(part, { [one!]: at })).toEqual({ state: 'half', words: `1 of ${part.steps.length} done` });
-    expect(seen(part, Object.fromEntries([one!, ...rest].map((id) => [id, at])))).toEqual({ state: 'drawn', words: 'You’ve been through this' });
-    expect(seen(part, { [one!]: at }, 2)).toEqual({ state: 'lit', words: '2 things to sort out' });
+    expect(seen(part, {})).toEqual({ state: 'bare', drawn: 0, words: 'Not looked at yet' });
+    expect(seen(part, { [one!]: at })).toEqual({ state: 'half', drawn: 1 / part.steps.length, words: `1 of ${part.steps.length} done` });
+    expect(seen(part, Object.fromEntries([one!, ...rest].map((id) => [id, at])))).toEqual({ state: 'drawn', drawn: 1, words: 'You’ve been through this' });
+    // Trouble shows, however much has been ticked: the curtains are open and the light's on.
+    expect(seen(part, { [one!]: at }, 2)).toEqual({ state: 'found', drawn: 0, words: '2 things to sort out' });
     expect(seen(part, {}, 1).words).toBe('1 thing to sort out');
+    // It's only ever an email address that we look up, so no other window can have trouble in it.
+    expect(views({}, 3).map((v) => v.state)).toEqual(['found', 'bare', 'bare', 'bare', 'bare', 'bare', 'bare']);
   });
   it('drops ticks it has no words for', () => {
     expect(cleanTicks({ search: '2026-12-25T10:00:00.000Z', gone: '2026-12-25T10:00:00.000Z', letter: 'yes', leaks: 4 })).toEqual({ search: '2026-12-25T10:00:00.000Z' });
@@ -105,15 +118,39 @@ describe('the seven parts', () => {
     const emails = [{ id: 'a', email: 'a@example.com', checkedAt: null, result: null, profile: null, leaks: [leak(breach()), leak(breach({ DataClasses: ['Names'] })), leak(breach(), '2026-12-25')] }];
     expect(toSortOut({ emails })).toBe(1);
   });
+  it('ticks the first step for somebody only once there’s an answer about every address', () => {
+    const at = '2026-12-25T10:00:00.000Z';
+    const address = (checkedAt: string | null): PersonalEmail => ({ id: 'a', email: 'a@example.com', checkedAt, result: null, profile: null, leaks: [] });
+    const of = (...emails: PersonalEmail[]) => ticksOf({ emails, steps: { cards: at }, news: false });
+    expect(of()).toEqual({ cards: at });
+    expect(of(address(at), address(null))).toEqual({ cards: at });
+    expect(of(address(at), address(at))).toEqual({ cards: at, leaks: at });
+  });
+  it('says how an address stands, and never more than we know', () => {
+    const at = '2026-12-25T10:00:00.000Z';
+    const leak = (doneAt: string | null = null, over = {}) => ({ id: 'l', breach: breach(over), foundAt: at, doneAt });
+    const now = (over: Partial<PersonalEmail>) => standing({ checkedAt: at, result: 'ok', leaks: [], ...over });
+    expect(now({ checkedAt: null, result: null })).toMatchObject({ tone: 'unverified', words: 'We don’t know yet' });
+    // Not being able to look is never the same as finding nothing.
+    for (const result of ['busy', 'couldnt'] as const) {
+      expect(now({ checkedAt: null, result })).toMatchObject({ tone: 'unverified', words: 'We don’t know yet' });
+      expect(now({ checkedAt: null, result }).more).toMatch(/We’ll try again/);
+      expect(now({ result }).more).toMatch(/any leak we can see.*We’ll try again/s);
+    }
+    expect(now({})).toMatchObject({ tone: 'good', words: 'Nothing found' });
+    expect(now({}).more).toContain('doesn’t mean it’s never been in one');
+    expect(now({ leaks: [leak(), leak(at)] })).toEqual({ tone: 'attention', words: '1 to sort out', more: 'This address was in 2 leaks that we know about.' });
+    expect(now({ leaks: [leak(at), leak(null, { DataClasses: ['Names'] })] })).toMatchObject({ tone: 'good', words: 'Nothing left to sort out' });
+  });
 });
 
 describe('searches somebody can run on themselves', () => {
-  const me: About = { ...NOBODY, name: 'Jane Example', now: 'Leeds', before: 'York', work: 'Example Ltd', phone: '07700 900123', email: 'jane@example.com', usernames: 'janeex99', others: 'Jane Sample' };
+  const me: About = { ...NOBODY, name: 'Jane Example', now: 'Leeds', before: 'York', work: 'Example Ltd', phone: '07700 900123', emails: 'jane@example.com', usernames: 'janeex99', others: 'Jane Sample' };
   const words = (about: About) => Object.fromEntries(searchesFor(about).map((s) => [s.id, s.words]));
   it('only uses what’s been filled in', () => {
     expect(searchesFor(NOBODY)).toEqual([]);
     expect(Object.keys(words({ ...NOBODY, name: 'Jane Example' }))).toEqual(['name', 'details', 'documents', 'people', 'social', 'directors', 'gazette']);
-    expect(Object.keys(words({ ...NOBODY, email: 'jane@example.com' }))).toEqual(['email']);
+    expect(words({ ...NOBODY, emails: 'jane@example.com\nold@example.org' })).toEqual({ 'email-0': '"jane@example.com"', 'email-1': '"old@example.org"' });
   });
   it('writes each one the way a search engine reads it', () => {
     const w = words(me);
@@ -126,9 +163,9 @@ describe('searches somebody can run on themselves', () => {
   });
   it('sends public records to the record itself, and everything else to the search engine that was chosen', () => {
     const find = (id: string) => searchesFor(me).find((s) => s.id === id)!;
-    expect(addressOf(find('directors'), 'bing')).toBe('https://find-and-update.company-information.service.gov.uk/search/officers?q=Jane%20Example');
-    expect(addressOf(find('gazette'), 'google')).toBe('https://www.thegazette.co.uk/all-notices/notice?text=%22Jane%20Example%22');
-    expect(addressOf(find('now'), 'duckduckgo')).toBe('https://duckduckgo.com/?q=%22Jane%20Example%22%20%22Leeds%22');
+    expect(placeOf(find('directors'), 'bing')).toEqual({ name: 'Companies House', url: 'https://find-and-update.company-information.service.gov.uk/search/officers?q=Jane%20Example' });
+    expect(placeOf(find('gazette'), 'google')).toEqual({ name: 'The Gazette', url: 'https://www.thegazette.co.uk/all-notices/notice?text=%22Jane%20Example%22' });
+    expect(placeOf(find('now'), 'duckduckgo')).toEqual({ name: 'DuckDuckGo', url: 'https://duckduckgo.com/?q=%22Jane%20Example%22%20%22Leeds%22' });
   });
   it('can’t be broken out of with a quote mark, and copes with names from anywhere', () => {
     expect(words({ ...NOBODY, name: 'Jane "J" Example" site:evil.example' }).name).toBe('"Jane J Example site:evil.example"');
@@ -160,9 +197,10 @@ describe('the letter', () => {
     expect(text).not.toMatch(/date of birth|undefined/);
   });
   it('wants a real address, a name and at least one thing it shows', () => {
-    const ok = { name: 'Jane', page, shown: ['photo'] };
-    expect(letterInput.safeParse(ok).success).toBe(true);
-    for (const bad of [{ ...ok, name: ' ' }, { ...ok, page: 'people.example' }, { ...ok, page: 'javascript:alert(1)' }, { ...ok, page: 'https://people' }, { ...ok, shown: [] }, { ...ok, shown: ['bank'] }]) expect(letterInput.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
+    const ok: Letter = { name: 'Jane', page, shown: ['photo'] };
+    expect(missing(ok)).toEqual({});
+    expect(Object.keys(missing({ name: ' ', page: '', shown: [] }))).toEqual(['name', 'page', 'shown']);
+    for (const bad of ['people.example', 'javascript:alert(1)', 'https://people', 'https://people.example/a page', 'it’s on https://people.example']) expect(Object.keys(missing({ ...ok, page: bad })), bad).toEqual(['page']);
     expect(listOf(Object.values(SHOWN))).toContain('other details about me');
   });
 });

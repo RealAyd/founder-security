@@ -7,6 +7,7 @@ import { Icon } from '../ui/icons.tsx';
 import { Rack } from '../ui/rack.tsx';
 import { ReportBlock } from '../ui/report.tsx';
 import { Closing, type Page, PRIMARY } from './layout.tsx';
+import { PersonalBox } from './personal.tsx';
 import { WebsiteBox } from './website.tsx';
 
 const KEYS: { id: keyof typeof RACK_QUESTIONS; label: string }[] = [
@@ -125,7 +126,7 @@ export const CheckList = ({ without }: { without?: string }) => (
 const Checks = () => (
   <section className="five">
     <div className="wrap">
-      <div><h2>Start with the question on your mind</h2><p>Five free checks. Each one gives you a plan you can download, with no sign-up.</p></div>
+      <div><h2>Start with the question on your mind</h2><p>Five short sets of questions, all free. Each one gives you a plan you can download, with no sign-up.</p></div>
       <CheckList />
     </div>
   </section>
@@ -153,7 +154,7 @@ export const home: Page = {
   description: 'Find out whether you control your applications, accounts, customer information and business credentials. Get a personal security plan in under three minutes, free.',
   body: (
     <>
-      <Hero /><WebsiteBox /><Story /><Excerpt /><Stages /><Never /><Checks /><Prices />
+      <Hero /><WebsiteBox /><PersonalBox /><Story /><Excerpt /><Stages /><Never /><Checks /><Prices />
       <Closing title="If your laptop disappeared today, could you recover everything?" text="Three minutes will tell you where to start." />
     </>
   ),

@@ -5,6 +5,8 @@ import { Icon } from '../../ui/icons.tsx';
 import type { ApiError } from '../api.ts';
 import { Button } from './act.tsx';
 
+export { Away } from '../../ui/away.tsx';
+
 let shown = '';
 /** Names the tab, and puts keyboard and screen reader users at the new heading when they move to another screen. */
 export function usePageHead(title: string) {
@@ -79,11 +81,6 @@ export function Empty({ title, children, action }: { title: string; children?: R
 
 export const Go = ({ to, children, look = 'main', small }: { to: string; children: ReactNode; look?: 'main' | 'plain'; small?: boolean }) => (
   <Link className={`button${look === 'plain' ? ' is-plain' : ''}${small ? ' is-small' : ''}`} to={to}>{children}</Link>
-);
-
-/** A page on somebody else's website. It opens in a new tab, and says so. */
-export const Away = ({ href, children }: { href: string; children: ReactNode }) => (
-  <a href={href} target="_blank" rel="noopener noreferrer" className="away">{children}<span className="sr"> (opens in a new tab)</span><Icon name="out" size={14} /></a>
 );
 
 /** What somebody typed, word for word and line by line. Lines that start with a dash become a list. */

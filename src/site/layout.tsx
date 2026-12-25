@@ -9,7 +9,7 @@ export type Page = {
   /** For search results and link previews. */
   description: string;
   body: ReactNode;
-  entry?: 'site' | 'check' | 'website' | 'app';
+  entry?: 'site' | 'check' | 'website' | 'personal' | 'app';
   /** Set for pages that should not appear in search results. */
   hidden?: boolean;
   /** Set for pages that supply their own page frame. */
@@ -19,8 +19,8 @@ export type Page = {
 export const PRIMARY = 'Check my security — Free';
 
 const NAV: [string, string][] = [
-  ['/check', 'Free check'],
   ['/website-check', 'Website check'],
+  ['/personal-check', 'Personal check'],
   ['/services/founders', 'Services'],
   ['/pricing', 'Pricing'],
   ['/guides', 'Guides'],
@@ -28,7 +28,7 @@ const NAV: [string, string][] = [
 ];
 
 const FOOT: { title: string; links: [string, string][] }[] = [
-  { title: 'Free checks', links: [['/website-check', 'Website check'], ...CHECKS.map((c): [string, string] => [c.path, c.name])] },
+  { title: 'Free checks', links: [['/website-check', 'Website check'], ['/personal-check', 'Personal check'], ...CHECKS.map((c): [string, string] => [c.path, c.name])] },
   { title: 'Services', links: [['/services/founders', 'For founders'], ['/services/agencies', 'For agencies'], ['/credential-migration', 'Moving your credentials'], ['/pricing', 'Pricing'], ['/sample-report', 'Sample report']] },
   { title: 'Trust', links: [['/how-we-protect-you', 'How we protect you'], ['/team', 'Who does the reviews'], ['/security', 'Report a security problem'], ['/our-checker', 'Our website checker'], ['/privacy', 'Privacy'], ['/terms', 'Terms']] },
   { title: 'Learn and talk', links: [['/guides', 'Guides'], ['/contact', 'Book a consultation'], ['/app/sign-in', 'Sign in']] },

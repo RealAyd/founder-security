@@ -89,8 +89,6 @@
 .typed { display: grid; gap: 0.4rem; overflow-wrap: anywhere; }
 .typed p { white-space: pre-line; }
 .typed ul + p { margin-top: 0.7rem; }
-.away { display: inline-flex; align-items: baseline; gap: 0.35rem; }
-.away .icon { align-self: center; }
 .late { color: var(--attention); font-weight: 600; }
 
 .tabs { overflow-x: auto; scrollbar-width: thin; }
@@ -126,6 +124,11 @@
 .flow .is-done::before { content: '✓'; background: var(--good); }
 .flow .is-later { color: var(--soft); }
 .flow .is-later::before { background: #fff; border: 2px solid var(--field); color: var(--soft); }
+
+/* One email address in the personal check, with everything we know about it. */
+.mailbox { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.9rem; padding-bottom: 1.6rem; border-bottom: 1px solid var(--line); }
+.mailbox-top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.2rem 1.6rem; }
+.mailbox .stack { gap: 0.6rem; }
 
 /* A conversation. Our side sits on the tint, so it's clear who said what without reading the names. */
 .talk { display: grid; gap: 0.6rem; list-style: none; }

@@ -4,7 +4,8 @@ import { Terrace } from '../ui/terrace.tsx';
 
 /** The box for an address. The home page has one too, as plain HTML with a small script. */
 export const AddressForm = ({ id = 'address', start, problem, onSubmit }: { id?: string; start?: string; problem?: string; onSubmit?: FormEventHandler<HTMLFormElement> }) => (
-  <form className="address" id={`${id}-form`} onSubmit={onSubmit} noValidate>
+  // This method sends nothing by itself, so pressing the button before our script has loaded doesn't lose what they typed.
+  <form className="address" id={`${id}-form`} method="dialog" onSubmit={onSubmit} noValidate>
     <label htmlFor={id}>Your website’s address</label>
     <div className="address-row">
       {/* It has no name, so an address can never end up in a link or in anybody's records. */}

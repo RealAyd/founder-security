@@ -1,11 +1,11 @@
 import '../styles/site.css';
-import { type FormEvent, StrictMode, useEffect, useRef, useState } from 'react';
-import { createRoot } from 'react-dom/client';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { plainHost, readAddress } from '../shared/watch/address.ts';
 import type { Clue } from '../shared/watch/proof.ts';
 import { DEEPER_STEPS, lanesOf, PUBLIC_STEPS, STEP_IDS, type StepId, type StepResult } from '../shared/watch/types.ts';
 import { forgetWebsite, newCheck, readWebsite, type SavedWebsite, saveWebsite } from '../ui/saved-website.ts';
 import { Refused, send } from '../ui/send.ts';
+import { takeOver } from '../ui/take-over.tsx';
 import { Results } from './results.tsx';
 import { AddressForm, StartScreen } from './start.tsx';
 
@@ -95,10 +95,6 @@ function App({ typed, asked }: { typed: string; asked: string }) {
   );
 }
 
-const root = document.getElementById('website')!;
-const box = root.querySelector('input');
-const wasTyping = document.activeElement === box;
 let asked = '';
 try { asked = decodeURIComponent(location.hash.slice(1)); } catch { /* somebody's half a link */ }
-createRoot(root).render(<StrictMode><App typed={box?.value ?? ''} asked={asked} /></StrictMode>);
-if (wasTyping) requestAnimationFrame(() => root.querySelector('input')?.focus());
+takeOver('website', (typed) => <App typed={typed} asked={asked} />);

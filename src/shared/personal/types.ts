@@ -1,7 +1,8 @@
 import { z } from 'zod';
-import { listOf } from '../dates.ts';
+import type { Status } from '../assessment/types.ts';
+import { listOf, plural } from '../dates.ts';
 import { email } from '../model.ts';
-import { type Breach, mustAct } from './breaches.ts';
+import { type Breach, mustAct, PWNED } from './breaches.ts';
 import { STEPS, type Ticks } from './parts.ts';
 
 /**
@@ -39,6 +40,20 @@ export type Personal = { emails: PersonalEmail[]; steps: Ticks; news: boolean };
 export const openLeaks = (p: Pick<Personal, 'emails'>) => p.emails.flatMap((e) => e.leaks).filter((l) => !l.doneAt);
 /** What the window on the page counts, and the number beside its name in the menu. */
 export const toSortOut = (p: Pick<Personal, 'emails'>) => openLeaks(p).filter((l) => mustAct(l.breach)).length;
+/** We tick the first step for them, once we've had an answer about every address. */
+export function ticksOf({ emails, steps }: Personal): Ticks {
+  const looked = emails.map((e) => e.checkedAt).filter((at) => at !== null);
+  return looked.length && looked.length === emails.length ? { leaks: looked[0]!, ...steps } : steps;
+}
+
+/** How one address stands: a few words, then what they mean. It never says more than we know. */
+export function standing(e: Pick<PersonalEmail, 'checkedAt' | 'result' | 'leaks'>): { tone: Status; words: string; more: string } {
+  const failed = e.result === 'busy' ? `${PWNED.name} was too busy to answer. We’ll try again in a few minutes, so you don’t have to wait.` : e.result === 'couldnt' ? `We couldn’t get an answer from ${PWNED.name}. We’ll try again in a few hours, so you don’t have to wait.` : '';
+  if (!e.checkedAt) return { tone: 'unverified', words: 'We don’t know yet', more: failed || 'We haven’t looked it up yet.' };
+  const open = toSortOut({ emails: [e as PersonalEmail] });
+  const more = e.leaks.length ? `This address was in ${plural(e.leaks.length, 'leak')} that we know about.` : 'It isn’t in any leak we can see. That doesn’t mean it’s never been in one: not every leak gets noticed.';
+  return { tone: open ? 'attention' : 'good', words: open ? `${open} to sort out` : e.leaks.length ? 'Nothing left to sort out' : 'Nothing found', more: failed ? `${more} ${failed}` : more };
+}
 
 /* ---------- What a request may say ---------- */
 

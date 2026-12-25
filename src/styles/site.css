@@ -5,10 +5,10 @@
 
 /* ---------- Header ---------- */
 .site-head .wrap { display: flex; align-items: center; gap: 1rem 2.2rem; min-height: 4.75rem; }
-.brand { display: inline-flex; align-items: center; gap: 0.6rem; color: var(--ink); font: 650 1.2rem/1 var(--serif); text-decoration: none; white-space: nowrap; }
+.brand { display: inline-flex; flex: none; align-items: center; gap: 0.6rem; color: var(--ink); font: 650 1.2rem/1 var(--serif); text-decoration: none; white-space: nowrap; }
 .nav-wide { margin-left: auto; }
-.nav-wide ul { display: flex; gap: 1.8rem; list-style: none; }
-.nav-wide a, .sign-in { color: var(--ink); text-decoration: none; font-weight: 550; }
+.nav-wide ul { display: flex; gap: clamp(1.2rem, 0.2rem + 1.6vw, 1.8rem); list-style: none; }
+.nav-wide a, .sign-in { color: var(--ink); text-decoration: none; font-weight: 550; white-space: nowrap; }
 .nav-wide a:hover, .sign-in:hover, .nav-wide [aria-current] { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 0.4em; }
 .nav-wide [aria-current] { text-decoration-color: var(--rail); }
 .nav-small { display: none; position: relative; margin-left: auto; }
@@ -18,7 +18,8 @@
 .nav-small ul { list-style: none; }
 .nav-small li + li { border-top: 1px solid var(--line); }
 .nav-small a { display: block; padding: 0.8rem 0; color: var(--ink); font-weight: 550; text-decoration: none; }
-@media (max-width: 62rem) {
+/* As soon as the links would have to wrap. */
+@media (max-width: 68rem) {
   .nav-wide, .site-head .sign-in { display: none; }
   .nav-small { display: block; }
   .site-head .wrap { min-height: 4rem; }
@@ -59,8 +60,13 @@
 }
 
 /* ---------- Home: the rest ---------- */
-.story, .excerpt, .stages, .never, .five, .prices { padding-block: clamp(3.8rem, 2.4rem + 4.5vw, 6.8rem); }
-.story h2, .excerpt h2, .stages h2, .never h2, .five h2, .prices h2, .closing h2 { font-size: clamp(1.8rem, 1.25rem + 2vw, 2.7rem); line-height: 1.12; }
+.look-in, .story, .excerpt, .stages, .never, .five, .prices { padding-block: clamp(3.8rem, 2.4rem + 4.5vw, 6.8rem); }
+.look-in h2, .story h2, .excerpt h2, .stages h2, .never h2, .five h2, .prices h2, .closing h2 { font-size: clamp(1.8rem, 1.25rem + 2vw, 2.7rem); line-height: 1.12; }
+/* The seven windows go right across, under the words. */
+.look-in { background: var(--mist); }
+.look-in .wrap { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2.2rem 4rem; align-items: end; }
+.look-in .wrap > div:first-child { display: grid; gap: 1rem; max-width: 46rem; font-size: 1.1rem; }
+.look-in .street { grid-column: 1 / -1; }
 .story .wrap { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: 2rem 5rem; align-items: start; }
 .story h2 { font-size: clamp(2rem, 1.2rem + 3vw, 3.4rem); }
 .story-words { display: grid; gap: 1rem; font-size: 1.175rem; }
@@ -111,7 +117,7 @@
 .prices th, .prices td { padding: 1.05rem 2rem 1.05rem 0; font-size: 1.1rem; vertical-align: baseline; }
 .prices .price { font: 600 1.5rem/1.2 var(--serif); white-space: nowrap; }
 @media (max-width: 58rem) {
-  .story .wrap, .excerpt .wrap, .never .wrap, .five .wrap { grid-template-columns: minmax(0, 1fr); }
+  .look-in .wrap, .story .wrap, .excerpt .wrap, .never .wrap, .five .wrap { grid-template-columns: minmax(0, 1fr); }
   .stages ol { grid-template-columns: minmax(0, 1fr); gap: 2.6rem; }
 }
 @media (max-width: 40rem) {

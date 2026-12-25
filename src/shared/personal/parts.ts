@@ -1,3 +1,5 @@
+import { plural } from '../dates.ts';
+
 /**
  * The personal check: seven things a stranger could learn or use, and what to do about each. Only the ids of the
  * steps somebody has finished are ever kept. What they found stays with them.
@@ -52,7 +54,7 @@ export const PARTS: Part[] = [
     steps: [
       { id: 'search', tool: 'searches', title: 'Search for yourself the way a stranger would',
         why: 'You can’t take something down until you know it’s there.',
-        how: ['Open these in a private window, so you see what a stranger sees and not what’s been chosen for you.', 'Keep a note of any page that shows more than you’d like. The steps below are for getting it taken down.'] },
+        how: ['Use a private window, so you see what a stranger sees and not what’s been chosen for you. On a computer, right-click a search to open it in one. On a phone, copy the words and paste them in.', 'Keep a note of any page that shows more than you’d like. The steps below are for getting it taken down.'] },
       { id: 'letter', tool: 'letter', title: 'Ask a website to delete what it shows about you',
         why: 'In the UK you have the right to ask, and they have a month to answer. They can say no in some cases, such as news and official records, but they have to tell you why.',
         how: ['Fill this in for each page, then send it to the address in the website’s privacy notice.'] },
@@ -163,14 +165,35 @@ export const cleanTicks = (value: unknown): Ticks => (typeof value === 'object' 
 
 /* ---------- The windows ---------- */
 
-/** Bare: nobody's been through it. Half: some of it's done. Drawn: they've been through all of it. Lit: something's been found that needs sorting out. */
-export type WindowState = 'bare' | 'half' | 'drawn' | 'lit';
-export type Seen = { state: WindowState; words: string };
+/** Bare: nobody's been through it, so anybody can see in. Half: some of it's done. Drawn: they've been through all of it. Found: something's come up that needs sorting out. */
+export type WindowState = 'bare' | 'half' | 'drawn' | 'found';
+/** `drawn` is how far across the curtains are, from 0 to 1. */
+export type Seen = { state: WindowState; words: string; drawn: number };
 
 /** `found` is how many things have come up that somebody still has to deal with. */
 export function seen(part: Part, ticks: Ticks, found = 0): Seen {
-  if (found) return { state: 'lit', words: found === 1 ? '1 thing to sort out' : `${found} things to sort out` };
   const done = part.steps.filter((s) => ticks[s.id]).length;
-  if (!done) return { state: 'bare', words: 'Not looked at yet' };
-  return done < part.steps.length ? { state: 'half', words: `${done} of ${part.steps.length} done` } : { state: 'drawn', words: 'You’ve been through this' };
+  const drawn = done / part.steps.length;
+  if (found) return { state: 'found', drawn: 0, words: `${plural(found, 'thing')} to sort out` };
+  if (!done) return { state: 'bare', drawn, words: 'Not looked at yet' };
+  return drawn < 1 ? { state: 'half', drawn, words: `${done} of ${part.steps.length} done` } : { state: 'drawn', drawn, words: 'You’ve been through this' };
 }
+export type View = Seen & { part: Part };
+/** All seven. Only what's found about an email address is ever counted, because that's the only thing we look up. */
+export const views = (ticks: Ticks, found = 0): View[] => PARTS.map((part) => ({ part, ...seen(part, ticks, part.id === 'email' ? found : 0) }));
+
+/* ---------- What it can't do, and what we've left out on purpose ---------- */
+
+export const CANT_SEE = [
+  'Accounts under an address, a name or a number you haven’t looked up.',
+  'A company that was hacked and hasn’t noticed yet, or hasn’t told anybody.',
+  'Some private kinds of website. Have I Been Pwned only tells the owner of an address about those, on its own website.',
+  'Pages you have to sign in to or pay for, and groups that only their members can see.',
+  'Who already has a copy of something you’ve had taken down.',
+];
+export const LEFT_OUT: { what: string; why: string }[] = [
+  { what: 'Search for you by your face', why: 'If we could find you from a photo, so could anybody who has one. We don’t ask for a picture at all.' },
+  { what: 'Look up anybody else', why: 'We only look up an email address once you’ve shown it’s yours. We can’t check a name that way, so we write those searches for you, and you’re the one who runs them.' },
+  { what: 'Try your address on other websites, to see where you have an account', why: 'We’d have to pretend to be you, over and over. Your own inbox is a better record, and we show you how to search it.' },
+  { what: 'Ask for your date of birth, your passwords or your cards', why: 'We don’t need them for any of this. A list of them is just what a thief is looking for.' },
+];

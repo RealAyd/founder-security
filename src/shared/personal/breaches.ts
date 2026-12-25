@@ -78,11 +78,17 @@ export function taken(b: Pick<Breach, 'kinds'>): string {
 }
 export const when = (b: Pick<Breach, 'on'>) => formatMonth(b.on.slice(0, 7));
 
-/** What happened, in a sentence or two. We only know what was taken from everybody, not what was taken from one person. */
-export function whatHappened(b: Breach): string {
+/** How many accounts were in it, the way people say big numbers. */
+export const howMany = (b: Pick<Breach, 'people'>) => (b.people >= 1_000_000 ? `About ${Math.round(b.people / 1_000_000)} million accounts` : b.people >= 10_000 ? `About ${(Math.round(b.people / 1000) * 1000).toLocaleString('en-GB')} accounts` : b.people ? `${b.people.toLocaleString('en-GB')} ${b.people === 1 ? 'account' : 'accounts'}` : '');
+
+/**
+ * What happened, in a sentence or two. `yours` when we know their address was in it, and not only that they searched for its name.
+ * Even then, we only know what was taken from everybody, not what was taken from one person.
+ */
+export function whatHappened(b: Breach, yours = true): string {
   const doubt = b.sure ? '' : ' Nobody’s been able to confirm this one, so it may not be real.';
-  if (b.source === 'malware') return `This isn’t a company that was hacked. A virus on somebody’s computer or phone copied these details as they were typed or saved, and your address was among them.${doubt}`;
-  if (b.source === 'spam') return `This is a list that junk email is sent to, and your address is on it.${doubt}`;
+  if (b.source === 'malware') return `This isn’t a company that was hacked. A virus ${yours ? 'on somebody’s computer or phone copied these details as they were typed or saved, and your address was among them' : 'on people’s computers and phones copied these details as they were typed or saved'}.${doubt}`;
+  if (b.source === 'spam') return `This isn’t a company that was hacked. It’s a list that junk email is sent to${yours ? ', and your address is on it' : ''}.${doubt}`;
   if (b.source === 'unnamed') return `The list doesn’t give a website for this one. It may be details gathered from several places, not from one company you signed up to.${doubt}`;
   return `${b.title} (${b.domain}) was hacked in or around ${when(b)}.${doubt}`;
 }

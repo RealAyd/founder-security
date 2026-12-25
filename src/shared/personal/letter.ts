@@ -1,4 +1,3 @@
-import { z } from 'zod';
 import { listOf } from '../dates.ts';
 
 /** What a page might show about somebody. The words finish the sentence "It shows …". */
@@ -14,29 +13,33 @@ export const SHOWN = {
 } as const;
 export type Shown = keyof typeof SHOWN;
 
-/** The page has to be one somebody can open. We don't look at it, so its address only has to make sense. */
-export const letterInput = z.object({
-  name: z.string().trim().min(1, 'Enter your name, the way the page shows it.').max(80),
-  page: z.string().trim().max(1000).refine((s) => /^https?:\/\/[^\s/]+\.[^\s/]+/i.test(s) && URL.canParse(s), 'Paste the page’s full address, starting with https://.'),
-  shown: z.array(z.enum(Object.keys(SHOWN) as [Shown, ...Shown[]])).min(1, 'Choose at least one.'),
-});
-export type LetterInput = z.output<typeof letterInput>;
+export type Letter = { name: string; page: string; shown: Shown[] };
+const A_PAGE = /^https?:\/\/[^\s/]+\.[^\s/]+/i;
+/** What's still missing, by field. We don't look at the page, so its address only has to make sense. */
+export function missing({ name, page, shown }: Letter): Partial<Record<keyof Letter, string>> {
+  const at = page.trim();
+  return {
+    ...(name.trim() ? {} : { name: 'Enter your name, the way the page shows it.' }),
+    ...(A_PAGE.test(at) && !/\s/.test(at) && URL.canParse(at) ? {} : { page: 'Paste the page’s full address, starting with https://.' }),
+    ...(shown.length ? {} : { shown: 'Choose at least one.' }),
+  };
+}
 
 /**
  * Asks a website to delete what it shows, under Articles 17 and 21 of the UK GDPR, with the month to answer from
  * Article 12A. It gives away nothing new: whoever reads it already has the page.
  */
-export function removalLetter({ name, page, shown }: LetterInput): { subject: string; text: string } {
+export function removalLetter({ name, page, shown }: Letter): { subject: string; text: string } {
   return {
     subject: 'Please delete my personal details',
     text: [
       'Hello,',
-      `This page on your website is about me: ${page}`,
+      `This page on your website is about me: ${page.trim()}`,
       `It shows ${listOf((Object.keys(SHOWN) as Shown[]).filter((s) => shown.includes(s)).map((s) => SHOWN[s]))}.`,
       'Please delete my details from the page and from your records. I’m asking under Article 17 of the UK GDPR. I also object to you using them, under Article 21, because they help other people find me or pretend to be me.',
       'If you’ve passed them on, please tell those people that I’ve asked for them to be deleted, and tell me who they are.',
       'You have one month from the day you get this to answer. If you won’t do it, please tell me why. If you need to check who I am first, tell me the least I can send you.',
-      `Thank you,\n${name}`,
+      `Thank you,\n${name.trim()}`,
     ].join('\n\n'),
   };
 }

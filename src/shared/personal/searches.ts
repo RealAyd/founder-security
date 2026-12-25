@@ -10,10 +10,11 @@ export type About = {
   before: string;
   work: string;
   phone: string;
-  email: string;
+  /** Email addresses and usernames, one on each line. */
+  emails: string;
   usernames: string;
 };
-export const NOBODY: About = { name: '', others: '', now: '', before: '', work: '', phone: '', email: '', usernames: '' };
+export const NOBODY: About = { name: '', others: '', now: '', before: '', work: '', phone: '', emails: '', usernames: '' };
 
 export const ENGINES = {
   google: { name: 'Google', url: (q: string) => `https://www.google.com/search?q=${encodeURIComponent(q)}` },
@@ -22,8 +23,8 @@ export const ENGINES = {
 } as const;
 export type Engine = keyof typeof ENGINES;
 
-/** `words` is what goes into the search box. Searches on a public record have an address of their own instead. */
-export type Search = { id: string; label: string; look: string; words: string; url?: string };
+/** `words` is what goes into the search box. A public record has a page of its own to search on instead. */
+export type Search = { id: string; label: string; look: string; words: string; record?: { name: string; url: string } };
 
 /** One line, without the quote marks that would end the phrase early. */
 const plain = (s: string) => s.replace(/["“”\p{Cc}]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 100);
@@ -50,7 +51,7 @@ const SOCIAL = ['facebook.com', 'instagram.com', 'linkedin.com', 'tiktok.com', '
 export function searchesFor(about: About): Search[] {
   const name = plain(about.name);
   const out: Search[] = [];
-  const add = (id: string, label: string, look: string, words: string, url?: string) => out.push({ id, label, look, words, url });
+  const add = (id: string, label: string, look: string, words: string, record?: Search['record']) => out.push({ id, label, look, words, record });
   if (name) {
     add('name', 'Your name', 'What a stranger sees first. Look at two or three pages of results, and at the pictures.', exact(name));
     lines(about.others, 4).forEach((other, i) => add(`other-${i}`, `The name ${other}`, 'Old pages keep old names.', exact(other)));
@@ -61,14 +62,15 @@ export function searchesFor(about: About): Search[] {
     add('documents', 'Your name in documents', 'Forms, minutes, lists of members and old CVs that somebody has put online.', `${exact(name)} ${any(['pdf', 'doc', 'docx', 'xls', 'xlsx', 'csv'].map((t) => `filetype:${t}`))}`);
     add('people', 'People-finding sites', 'Your entry on 192.com, if you have one.', `${exact(name)} site:192.com`);
     add('social', 'Social media', 'Your own profiles, ones you’ve forgotten, and any that pretend to be you.', `${exact(name)} ${any(SOCIAL.map((s) => `site:${s}`))}`);
-    add('directors', 'Company directors', 'The public record of everybody who’s run a UK company. It shows a month and year of birth, and an address for letters.', exact(name), `https://find-and-update.company-information.service.gov.uk/search/officers?q=${encodeURIComponent(name)}`);
-    add('gazette', 'Official notices', 'The Gazette prints notices about bankruptcies, wills and changes of name.', exact(name), `https://www.thegazette.co.uk/all-notices/notice?text=${encodeURIComponent(exact(name))}`);
+    add('directors', 'Company directors', 'The public record of everybody who’s run a UK company. It shows a month and year of birth, and an address for letters.', name, { name: 'Companies House', url: `https://find-and-update.company-information.service.gov.uk/search/officers?q=${encodeURIComponent(name)}` });
+    add('gazette', 'Official notices', 'The Gazette prints notices about bankruptcies, wills and changes of name.', exact(name), { name: 'The Gazette', url: `https://www.thegazette.co.uk/all-notices/notice?text=${encodeURIComponent(exact(name))}` });
   }
   lines(about.usernames, 4).forEach((u, i) => add(`username-${i}`, `The username ${u}`, 'The same one in several places ties all of them to you.', exact(u)));
   const phones = phoneForms(about.phone);
   if (phones.length) add('phone', 'Your phone number', 'Old adverts, business listings and forum posts.', any(phones.map(exact)));
-  if (plain(about.email)) add('email', 'Your email address', 'Anywhere it’s written out in full, a machine that collects addresses has it too.', exact(plain(about.email)));
+  lines(about.emails, 3).forEach((e, i) => add(`email-${i}`, `The address ${e}`, 'Anywhere it’s written out in full, a machine that collects addresses has it too.', exact(e)));
   return out;
 }
 
-export const addressOf = (s: Search, engine: Engine) => s.url ?? ENGINES[engine].url(s.words);
+/** Where the search opens, and what that place is called. */
+export const placeOf = (s: Search, engine: Engine) => s.record ?? { name: ENGINES[engine].name, url: ENGINES[engine].url(s.words) };

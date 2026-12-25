@@ -25,7 +25,7 @@ test.describe('a business with plenty in it', () => {
   const FIXED = [
     '', '/plan', '/plan/finished', '/plan/answers', '/approvals', '/websites', '/accounts', '/accounts/projects', '/accounts/add', '/accounts/add?kind=hosting', '/accounts/check', '/accounts/import', '/accounts/new', '/protection',
     '/credentials', '/credentials/new', '/credentials/vault', '/people', '/people/reviews', '/recovery', '/help', '/help/new', '/help/findings', '/reports', '/assistant', '/notifications',
-    '/settings', '/settings/team', '/settings/billing', '/settings/privacy', '/settings/record', '/settings/sign-in', '/start',
+    '/settings', '/settings/team', '/settings/billing', '/settings/privacy', '/settings/record', '/settings/sign-in', '/start', '/personal',
   ];
   for (const path of FIXED) test(`/app${path}`, ({ page }) => look(page, `/app${path}`));
   for (const id of ['action-plan', 'ownership', 'recovery', 'emergency', 'handover', 'progress']) test(`/app/reports/${id}`, ({ page }) => look(page, `/app/reports/${id}`));
@@ -57,7 +57,7 @@ test('a business on its first day', async ({ page, context }) => {
 test.describe('somebody invited only to help', () => {
   test.use({ storageState: SAVED.helper });
   test('sees their own tasks and nothing else', async ({ page }) => {
-    for (const path of ['/app/plan', '/app/plan/finished', '/app/notifications', '/app/settings/sign-in']) await look(page, path);
+    for (const path of ['/app/plan', '/app/plan/finished', '/app/notifications', '/app/personal', '/app/settings/sign-in']) await look(page, path);
     for (const path of ['/app', '/app/approvals', '/app/websites', '/app/accounts', '/app/people', '/app/reports', '/app/settings/billing', '/app/assistant']) {
       await page.goto(path);
       await expect(page.locator('h1')).toHaveText(/Your tasks|You and signing in/);

@@ -62,6 +62,7 @@ export function Problem({ error }: { error: ApiError | null }) {
   return <p className={`note ${error.code === 'cancelled' ? '' : 'is-error'}`} role="alert">{error.message}{way && <> <Link to={way[0]}>{way[1]}</Link></>}</p>;
 }
 
+/** `label` is for screen readers when several buttons say the same thing. It starts with the words on the button, so that people who press it by voice can. */
 type ButtonProps = { children: ReactNode; onClick?: () => void; busy?: boolean; look?: 'main' | 'plain' | 'light' | 'danger' | 'link'; small?: boolean; submit?: boolean; label?: string; pressed?: boolean; expanded?: boolean };
 /** Stays focusable while it works, so nobody loses their place, but ignores a second press. */
 export function Button({ children, onClick, busy, look = 'main', small, submit, label, pressed, expanded }: ButtonProps) {

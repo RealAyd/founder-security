@@ -17,14 +17,29 @@ export function Root() {
   return <><Outlet /><ScrollRestoration /><Announcer /><ConfirmIdentity /></>;
 }
 
-/** Signed-in pages for one business. Works out who is here and what they may see before showing anything. */
+/** About a person and not a business, so somebody without one can open them. */
+const FOR_ANYBODY = /^\/app\/(personal|settings\/sign-in)\/?$/;
+
+/** Signed-in pages. Works out who is here and what they may see before showing anything. */
 export function Inside() {
   const me = useMe();
   const at = useLocation();
   if (me.isPending) return <Loading what="Opening your account" />;
   if (me.error) return me.error instanceof ApiError && me.error.code === 'signed_out' ? <Navigate to={signInPath(at)} replace /> : <CantLoad error={me.error} retry={me.refetch} />;
-  if (!me.data.businesses.length) return <Navigate to={me.data.staffRole ? '/app/staff' : '/app/start'} replace />;
-  return <OneBusiness me={me.data} />;
+  if (me.data.businesses.length) return <OneBusiness me={me.data} />;
+  if (FOR_ANYBODY.test(at.pathname)) return <OnYourOwn me={me.data} />;
+  return <Navigate to={me.data.staffRole ? '/app/staff' : '/app/start'} replace />;
+}
+
+const yours = (me: Me): NavItem => ['/app/personal', 'Personal check', me.leaks, 'to sort out'];
+
+/** For somebody who's only here for themselves. */
+function OnYourOwn({ me }: { me: Me }) {
+  const you = me.user.name || me.user.email;
+  return (
+    <Chrome name="Your account" home="/app/personal" you={you}
+      groups={[[yours(me)], [me.staffRole ? ['/app/staff', 'Staff console'] : ['/app/start', 'Set up a business'], ['/app/settings/sign-in', 'You and signing in']]]}><Outlet /></Chrome>
+  );
 }
 
 function OneBusiness({ me }: { me: Me }) {
@@ -37,7 +52,7 @@ function OneBusiness({ me }: { me: Me }) {
 }
 
 /** Somebody invited only to help sees their own tasks, not the rest of the business. The server sends them nothing else. */
-const FOR_HELPERS = /^\/app\/(plan|plan\/finished|help\/findings\/\w+|notifications|settings|settings\/sign-in)\/?$/;
+const FOR_HELPERS = /^\/app\/(plan|plan\/finished|help\/findings\/\w+|notifications|personal|settings|settings\/sign-in)\/?$/;
 function Screen() {
   const { can } = useInside();
   const { pathname } = useLocation();
@@ -57,7 +72,7 @@ function Frame({ children }: { children: ReactNode }) {
   ] : [[['/app/plan', 'Your tasks', open.length, 'to do']]];
   return (
     <Chrome name={ws.business.name} home="/app" you={me.user.name || me.user.email}
-      groups={[[['/app/notifications', 'Notifications', unread, 'unread']], ...pages, [['/app/settings', 'Settings'], ...(me.staffRole ? [['/app/staff', 'Staff console'] as const] : [])]]}
+      groups={[[['/app/notifications', 'Notifications', unread, 'unread']], ...pages, [yours(me), ['/app/settings', 'Settings'], ...(me.staffRole ? [['/app/staff', 'Staff console'] as const] : [])]]}
       bell={<Link className="icon-button" to="/app/notifications" aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}><Icon name="bell" size={22} />{unread > 0 && <span className="dot" />}</Link>}
       switcher={me.businesses.length > 1 && <label className="switch"><span className="sr">Business</span><select value={bid} onChange={(e) => switchTo(e.target.value)}>{me.businesses.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>}>
       {/* Switching to another business starts its page afresh, so nothing half-typed is carried across. */}

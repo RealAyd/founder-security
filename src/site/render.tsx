@@ -5,6 +5,7 @@ import { PAGE_HEADERS } from '../shared/headers.ts';
 import { home } from './home.tsx';
 import { Frame, type Page } from './layout.tsx';
 import { learn } from './learn.tsx';
+import { personalCheck } from './personal.tsx';
 import { services } from './services.tsx';
 import { trust } from './trust.tsx';
 import { websitePages } from './website.tsx';
@@ -12,7 +13,7 @@ import { websitePages } from './website.tsx';
 type Assets = { js: string[]; css: string[]; fonts?: string[] };
 type Options = { assets: Record<string, Assets>; origin: string; indexable: boolean };
 
-export const PAGES: Page[] = [home, ...websitePages, ...services, ...trust, ...learn];
+export const PAGES: Page[] = [home, ...websitePages, personalCheck, ...services, ...trust, ...learn];
 
 const appShell: Page = {
   path: '/app-shell', title: 'Your account', description: 'Sign in to your account.', entry: 'app', hidden: true, bare: true,

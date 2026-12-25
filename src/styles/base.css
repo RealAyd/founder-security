@@ -240,16 +240,101 @@ hr { border: 0; border-top: 1px solid var(--line); }
   .door-words { justify-items: start; padding: 0; }
 }
 
+/* ---------- The windows ---------- */
+/* What the personal check looks at: seven windows, seen from the street. The light's on until somebody draws the curtains. */
+.street { width: 100%; container: street / inline-size; }
+.windows { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); list-style: none; }
+.window { position: relative; display: grid; grid-template-rows: auto 1fr; justify-items: center; min-width: 0; text-align: center; }
+.window > svg { width: min(100% - 0.6rem, 7.6rem); }
+.window-wood { fill: var(--board); }
+.window-sill { fill: var(--rail); }
+.window-room { fill: #f7e6bd; }
+.window-thing { fill: #21466b; }
+.window-line { fill: none; stroke: #f7e6bd; stroke-width: 3.4; stroke-linejoin: round; }
+.curtain { transform: scaleX(0.13); transform-box: fill-box; transform-origin: 0 50%; }
+.curtain.is-right { transform-origin: 100% 50%; }
+.curtain-cloth { fill: var(--blue); }
+.curtain-fold { fill: none; stroke: #4c78a5; stroke-width: 1.4; vector-effect: non-scaling-stroke; }
+.window[data-drawn='1'] .curtain { transform: scaleX(0.36); }
+.window[data-drawn='2'] .curtain { transform: scaleX(0.56); }
+.window[data-drawn='3'] .curtain { transform: scaleX(0.78); }
+.window[data-drawn='4'] .curtain { transform: none; }
+.window[data-window='found'] .window-room { fill: var(--attention); }
+.window[data-window='found'] .window-thing { fill: #fff; }
+.window[data-window='found'] .window-line { stroke: var(--attention); }
+.window-words { display: grid; gap: 0.3rem; align-content: start; justify-items: center; padding: 0.7rem 0.3rem 0; font-size: 0.95rem; line-height: 1.35; }
+.window-words a { font-size: 1rem; font-weight: 650; line-height: 1.3; }
+/* The whole window opens its part of the page, not only the words. */
+.window-words a::after { content: ''; position: absolute; inset: 0; }
+.window-words .status { display: inline-block; font-size: 0.925rem; }
+.window-words .status svg { display: inline; margin-right: 0.35rem; vertical-align: -0.12em; }
+.window-words > span:not(.status) { color: var(--soft); }
+@media (prefers-reduced-motion: no-preference) { .curtain { transition: transform 0.9s cubic-bezier(0.3, 0.75, 0.3, 1); } }
+@container street (max-width: 48rem) {
+  .windows { grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
+  .window { grid-template: none / 3.6rem minmax(0, 1fr); gap: 0 1rem; align-items: center; justify-items: start; text-align: left; }
+  .window > svg { width: 3.6rem; }
+  .window-words { justify-items: start; padding: 0; }
+}
+/* Wide enough for two columns, not for seven. */
+@container street (min-width: 34rem) and (max-width: 48rem) { .windows { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ---------- What to do about each window ---------- */
+.todo { list-style: none; border-bottom: 1px solid var(--line); }
+.todo > li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 0.7rem; border-top: 1px solid var(--line); }
+.todo-tick { display: grid; place-items: center; width: 2.75rem; height: 3.4rem; margin-left: -0.6rem; cursor: pointer; }
+.todo-tick input { width: 1.45rem; height: 1.45rem; margin: 0; accent-color: var(--good); cursor: inherit; }
+.todo summary { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3.4rem; padding: 0.8rem 0; font-size: 1.1rem; font-weight: 650; line-height: 1.35; cursor: pointer; list-style: none; }
+.todo summary::-webkit-details-marker { display: none; }
+.todo summary:hover span { color: var(--blue); text-decoration: underline; text-underline-offset: 0.18em; }
+.todo [open] > summary .icon { rotate: 180deg; }
+.todo .is-done > details > summary { color: var(--soft); }
+.todo-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.9rem; justify-items: start; padding-bottom: 1.9rem; overflow-wrap: anywhere; }
+.todo-body > p, .todo-body > .plain-list { max-width: 64ch; }
+.aways { display: flex; flex-wrap: wrap; gap: 0.5rem 1.6rem; list-style: none; }
+.away .icon { display: inline; margin-left: 0.35rem; vertical-align: -0.1em; }
+/* On a phone, what's inside a step needs the whole width. */
+@media (max-width: 40rem) { .todo-body { margin-left: -2.85rem; } }
+
+/* A part of the page that does something. It's on paper, so it stands apart from the advice around it. */
+.tool { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.3rem; width: 100%; padding: clamp(1.1rem, 0.7rem + 1.4vw, 1.8rem); background: #fff; border: 1px solid var(--line); border-top: 0.4rem solid var(--rail); }
+.tool .founds { width: 100%; }
+.ask-one { display: grid; gap: 0.5rem; }
+.ask-one > label { font-weight: 650; }
+.ask-one > div { display: flex; gap: 0.7rem; }
+.ask-one .input { flex: 1 1 auto; min-width: 0; }
+.ask-one .button { flex: none; }
+@media (max-width: 34rem) { .ask-one > div { flex-direction: column; } .ask-one .input { flex: none; } }
+.about { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); gap: 1.2rem 1.6rem; }
+.about .field { align-content: start; }
+.area.is-low { min-height: 4.6rem; }
+.pick { display: flex; flex-wrap: wrap; gap: 0.6rem 1.8rem; }
+.pick legend { float: left; width: 100%; margin-bottom: 0.1rem; }
+.pick .error { flex-basis: 100%; }
+.finds { list-style: none; border-bottom: 1px solid var(--line); }
+.finds > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.7rem 1.6rem; align-items: center; padding-block: 1rem; border-top: 1px solid var(--line); }
+.finds > li > div:first-child { display: grid; gap: 0.25rem; }
+.finds p { font-size: 0.975rem; }
+.finds code { color: var(--soft); font: 500 0.9rem/1.5 ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+.finds-act { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+@media (max-width: 46rem) { .finds > li { grid-template-columns: minmax(0, 1fr); } }
+.letter { display: grid; gap: 1.3rem; }
+.letter-done { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.9rem; padding-top: 1.3rem; border-top: 1px solid var(--line); }
+.letter-done h3:focus { outline: none; }
+.labelled { display: grid; gap: 0.35rem; }
+.letter-done .copy p { white-space: pre-line; }
+
 /* ---------- What a website check found ---------- */
-.founds { border-bottom: 1px solid var(--line); }
+.founds { --status: 6.6rem; border-bottom: 1px solid var(--line); }
+.founds.is-leaks { --status: 7.9rem; }
 .found { border-top: 1px solid var(--line); }
-.found summary { display: grid; grid-template-columns: 6.6rem minmax(0, 1fr) auto; gap: 0.2rem 1rem; align-items: baseline; padding: 0.95rem 0; line-height: 1.4; cursor: pointer; list-style: none; }
+.found summary { display: grid; grid-template-columns: var(--status) minmax(0, 1fr) auto; gap: 0.2rem 1rem; align-items: baseline; padding: 0.95rem 0; line-height: 1.4; cursor: pointer; list-style: none; }
 .found summary::-webkit-details-marker { display: none; }
 .found summary .icon { align-self: center; }
 .found summary:hover .found-title { color: var(--blue); text-decoration: underline; text-underline-offset: 0.18em; }
 .found[open] summary .icon { rotate: 180deg; }
 .found-title { font-size: 1.1rem; font-weight: 650; overflow-wrap: anywhere; }
-.found-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.8rem; justify-items: start; padding: 0 0 1.8rem 7.6rem; overflow-wrap: anywhere; }
+.found-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.8rem; justify-items: start; padding: 0 0 1.8rem calc(var(--status) + 1rem); overflow-wrap: anywhere; }
 .found-body > p, .found-body > ol { max-width: 64ch; }
 .found-body ol { display: grid; gap: 0.45rem; padding-left: 1.4rem; }
 @media (max-width: 52rem) {
@@ -263,7 +348,8 @@ hr { border: 0; border-top: 1px solid var(--line); }
 /* ---------- Something to paste somewhere else ---------- */
 .copy { display: grid; gap: 0.7rem; justify-items: start; width: 100%; max-width: 44rem; padding: 0.9rem 1rem; background: var(--mist); border-left: 4px solid var(--rail); color: var(--ink); overflow-wrap: anywhere; }
 .copy code { font: 500 0.95rem/1.5 ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace; }
-.copy-act { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.9rem; }
+.copy-act { display: flex; flex-wrap: wrap; align-items: center; row-gap: 0.4rem; }
+.copy-act .hint:not(:empty) { margin-left: 0.9rem; }
 .copy .button { background: #fff; }
 .prove { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.1rem; }
 .prove .gap { display: grid; gap: 0.8rem; padding-bottom: 1.5rem; }

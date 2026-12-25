@@ -150,8 +150,8 @@ const OUTSIDE = 'http://127.0.0.1:4182';
 export const addRecord = (context: BrowserContext, domain: string, value: string) => context.request.post(`${OUTSIDE}/add`, { data: { name: `TXT _founder-security.${domain}`, value } });
 /** Other tests put codes of their own on example.com, so somebody whose code isn't there may be told that another one is. */
 export const NOT_THERE = /your code isn’t there yet|We found a code, but it isn’t this one/;
-/** Changes a website, or takes part of it away. Only for a website that no other test looks at. */
-export const changeOutside = (context: BrowserContext, changes: { names?: Record<string, string[] | null>; pages?: Record<string, object | null> }) => context.request.post(`${OUTSIDE}/set`, { data: changes });
+/** Changes a website or somebody's leaks, or takes part of either away. Only for ones that no other test looks at. */
+export const changeOutside = (context: BrowserContext, changes: { names?: Record<string, string[] | null>; pages?: Record<string, object | null>; had?: Record<string, string[] | null>; profiles?: Record<string, object | null> }) => context.request.post(`${OUTSIDE}/set`, { data: changes });
 
 export const press = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' }).click();
 /** The short message that appears after something is done. */

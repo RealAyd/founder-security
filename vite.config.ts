@@ -7,6 +7,7 @@ const entries = {
   site: 'src/site/client.ts',
   check: 'src/check/main.tsx',
   website: 'src/website/main.tsx',
+  personal: 'src/personal/main.tsx',
   app: 'src/app/main.tsx',
 };
 

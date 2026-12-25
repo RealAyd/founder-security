@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { accessible, email, expect, fits, now, PHONE, press, someone, test } from './helpers.ts';
 
 const PAGES = [
-  '/', '/services/founders', '/services/agencies', '/credential-migration', '/pricing', '/sample-report', '/guides', '/contact', '/how-we-protect-you', '/team', '/security', '/privacy', '/terms', '/website-check', '/our-checker',
+  '/', '/services/founders', '/services/agencies', '/credential-migration', '/pricing', '/sample-report', '/guides', '/contact', '/how-we-protect-you', '/team', '/security', '/privacy', '/terms', '/website-check', '/our-checker', '/personal-check',
   '/check', '/check/developer-departure', '/check/digital-ownership', '/check/launch-readiness', '/check/credential-hygiene',
 ];
 

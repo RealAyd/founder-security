@@ -17,7 +17,7 @@ import { DialogButton, When } from '../parts/records.tsx';
 import { SettingsTabs } from '../parts/tabs.tsx';
 import { EmailsToggle } from '../parts/websites.tsx';
 import { addPasskey, passkeysWork } from '../passkeys.ts';
-import { type Me, useInside, useMe } from '../session.tsx';
+import { type Me, useHasBusiness, useInside, useMe } from '../session.tsx';
 
 type Security = {
   passkeys: { id: string; name: string; synced: boolean; createdAt: string; lastUsedAt: string | null }[];
@@ -27,8 +27,10 @@ type Security = {
 };
 const HOW = { code: 'with an emailed code', passkey: 'with a passkey', recovery: 'with a recovery code' };
 
-/** Everything here is about you, so it's the same whichever business is open. */
-export function You() {
+/** Everything here is about you, so it's the same whichever business is open, and there without one. */
+export const You = () => (useHasBusiness() ? <YouInBusiness /> : <Page title="You and signing in"><SignInSettings /><DeleteAccount /></Page>);
+
+function YouInBusiness() {
   const { ws, me, can } = useInside();
   const onlyOwner = can.own && ws.members.filter((m) => m.role === 'owner').length === 1;
   return (
@@ -179,7 +181,7 @@ export function DeleteAccount() {
   if (!me) return null;
   return (
     <Sect title="Delete your account">
-      <p>This removes your sign-in, your passkeys and your place in every team. It doesn’t delete a business, and each business’s record still shows your name beside what you did there. If you’re a business’s only owner, make somebody else an owner or delete the business first.</p>
+      <p>This removes your sign-in, your passkeys, your personal check and your place in every team. It doesn’t delete a business, and each business’s record still shows your name beside what you did there. If you’re a business’s only owner, make somebody else an owner or delete the business first.</p>
       <div className="row"><DialogButton small label="Delete my account" title="Delete your account?">{(close) => <DeleteMe address={me.user.email} close={close} />}</DialogButton></div>
     </Sect>
   );
