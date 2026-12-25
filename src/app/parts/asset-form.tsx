@@ -59,10 +59,8 @@ export function AssetFields({ form }: { form: AssetForm }) {
         <SelectField form={form} name="category" label="Kind" options={optionsOf(CATEGORIES)} />
       </div>
       <AssetQuestions form={form} />
-      <div className="pair">
-        <SelectField form={form} name="criticality" label="How important is it?" options={optionsOf(CRITICALITY)} />
-        <DateField form={form} name="renewsOn" label="Renews on" />
-      </div>
+      <ChoiceField inline form={form} name="criticality" label="How important is it?" hint="Essential means the business stops without it." options={optionsOf(CRITICALITY).map(([k, label]) => [k, label.split(':')[0]!])} />
+      <DateField form={form} name="renewsOn" label="Renews on" />
       <div className="pair">
         <SelectField form={form} name="responsiblePersonId" label="Who looks after it?" empty="Nobody yet" options={peopleOptions(ws, form.values.responsiblePersonId)} />
         {ws.projects.length > 0 && <SelectField form={form} name="projectId" label="Project" empty="None" options={ws.projects.map((p) => [p.id, p.name])} />}

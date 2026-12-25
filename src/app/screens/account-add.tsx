@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { CATEGORIES, CATEGORY_IDS, type CategoryId } from '../../shared/catalogue/categories.ts';
 import { serviceById, servicesIn } from '../../shared/catalogue/services.ts';
 import { STACKS } from '../../shared/catalogue/stacks.ts';
-import { listOf, plural } from '../../shared/dates.ts';
+import { formatDay, listOf, plural } from '../../shared/dates.ts';
 import { type Import, readRegister } from '../../shared/import.ts';
 import { PLANS } from '../../shared/plans.ts';
 import { unknowns } from '../../shared/tasks.ts';
@@ -115,6 +115,8 @@ export function ImportAccounts() {
   const navigate = useNavigate();
   const names = useMemo(() => ws.assets.map((a) => a.name), [ws.assets]);
   const room = PLANS[ws.business.plan].assets - ws.assets.length;
+  // Dates are shown in words, so a month and a day that swapped places are easy to spot.
+  const dated = read?.ok && read.items.some((i) => i.renewsOn);
 
   const choose = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -142,11 +144,12 @@ export function ImportAccounts() {
           <div className="stack" role="status">
             {read.already.length > 0 && <p>{listOf(read.already)} {read.already.length === 1 ? 'is' : 'are'} already in your register, so we’ll leave {read.already.length === 1 ? 'it' : 'them'} alone.</p>}
             {read.unread.length > 0 && <p className="quiet">We don’t use these columns, and won’t send them: {listOf(read.unread)}.</p>}
+            {read.undated.length > 0 && <p className="note is-warning">We couldn’t read the renewal date for {read.undated.length > 4 ? plural(read.undated.length, 'account') : listOf(read.undated)}. What the file said will be in {read.undated.length === 1 ? 'its' : 'their'} notes, so you can add the date yourself.</p>}
             {read.items.length > 0 ? (
               <>
                 <table className="cells">
-                  <thead><tr><th scope="col">Account</th><th scope="col">Kind</th></tr></thead>
-                  <tbody>{read.items.map((i) => <tr key={i.name}><th scope="row">{i.name}</th><td data-label="Kind">{CATEGORIES[i.category!].label}</td></tr>)}</tbody>
+                  <thead><tr><th scope="col">Account</th><th scope="col">Kind</th>{dated && <th scope="col">Renews</th>}</tr></thead>
+                  <tbody>{read.items.map((i) => <tr key={i.name}><th scope="row">{i.name}</th><td data-label="Kind">{CATEGORIES[i.category!].label}</td>{dated && <td data-label="Renews">{i.renewsOn ? formatDay(i.renewsOn) : <span className="quiet">No date</span>}</td>}</tr>)}</tbody>
                 </table>
                 {read.items.length > room && <p className="note is-warning">Your plan has room for {room > 0 ? `${room} more` : 'no more accounts'}. <Link to="/app/settings/billing">See what each plan includes</Link>, or shorten the file.</p>}
                 <Problem error={problem} />

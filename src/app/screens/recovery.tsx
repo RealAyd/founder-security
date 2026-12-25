@@ -33,7 +33,7 @@ export function Recovery() {
       </Sect>
       <Sect title="Documents to keep safe" note="None of these contain a password. Print them, and tell someone you trust where they are.">
         <ul className="lines">{DOCUMENTS.map((id) => (
-          <li key={id}><span><Link to={`/app/reports/${id}`}>{REPORTS[id].title}</Link><span className="under">{REPORTS[id].about}</span></span>{!canUseReport(ws.business.plan, id) && <span className="quiet">Part of Founder Essentials</span>}</li>
+          <li key={id}><span><Link to={`/app/reports/${id}`}>{REPORTS[id].title}</Link><span className="under">{REPORTS[id].about}{!canUseReport(ws.business.plan, id) && ' Part of Founder Essentials.'}</span></span></li>
         ))}</ul>
       </Sect>
     </Page>

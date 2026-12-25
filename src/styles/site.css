@@ -134,6 +134,12 @@
 .closing a:not(.button) { color: var(--ink); font-weight: 600; }
 
 /* ---------- Footer ---------- */
+/* On a tall screen a short page still fills it: its last section stretches, and the footer stays at the bottom. */
+@media screen {
+  body { display: flex; flex-direction: column; min-height: 100vh; }
+  main { display: flex; flex: 1 0 auto; flex-direction: column; }
+  main > :last-child { flex: 1 0 auto; }
+}
 .site-foot { background: var(--board); color: #dce7f1; }
 .site-foot .wrap { padding-block: 3.4rem 2.6rem; }
 .site-foot a { color: #fff; text-decoration: none; }

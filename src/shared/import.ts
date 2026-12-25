@@ -10,7 +10,7 @@ import { findSecrets } from './secret-guard.ts';
  * is refused before a single row is looked at.
  */
 export type ImportItem = z.input<typeof assetListInput>['items'][number] & { name: string };
-export type Import = { ok: true; items: ImportItem[]; already: string[]; unread: string[] } | { ok: false; message: string };
+export type Import = { ok: true; items: ImportItem[]; already: string[]; unread: string[]; undated: string[] } | { ok: false; message: string };
 
 /** Commas, semicolons or tabs, with quoted cells that may contain any of them. */
 export function parseCsv(text: string): string[][] {
@@ -56,10 +56,13 @@ const YES = /^(yes|y|on|true|enabled|done)$/i;
 const NO = /^(no|n|off|false|disabled)$/i;
 const keyFor = <T extends Record<string, string>>(labels: T, value: string) => (Object.keys(labels) as (keyof T & string)[]).find((k) => same(labels[k]!.split(':')[0]!, value) || same(k, value));
 
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+/** 2027-03-15, 15/03/2027 or 15 March 2027. The day comes before the month, as in the UK. */
 function dayFrom(value: string): string | null {
   const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(value);
   const british = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(value);
-  const [y, m, d] = iso ? iso.slice(1) : british ? [british[3], british[2], british[1]] : [];
+  const words = /^(\d{1,2})(?:st|nd|rd|th)?[ -]([a-z]{3})[a-z]*,?[ -](\d{4})$/i.exec(value);
+  const [y, m, d] = iso ? iso.slice(1) : british ? [british[3], british[2], british[1]] : words ? [words[3], String(MONTHS.indexOf(words[2]!.toLowerCase()) + 1), words[1]] : [];
   if (!y || !m || !d) return null;
   const day = `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
   // Rejects dates that don't exist, such as 31 February, which would otherwise roll over into March.
@@ -88,6 +91,7 @@ export function readRegister(text: string, existing: string[]): Import {
 
   const items: ImportItem[] = [];
   const already: string[] = [];
+  const undated: string[] = [];
   const seen = new Set(existing.map((n) => n.toLowerCase()));
   for (const [i, row] of rows.entries()) {
     const [secret] = row.flatMap((v) => findSecrets(v));
@@ -101,6 +105,11 @@ export function readRegister(text: string, existing: string[]): Import {
     const category = CATEGORY_IDS.find((c: CategoryId) => same(CATEGORIES[c].label, said) || same(c, said)) ?? service?.category ?? 'external';
     const { owner, said: holder } = ownerFrom(read(row, 'owner'));
     const yesNo = (c: 'twoStep' | 'recovery') => read(row, c);
+    const renews = read(row, 'renewsOn');
+    const renewsOn = dayFrom(renews);
+    // A date we can't read is kept in the notes and pointed out, never dropped quietly.
+    const lost = renewsOn || /^(|-|n\/?a|none|never)$/i.test(renews) ? null : renews.slice(0, 40);
+    if (lost) undated.push(name);
     items.push({
       name, category, owner, serviceId: service?.id ?? null,
       twoStep: YES.test(yesNo('twoStep')) ? 'on' : NO.test(yesNo('twoStep')) ? 'off' : (keyFor(TWO_STEP, yesNo('twoStep')) ?? 'unknown'),
@@ -108,11 +117,11 @@ export function readRegister(text: string, existing: string[]): Import {
       storage: keyFor(STORAGE, read(row, 'storage')) ?? 'unknown',
       criticality: keyFor(CRITICALITY, read(row, 'criticality')),
       recoveryContact: read(row, 'recoveryContact').slice(0, 120),
-      renewsOn: dayFrom(read(row, 'renewsOn')),
-      notes: [read(row, 'notes'), holder && `The file gave the owner as ${holder}.`].filter(Boolean).join(' ').slice(0, 600),
+      renewsOn,
+      notes: [holder && `The file gave the owner as ${holder}.`, lost && `The file gave the renewal date as ${lost}.`, read(row, 'notes')].filter(Boolean).join(' ').slice(0, 600),
     });
   }
   if (!items.length && !already.length) return { ok: false, message: 'We couldn’t find any accounts in that file.' };
   const known = new Set(Object.values(at).filter((n) => n >= 0));
-  return { ok: true, items, already, unread: header.filter((h, i) => h && !known.has(i)) };
+  return { ok: true, items, already, undated, unread: header.filter((h, i) => h && !known.has(i)) };
 }

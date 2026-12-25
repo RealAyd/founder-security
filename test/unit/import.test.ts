@@ -15,7 +15,19 @@ describe('reading a spreadsheet', () => {
   it('recognises services, and turns everyday answers into ours', () => {
     const { items } = read('Name,Owner,2FA,Renewal date\nStripe,Me,yes,03/02/2027\nMy printer,Sam,no,31/02/2027\n');
     expect(items[0]).toMatchObject({ name: 'Stripe', serviceId: 'stripe', category: 'payments', owner: 'founder', twoStep: 'on', renewsOn: '2027-02-03' });
-    expect(items[1]).toMatchObject({ name: 'My printer', serviceId: null, category: 'external', owner: 'unknown', twoStep: 'off', renewsOn: null, notes: 'The file gave the owner as Sam.' });
+    expect(items[1]).toMatchObject({ name: 'My printer', serviceId: null, category: 'external', owner: 'unknown', twoStep: 'off', renewsOn: null });
+  });
+
+  it('reads dates the way people in the UK write them, and says when it can’t', () => {
+    const { items, undated } = read('Account,Renewal date,Notes\nA,2027-03-15,\nB,15/3/2027,\nC,15 March 2027,\nD,15th Mar 2027,\nE,12/25/2027,Ask Sam\nF,31/02/2027,\nG,n/a,\nH,15 Smarch 2027,\n');
+    expect(items.map((i) => i.renewsOn)).toEqual(['2027-03-15', '2027-03-15', '2027-03-15', '2027-03-15', null, null, null, null]);
+    expect(undated).toEqual(['E', 'F', 'H']);
+    expect(items[4]!.notes).toBe('The file gave the renewal date as 12/25/2027. Ask Sam');
+    expect(items[6]!.notes).toBe('');
+  });
+
+  it('keeps a name it can’t place as a question, in the notes', () => {
+    expect(read('Account,Owner\nMy printer,Sam\n').items[0]).toMatchObject({ owner: 'unknown', notes: 'The file gave the owner as Sam.' });
   });
 
   it('reads back what we export, in a form the server accepts', () => {
