@@ -1,3 +1,4 @@
+import { MARK } from '../../src/ui/mark.ts';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { OFFERS } from '../../src/shared/plans.ts';
@@ -74,5 +75,12 @@ describe('the public website', () => {
       if (!/\.(tsx?|css)$/.test(f)) continue;
       expect(readFileSync(`${dir}/${f}`, 'utf8'), f).not.toMatch(/fonts\.googleapis|googletagmanager|cdn\.|unpkg|jsdelivr|plausible|posthog|segment\.com|dangerouslySetInnerHTML|innerHTML/);
     }
+  });
+});
+
+describe('the logo', () => {
+  it('is the same helmet in a browser tab as it is on the page', () => {
+    const icon = readFileSync('public/favicon.svg', 'utf8');
+    for (const shape of Object.values(MARK)) expect(icon).toContain(`d="${shape}"`);
   });
 });

@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router';
 import { brand } from '../../shared/brand.ts';
-import { Icon, TagMark } from '../../ui/icons.tsx';
+import { Icon, Mark } from '../../ui/icons.tsx';
 import { signOut } from '../session.tsx';
 
 /** `counted` finishes the sentence for screen readers: "5 urgent or high". */
@@ -37,13 +37,13 @@ export function Chrome({ name, home, switcher, groups, you, bell, children }: Pr
       <a className="skip" href="#main">Skip to the main content</a>
       <header className="chrome">
         <div className="top">
-          <Link className="side-brand" to={home} aria-label={`${brand.name}, first page`}><TagMark /></Link>
+          <Link className="side-brand" to={home} aria-label={`${brand.name}, first page`}><Mark /></Link>
           <p className="side-business">{name}</p>
           {bell}
           <button type="button" id="menu-button" className="icon-button" aria-expanded={open} aria-controls="side" onClick={() => setOpen(!open)}><Icon name={open ? 'cross' : 'menu'} size={22} /><span className="sr">Menu</span></button>
         </div>
         <div className="side" id="side">
-          <Link className="side-brand" to={home}><TagMark />{brand.name}</Link>
+          <Link className="side-brand" to={home}><Mark />{brand.name}</Link>
           {switcher || <p className="side-business">{name}</p>}
           <nav className="side-nav" aria-label="Main">
             {groups.filter((g) => g.items.length).map((g) => {

@@ -1,3 +1,4 @@
+import { MARK } from './mark.ts';
 import type { Tone } from './tones.ts';
 
 /** Three different keys, so a row of them looks like a real key rack rather than a pattern. */
@@ -19,13 +20,13 @@ export function KeyShape({ cut, className }: { cut: number; className?: string }
   );
 }
 
-/** The mark: a key tag on its ring. */
-export function TagMark() {
+/** The knight's helmet beside our name. */
+export function Mark() {
   return (
-    <svg className="mark" viewBox="0 0 28 34" width="28" height="34" aria-hidden="true" focusable="false">
-      <path className="mark-tag" d="M7 9h14l5 5v19H2V14z" />
-      <circle className="mark-hole" cx="14" cy="15.5" r="2.6" />
-      <path className="mark-ring" d="M14 15.5C9 11 9.5 1.5 14 1.5S19 11 14 15.5" />
+    <svg className="mark" viewBox="11 3 42 58" width="25" height="34" aria-hidden="true" focusable="false">
+      <path className="mark-lit" d={MARK.lit} />
+      <path className="mark-shaded" d={MARK.shaded} />
+      <path className="mark-keyhole" d={MARK.keyhole} />
     </svg>
   );
 }

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { CHECKS } from '../shared/assessment/checks.ts';
 import { brand } from '../shared/brand.ts';
-import { Icon, TagMark } from '../ui/icons.tsx';
+import { Icon, Mark } from '../ui/icons.tsx';
 
 export type Page = {
   path: string;
@@ -43,7 +43,7 @@ export function Frame({ path, children }: { path: string; children: ReactNode })
       <a className="skip" href="#main">Skip to the main content</a>
       <header className="site-head">
         <div className="wrap">
-          <a className="brand" href="/"><TagMark />{brand.name}</a>
+          <a className="brand" href="/"><Mark />{brand.name}</a>
           <nav className="nav-wide" aria-label="Main"><ul>{nav}</ul></nav>
           <a className="sign-in" href="/app/sign-in">Sign in</a>
           <details className="nav-small">

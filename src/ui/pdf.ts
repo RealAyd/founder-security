@@ -3,6 +3,7 @@ import fontkit from '@cantoo/fontkit';
 import { brand } from '../shared/brand.ts';
 import { formatDay } from '../shared/dates.ts';
 import type { Block, Report } from '../shared/reports.ts';
+import { MARK } from './mark.ts';
 import { type Tone, toneOf } from './tones.ts';
 import { saveFile } from './save-file.ts';
 
@@ -180,7 +181,9 @@ export async function makePdf(report: Report, fonts: Fonts): Promise<Uint8Array>
   };
 
   newPage();
-  page.drawText(clean(brand.name), { x: SIDE, y, size: 10, font: bold, color: SOFT });
+  // The helmet is 40 wide and 56 tall on its square of 64, so this moves it over to start at the margin.
+  for (const [shape, colour] of [[MARK.lit, '#6f879d'], [MARK.shaded, '#3d5a76'], [MARK.keyhole, '#ffffff']] as const) page.drawSvgPath(shape, { x: SIDE - 12 * 0.36, y: y + 15.2, scale: 0.36, color: hex(colour), borderWidth: 0 });
+  page.drawText(clean(brand.name), { x: SIDE + 21, y, size: 12, font: bold, color: INK });
   y -= 26;
   write(report.title, { bold: true, size: 23, leading: 1.2 });
   y -= 4;

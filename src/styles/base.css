@@ -68,9 +68,10 @@ hr { border: 0; border-top: 1px solid var(--line); }
 .icon { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 
 /* ---------- Brand mark ---------- */
-.mark-tag { fill: var(--manila); stroke: var(--manila-edge); stroke-width: 1; }
-.mark-hole { fill: #fff; stroke: var(--manila-edge); }
-.mark-ring { fill: none; stroke: var(--ink); stroke-width: 1.8; }
+/* Silver on the navy board. On white it's steel, so that it still shows. */
+.mark-lit { fill: #6f879d; }
+.mark-shaded { fill: #3d5a76; }
+.mark-keyhole { fill: #fff; }
 
 /* ---------- Buttons ---------- */
 .button {
