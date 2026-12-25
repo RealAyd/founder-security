@@ -148,6 +148,7 @@
 .form { display: grid; gap: 1.4rem; max-width: 40rem; }
 .form > .row { margin-top: 0.3rem; }
 .is-short { max-width: 14rem; }
+.is-short[type='datetime-local'] { max-width: 17rem; }
 .choices { display: grid; gap: 0.7rem; }
 .choices legend { margin-bottom: 0.6rem; }
 .choices-in { display: grid; gap: 0.7rem 1.6rem; }
@@ -195,7 +196,7 @@
 .outside-rack .tag-label { font-size: 1.15rem; }
 .outside .page { max-width: 46rem; padding-block: clamp(2.2rem, 1rem + 6vh, 6rem) 4rem; }
 .outside h2 { font-size: 1.25rem; }
-.or { padding-top: 1.6rem; border-top: 1px solid var(--line); }
+.stack.or { max-width: 40rem; padding-top: 1.6rem; border-top: 1px solid var(--line); }
 @media (max-width: 58rem) {
   .outside { display: block; min-height: 0; }
   .outside-board { position: static; height: auto; padding: 0.95rem var(--gutter); }

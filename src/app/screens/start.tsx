@@ -9,8 +9,7 @@ import { forget, readSaved } from '../../ui/saved-check.ts';
 import { ApiError, post } from '../api.ts';
 import { CheckField, FormBox, TextField, useForm } from '../parts/form.tsx';
 import { CantLoad, Loading, Page } from '../parts/page.tsx';
-import { emptyBoard, type Me, openNext, queries, useMe } from '../session.tsx';
-import { signInPath } from '../shell.tsx';
+import { emptyBoard, type Me, openNext, queries, signInPath, useMe } from '../session.tsx';
 
 /** Setting up a business. Also where someone with an account comes to add another one. */
 export function Start() {

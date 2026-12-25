@@ -72,7 +72,7 @@ export const findings = new Hono<App>().use(only('owner', 'admin', 'contributor'
     const note = input.note ? `${row.verification ? `${row.verification}\n\n` : ''}${iso().slice(0, 10)}, ${actorName(c)}: ${input.note}` : row.verification;
     const res = await commit(c, [
       c.get('db').update(t.findings).set({ status: input.to, verification: note, updatedAt: iso() }).where(and(eq(t.findings.id, row.id), eq(t.findings.status, row.status))),
-      audit(c, 'finding.update', `${row.title}: ${FINDING_STATUS[input.to]}`),
+      audit(c, 'finding.update', `${row.title} (${FINDING_STATUS[input.to]})`),
     ]);
     c.executionCtx.waitUntil(tellStaff(c.env, c.get('db'), 'A customer has updated something', 'A piece of review work has moved to its next step.', row.requestId ? `/app/staff/requests/${row.requestId}` : '/app/staff'));
     return res;

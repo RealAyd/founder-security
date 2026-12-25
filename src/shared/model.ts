@@ -178,16 +178,16 @@ export const AUDIT = {
   'fact.update': 'updated the answer to', 'fact.import': 'added answers from a free check',
   'backup.create': 'added the backup', 'backup.update': 'updated the backup', 'backup.delete': 'removed the backup',
   'contact.create': 'added the emergency contact', 'contact.update': 'changed the emergency contact', 'contact.delete': 'removed the emergency contact',
-  'task.create': 'added the task', 'task.update': 'changed the task', 'task.done': 'completed', 'task.submit': 'said this is done and asked for confirmation:', 'task.dismiss': 'marked as not needed:', 'task.reopen': 'reopened', 'task.assign': 'gave someone the task', 'task.delete': 'removed the task',
+  'task.create': 'added a task:', 'task.update': 'changed a task:', 'task.done': 'completed a task:', 'task.submit': 'said this is done and asked for confirmation:', 'task.dismiss': 'marked as not needed:', 'task.reopen': 'reopened a task:', 'task.assign': 'gave someone a task:', 'task.delete': 'removed a task:',
   'offboarding.start': 'started offboarding', 'offboarding.step': 'updated the offboarding step', 'offboarding.complete': 'finished offboarding', 'offboarding.cancel': 'cancelled offboarding',
   'member.invite': 'invited', 'member.uninvite': 'cancelled the invitation for', 'member.join': 'joined as', 'member.role': 'changed the role of', 'member.remove': 'removed', 'member.leave': 'left the business',
   'request.create': 'asked for help with', 'request.message': 'sent a message about', 'request.authorise': 'approved the scope and price for', 'request.update': 'updated the request for', 'request.cancel': 'withdrew the request for',
-  'finding.publish': 'published the finding', 'finding.update': 'updated the finding',
-  'finding.withdraw': 'withdrew the finding',
+  'finding.publish': 'published a finding:', 'finding.update': 'updated a finding:', 'finding.withdraw': 'withdrew a finding:',
+  'finding.draft': 'wrote a draft finding:', 'finding.edit': 'changed a draft finding:', 'finding.delete': 'deleted a draft finding:',
   'order.create': 'ordered', 'order.paid': 'recorded the payment for', 'order.cancel': 'cancelled the order for', 'order.refund': 'recorded a refund for',
   'support.grant': 'allowed our support team to look, until', 'support.revoke': 'ended support access', 'support.view': 'looked at your workspace with your permission',
   'assistant.settings': 'changed what the assistant can see',
-  'staff.add': 'gave staff access to', 'staff.role': 'changed the staff role of', 'staff.remove': 'removed staff access from', 'staff.customer': 'opened the customer record for', 'incident.create': 'recorded the incident', 'incident.update': 'updated the incident', 'enquiry.update': 'updated an enquiry', 'enquiry.delete': 'deleted an enquiry',
+  'staff.add': 'gave staff access to', 'staff.role': 'changed the staff role of', 'staff.remove': 'removed staff access from', 'staff.customer': 'opened the customer record for', 'incident.create': 'recorded an incident:', 'incident.update': 'updated an incident:', 'enquiry.update': 'marked an enquiry as', 'enquiry.delete': 'deleted an enquiry',
 } as const;
 export type AuditAction = keyof typeof AUDIT;
 export type AuditEntry = { id: string; actor: string; staff: boolean; action: AuditAction; subject: string; at: string };

@@ -50,6 +50,9 @@ async function startSession(c: Ctx, user: User, method: 'code' | 'passkey' | 're
     }),
     db.update(t.users).set({ lastSeenAt: now }).where(eq(t.users.id, user.id)),
   ];
+  // Signing in again takes the place of whatever this browser was signed in with, so no spare session is left behind.
+  const old = getCookie(c, cookieName(c.env, 'session'));
+  if (old) statements.push(db.delete(t.sessions).where(eq(t.sessions.tokenHash, await fingerprint(c.env, 'session', old))));
   // The first administrators are named in a secret, and only an address that has just been proved can match.
   const bootstrap = (c.env.STAFF_EMAILS ?? '').toLowerCase().split(',').map((x) => x.trim()).filter(Boolean);
   if (bootstrap.includes(user.email)) statements.push(db.insert(t.staff).values({ userId: user.id, role: 'admin' }).onConflictDoNothing());

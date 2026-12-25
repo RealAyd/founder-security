@@ -13,6 +13,7 @@ import { InvoiceNote, PaidNote, PayButton, useOrders } from '../parts/orders.tsx
 import { Empty, Facts, Go, NotThere, Page, Sect, Typed } from '../parts/page.tsx';
 import { nameOf, When } from '../parts/records.tsx';
 import { HelpTabs } from '../parts/tabs.tsx';
+import { Talk } from '../parts/talk.tsx';
 import { useInside } from '../session.tsx';
 import { FindingsTable } from './findings.tsx';
 
@@ -185,9 +186,7 @@ function Messages({ request: r }: { request: ServiceRequest }) {
   if (r.status === 'closed' && !r.messages.length) return null;
   return (
     <Sect title="Messages" note={r.messages.length > 0 && plural(r.messages.length, 'message')}>
-      {r.messages.length > 0 && (
-        <ul className="talk">{r.messages.map((m) => <li key={m.id} className={m.staff ? 'is-staff' : undefined}><p className="talk-who"><strong>{m.from}</strong>{m.staff && ' from our team'} <span className="quiet"><When at={m.at} /></span></p><Typed text={m.body} /></li>)}</ul>
-      )}
+      <Talk messages={r.messages} />
       {can.manage && r.status !== 'closed' && (
         <FormBox form={form} button="Send"><AreaField form={form} name="body" label={r.messages.length ? 'Reply' : 'Send us a message'} hint="Never include a password, key or code. We’ll never ask for one." /></FormBox>
       )}

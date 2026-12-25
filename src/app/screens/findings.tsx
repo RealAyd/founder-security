@@ -42,7 +42,7 @@ export function Findings() {
   const open = ws.findings.filter((f) => !finished(f));
   const done = ws.findings.filter(finished);
   return (
-    <Page title="Professional help" tabs={<HelpTabs />} intro={<p>What a person found when they examined your application, and how far each fix has got.</p>}>
+    <Page title="Review findings" tabs={<HelpTabs />} intro={<p>What a person found when they examined your application, and how far each fix has got.</p>}>
       {!ws.findings.length && (
         <Empty title="No findings" action={can.manage && <Go to="/app/help/new?kind=review">Ask for a review</Go>}>
           Findings only come from a review by a person. We don’t scan your application, so an empty list here doesn’t mean it’s secure.

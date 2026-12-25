@@ -107,6 +107,17 @@ describe('sessions', () => {
     expect((await old.get('/api/me')).status).toBe(401);
   });
 
+  it('replaces the old session when the same browser signs in again', async () => {
+    const b = await new Browser().signIn();
+    const before = new Map(b.cookies);
+    await b.signIn(b.email);
+    expect((await must(b.get('/api/me/security'))).data.sessions).toHaveLength(1);
+    // The old cookie is worth nothing now, even to somebody who copied it earlier.
+    b.cookies.clear();
+    for (const [k, v] of before) b.cookies.set(k, v);
+    expect((await b.get('/api/me')).status).toBe(401);
+  });
+
   it('lets you end another session, but not somebody else’s', async () => {
     const email = unique();
     const phone = await new Browser().signIn(email);

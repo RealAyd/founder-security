@@ -1,27 +1,19 @@
 import { useQuery } from '@tanstack/react-query';
-import { type ReactNode, useEffect, useState } from 'react';
-import { Link, Navigate, NavLink, Outlet, ScrollRestoration, useLocation } from 'react-router';
-import { brand } from '../shared/brand.ts';
+import { Fragment, type ReactNode } from 'react';
+import { Link, Navigate, Outlet, ScrollRestoration, useLocation } from 'react-router';
 import type { Workspace } from '../shared/model.ts';
 import { openTasks, URGENT } from '../shared/tasks.ts';
-import { Icon, TagMark } from '../ui/icons.tsx';
-import { ApiError, get, post } from './api.ts';
+import { Icon } from '../ui/icons.tsx';
+import { ApiError, get } from './api.ts';
 import { Announcer } from './parts/act.tsx';
+import { Chrome, type NavItem } from './parts/chrome.tsx';
 import { ConfirmIdentity } from './parts/code.tsx';
 import { CantLoad, Loading } from './parts/page.tsx';
-import { InsideProvider, type Me, queries, useBusiness, useInside, useMe } from './session.tsx';
+import { InsideProvider, type Me, signInPath, useBusiness, useInside, useMe } from './session.tsx';
 
 /** Around every page: scrolling, short messages, and the "confirm it's you" dialog. */
 export function Root() {
   return <><Outlet /><ScrollRestoration /><Announcer /><ConfirmIdentity /></>;
-}
-
-export const signInPath = (at: { pathname: string; search: string }) => `/app/sign-in?next=${encodeURIComponent(at.pathname + at.search)}`;
-export async function signOut() {
-  await post('/auth/sign-out').catch(() => {});
-  queries.clear();
-  // A full load, so nothing about the business is left in the page's memory.
-  location.assign('/app/sign-in');
 }
 
 /** Signed-in pages for one business. Works out who is here and what they may see before showing anything. */
@@ -51,74 +43,24 @@ function Screen() {
   return can.read || FOR_HELPERS.test(pathname) ? <Outlet /> : <Navigate to="/app/plan" replace />;
 }
 
-type NavGroup = [to: string, label: string, count?: number][];
-
-function useNav(): { groups: NavGroup[]; foot: NavGroup; unread: number } {
-  const { ws, me, can } = useInside();
+function Frame({ children }: { children: ReactNode }) {
+  const { ws, me, can, switchTo } = useInside();
   const bid = ws.business.id;
   const { data } = useQuery({ queryKey: ['notifications', bid], queryFn: () => get<{ notifications: { readAt: string | null }[] }>(`/b/${bid}/notifications`), staleTime: 60_000 });
   const unread = data?.notifications.filter((n) => !n.readAt).length ?? 0;
   const open = openTasks(ws);
-  const staff: NavGroup = me.staffRole ? [['/app/staff', 'Staff console']] : [];
-  if (!can.read) return { unread, groups: [[['/app/plan', 'Your tasks', open.length]]], foot: [['/app/settings', 'Settings'], ...staff] };
-  return {
-    unread,
-    groups: [
-      [['/app', 'Overview'], ['/app/plan', 'Action plan', open.filter((t) => t.priority >= URGENT).length]],
-      [['/app/accounts', 'Accounts and services'], ['/app/protection', 'Account protection'], ['/app/credentials', 'Credentials'], ['/app/people', 'People and access'], ['/app/recovery', 'Recovery']],
-      [['/app/help', 'Professional help'], ['/app/reports', 'Reports'], ['/app/assistant', 'Assistant']],
-    ],
-    foot: [['/app/settings', 'Settings'], ...staff],
-  };
-}
-
-const COUNTED: Record<string, string> = { '/app/plan': 'to do soon', '/app/notifications': 'unread' };
-const Item = ({ to, label, count }: { to: string; label: string; count?: number }) => (
-  <li><NavLink to={to} end={to === '/app'}><span>{label}</span>{count ? <span className="count">{count}<span className="sr"> {COUNTED[to]}</span></span> : null}</NavLink></li>
-);
-
-function Side() {
-  const { ws, me, switchTo } = useInside();
-  const { groups, foot, unread } = useNav();
+  const pages: NavItem[][] = can.read ? [
+    [['/app', 'Overview'], ['/app/plan', 'Action plan', open.filter((t) => t.priority >= URGENT).length, 'to do soon']],
+    [['/app/accounts', 'Accounts and services'], ['/app/protection', 'Account protection'], ['/app/credentials', 'Credentials'], ['/app/people', 'People and access'], ['/app/recovery', 'Recovery']],
+    [['/app/help', 'Professional help'], ['/app/reports', 'Reports'], ['/app/assistant', 'Assistant']],
+  ] : [[['/app/plan', 'Your tasks', open.length, 'to do']]];
   return (
-    <>
-      <Link className="side-brand" to="/app"><TagMark />{brand.name}</Link>
-      {me.businesses.length > 1
-        ? <label className="switch"><span className="sr">Business</span><select value={ws.business.id} onChange={(e) => switchTo(e.target.value)}>{me.businesses.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
-        : <p className="side-business">{ws.business.name}</p>}
-      <nav className="side-nav" aria-label="Main">
-        <ul><Item to="/app/notifications" label="Notifications" count={unread} /></ul>
-        {groups.map((g) => <ul key={g[0]![0]}>{g.map(([to, label, count]) => <Item key={to} to={to} label={label} count={count} />)}</ul>)}
-        <ul>{foot.map(([to, label]) => <Item key={to} to={to} label={label} />)}</ul>
-      </nav>
-      <p className="side-you"><span>{me.user.name || me.user.email}</span><button type="button" onClick={() => void signOut()}>Sign out</button></p>
-    </>
-  );
-}
-
-function Frame({ children }: { children: ReactNode }) {
-  const { ws } = useInside();
-  const { unread } = useNav();
-  const [open, setOpen] = useState(false);
-  const { pathname } = useLocation();
-  useEffect(() => setOpen(false), [pathname, ws.business.id]);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); document.getElementById('menu-button')?.focus(); } };
-    document.addEventListener('keydown', close);
-    return () => document.removeEventListener('keydown', close);
-  }, [open]);
-  return (
-    <div className={`app${open ? ' is-open' : ''}`}>
-      <a className="skip" href="#main">Skip to the main content</a>
-      <div className="top">
-        <Link className="side-brand" to="/app" aria-label={`${brand.name}, overview`}><TagMark /></Link>
-        <p className="side-business">{ws.business.name}</p>
-        <Link className="icon-button" to="/app/notifications" aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}><Icon name="bell" size={22} />{unread > 0 && <span className="dot" />}</Link>
-        <button type="button" id="menu-button" className="icon-button" aria-expanded={open} aria-controls="side" onClick={() => setOpen(!open)}><Icon name={open ? 'cross' : 'menu'} size={22} /><span className="sr">Menu</span></button>
-      </div>
-      <div className="side" id="side"><Side /></div>
-      <main id="main" className="main" tabIndex={-1} key={ws.business.id}>{children}</main>
-    </div>
+    <Chrome name={ws.business.name} home="/app" you={me.user.name || me.user.email}
+      groups={[[['/app/notifications', 'Notifications', unread, 'unread']], ...pages, [['/app/settings', 'Settings'], ...(me.staffRole ? [['/app/staff', 'Staff console'] as const] : [])]]}
+      bell={<Link className="icon-button" to="/app/notifications" aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}><Icon name="bell" size={22} />{unread > 0 && <span className="dot" />}</Link>}
+      switcher={me.businesses.length > 1 && <label className="switch"><span className="sr">Business</span><select value={bid} onChange={(e) => switchTo(e.target.value)}>{me.businesses.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>}>
+      {/* Switching to another business starts its page afresh, so nothing half-typed is carried across. */}
+      <Fragment key={bid}>{children}</Fragment>
+    </Chrome>
   );
 }

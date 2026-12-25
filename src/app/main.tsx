@@ -2,12 +2,12 @@ import '../styles/app.css';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { type ComponentType, StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createBrowserRouter, useRouteError } from 'react-router';
+import { createBrowserRouter, Navigate, useRouteError } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { hooks } from './api.ts';
 import { CantLoad, Loading, NotThere } from './parts/page.tsx';
-import { queries } from './session.tsx';
-import { Inside, Root, signInPath } from './shell.tsx';
+import { queries, signInPath } from './session.tsx';
+import { Inside, Root } from './shell.tsx';
 import { Outside } from './screens/outside.tsx';
 
 /** Each screen is fetched the first time somebody opens it. */
@@ -33,6 +33,12 @@ const settings = from(() => import('./screens/settings.tsx'));
 const billing = from(() => import('./screens/billing.tsx'));
 const privacy = from(() => import('./screens/privacy.tsx'));
 const you = from(() => import('./screens/you.tsx'));
+const desk = from(() => import('./staff/frame.tsx'));
+const work = from(() => import('./staff/work.tsx'));
+const reviewing = from(() => import('./staff/findings.tsx'));
+const customers = from(() => import('./staff/customers.tsx'));
+const front = from(() => import('./staff/desk.tsx'));
+const admin = from(() => import('./staff/admin.tsx'));
 
 function Broken() {
   const error = useRouteError();
@@ -45,6 +51,29 @@ const router = createBrowserRouter([
     path: '/app', Component: Root, ErrorBoundary: Broken, HydrateFallback: () => <Loading what="Opening your account" />,
     children: [
       { Component: Outside, children: [{ path: 'sign-in', ...entry('SignIn') }, { path: 'invite', ...entry('Invitation') }, { path: 'start', ...start('Start') }] },
+      {
+        path: 'staff', ...desk('StaffConsole'), ErrorBoundary: Broken,
+        children: [
+          { index: true, element: <Navigate to="/app/staff/requests" replace /> },
+          { path: 'requests', ...work('Work') },
+          { path: 'requests/:id', ...work('OneJob') },
+          { path: 'requests/:id/findings/new', ...reviewing('WriteFinding') },
+          { path: 'requests/:id/findings/:finding', ...reviewing('StaffFindingPage') },
+          { path: 'requests/:id/findings/:finding/edit', ...reviewing('WriteFinding') },
+          { path: 'customers', ...customers('Customers') },
+          { path: 'customers/:id', ...customers('OneCustomer') },
+          { path: 'customers/:id/records', ...customers('Records') },
+          { path: 'enquiries', ...front('Enquiries') },
+          { path: 'orders', ...front('StaffOrders') },
+          { path: 'incidents', ...admin('Incidents') },
+          { path: 'incidents/new', ...admin('EditIncident') },
+          { path: 'incidents/:id', ...admin('EditIncident') },
+          { path: 'record', ...admin('StaffRecord') },
+          { path: 'team', ...admin('StaffTeam') },
+          { path: 'sign-in', ...desk('YourSignIn') },
+          { path: '*', Component: NotThere },
+        ],
+      },
       {
         Component: Inside, ErrorBoundary: Broken,
         children: [

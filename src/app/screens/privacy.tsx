@@ -1,13 +1,13 @@
-import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, Navigate } from 'react-router';
 import { z } from 'zod';
 import { formatDay } from '../../shared/dates.ts';
-import { AUDIT, type AuditEntry } from '../../shared/model.ts';
 import { saveFile } from '../../ui/save-file.ts';
 import { api, get } from '../api.ts';
-import { ActButton, Button, Toggle } from '../parts/act.tsx';
+import { ActButton, Toggle } from '../parts/act.tsx';
 import { AreaField, ChoiceField, FormBox, TextField, useForm } from '../parts/form.tsx';
-import { CantLoad, Go, Loading, Page, Sect } from '../parts/page.tsx';
+import { Go, Page, Sect } from '../parts/page.tsx';
+import { RecordList } from '../parts/record-list.tsx';
 import { DialogButton, nameOf, When } from '../parts/records.tsx';
 import { SettingsTabs } from '../parts/tabs.tsx';
 import { useInside } from '../session.tsx';
@@ -95,30 +95,12 @@ function GrantForm({ path, close, cancel }: { path: string; close: () => Promise
 
 /* ---------- The record ---------- */
 
-const clock = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
-const dayName = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-const subject = (s: string) => (/^\d{4}-\d\d-\d\d$/.test(s) ? formatDay(s) : s);
-
 export function ActivityRecord() {
   const { ws, can } = useInside();
-  const bid = ws.business.id;
-  const { data, error, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } = useInfiniteQuery({
-    queryKey: ['record', bid], enabled: can.manage, refetchOnMount: 'always', initialPageParam: '',
-    queryFn: ({ pageParam }) => get<{ entries: AuditEntry[]; next: string | null }>(`/b/${bid}/record?before=${encodeURIComponent(pageParam)}`), getNextPageParam: (page) => page.next,
-  });
   if (!can.manage) return <Navigate to="/app/settings" replace />;
-  if (error && !data) return <CantLoad error={error} retry={refetch} />;
-  if (!data) return <Loading />;
-  const days = new Map<string, AuditEntry[]>();
-  for (const e of data.pages.flatMap((p) => p.entries)) { const day = dayName.format(new Date(e.at)); days.set(day, [...(days.get(day) ?? []), e]); }
   return (
     <Page title="Who did what" back={{ to: '/app/settings/privacy', label: 'Privacy and data' }} intro={<p>Everything anyone has done in {ws.business.name}, newest first.</p>}>
-      {[...days].map(([day, entries]) => (
-        <Sect key={day} title={day}>
-          <ul className="lines">{entries.map((e) => <li key={e.id}><span className="grow"><strong>{e.actor}</strong>{e.staff && ' from our team'} {AUDIT[e.action] ?? 'changed'} {subject(e.subject)}</span><span className="quiet"><time dateTime={e.at}>{clock.format(new Date(e.at))}</time></span></li>)}</ul>
-        </Sect>
-      ))}
-      {hasNextPage && <div className="row"><Button look="plain" busy={isFetchingNextPage} onClick={() => void fetchNextPage()}>Show older entries</Button></div>}
+      <RecordList path={`/b/${ws.business.id}/record`} />
     </Page>
   );
 }

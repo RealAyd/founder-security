@@ -2,6 +2,7 @@ import { bindings, defineConfig, triggers } from 'cf/config';
 import * as entrypoint from './src/worker/index.ts' with { type: 'cf-worker' };
 import { ADDRESS } from './scripts/address.ts';
 import { LOCAL_DATABASE_ID } from './scripts/local-database-id.ts';
+import { localSecrets } from './scripts/local-secrets.ts';
 
 /**
  * One Worker serves the public site, the customer app and the API.
@@ -40,6 +41,7 @@ export default defineConfig(({ mode }) => {
         // Which Claude model the assistant uses. Empty keeps the assistant on its built-in answers.
         ASSISTANT_MODEL: bindings.text(process.env.ASSISTANT_MODEL ?? ''),
         SESSION_SECRET: bindings.secret(),
+        ...(local ? localSecrets() : {}),
       },
       triggers: [triggers.scheduled({ schedule: '10 6 * * *' })],
       observability: {

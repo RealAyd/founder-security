@@ -147,13 +147,15 @@ export const readers = only('owner', 'admin', 'viewer');
 /**
  * Our own staff must sign in with a passkey, which cannot be phished or read out
  * over the phone, and must have email codes switched off, so that someone who
- * breaks into a staff mailbox still cannot get in here.
+ * breaks into a staff mailbox still cannot get in here. They need a name as well,
+ * because customers see who wrote to them.
  */
 export const staffOnly: MiddlewareHandler<App> = async (c, next) => {
   const [row] = await c.get('db').select().from(staff).where(eq(staff.userId, c.get('user').id)).limit(1);
   if (!row) throw notFound('That page');
   if (c.get('session').method !== 'passkey') throw new Problem(403, 'staff_passkey', 'Staff pages need you to sign in with a passkey.');
   if (!c.get('user').passkeyOnly) throw new Problem(403, 'staff_passkey_only', 'Set your account to passkeys only before you open staff pages.');
+  if (!c.get('user').name) throw new Problem(403, 'staff_name', 'Add your name before you open staff pages. Customers see it on your messages.');
   c.set('staffRole', row.role);
   await next();
 };

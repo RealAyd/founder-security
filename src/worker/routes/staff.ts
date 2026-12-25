@@ -2,7 +2,7 @@ import { and, desc, eq, getTableColumns, inArray, isNull, or, sql } from 'drizzl
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { team as reviewers } from '../../shared/brand.ts';
-import { dayOf } from '../../shared/dates.ts';
+import { dayOf, listOf } from '../../shared/dates.ts';
 import {
   email, FINDING_MOVES, FINDING_STATUS, findingInput, incidentInput, messageInput, REQUEST_KINDS, REQUEST_MOVES, REQUEST_STATUS, requestUpdate, STAFF_ROLES, type StaffRole,
 } from '../../shared/model.ts';
@@ -50,6 +50,12 @@ async function finding(c: Ctx) {
   return row;
 }
 const forCustomer = (businessId: string) => ({ businessId, staff: true });
+/** Drafts are ours until they are published, so they go in our own record and not the customer's. */
+const forUs = { businessId: null, staff: true };
+/** The steps of a finding where the customer is waiting for one of us. */
+const OUR_TURN = (Object.keys(FINDING_MOVES) as (keyof typeof FINDING_MOVES)[]).filter((s) => FINDING_MOVES[s].some((m) => m.by === 'us'));
+/** An invoice is a promise to pay. A card payment that was started and abandoned is not. */
+const invoiced = (requestId: string) => and(eq(t.orders.requestId, requestId), eq(t.orders.method, 'invoice'), eq(t.orders.status, 'pending'));
 
 export const staffRoutes = new Hono<App>().use(signedIn, staffOnly)
 
@@ -76,6 +82,8 @@ export const staffRoutes = new Hono<App>().use(signedIn, staffOnly)
       id: t.requests.id, business: t.businesses.name, kind: t.requests.kind, status: t.requests.status, timing: t.requests.timing, assignedTo: t.requests.assignedTo, reviewer: t.requests.reviewer,
       quotePence: t.requests.quotePence, paidAt: t.requests.paidAt, createdAt: t.requests.createdAt, assignee: t.users.name,
       toCheck: sql<number>`(select count(*) from findings f where f.request_id = ${t.requests.id} and f.published_at is null)`,
+      toMove: sql<number>`(select count(*) from findings f where f.request_id = ${t.requests.id} and f.published_at is not null and f.status in (${sql.join(OUR_TURN.map((s) => sql`${s}`), sql`, `)}))`,
+      invoiced: sql<boolean>`exists (select 1 from orders o where o.request_id = ${t.requests.id} and o.method = 'invoice' and o.status = 'pending')`.mapWith(Boolean),
       waiting: sql<boolean>`coalesce((select m.staff = 0 from request_messages m where m.request_id = ${t.requests.id} order by m.at desc limit 1), 0)`.mapWith(Boolean),
     }).from(t.requests).innerJoin(t.businesses, eq(t.businesses.id, t.requests.businessId)).leftJoin(t.users, eq(t.users.id, t.requests.assignedTo)).orderBy(desc(t.requests.createdAt)).limit(300);
     return c.json({ requests: rows });
@@ -83,15 +91,16 @@ export const staffRoutes = new Hono<App>().use(signedIn, staffOnly)
   .get('/requests/:id', async (c) => {
     const row = await request(c);
     const db = c.get('db');
-    const [business, project, messages, findings, team, grants] = await db.batch([
+    const [business, project, messages, findings, team, grants, invoices] = await db.batch([
       db.select({ id: t.businesses.id, name: t.businesses.name, plan: t.businesses.plan }).from(t.businesses).where(eq(t.businesses.id, row.businessId)),
       db.select({ id: t.projects.id, name: t.projects.name, kind: t.projects.kind, url: t.projects.url, description: t.projects.description }).from(t.projects).where(and(eq(t.projects.id, row.projectId ?? ''), eq(t.projects.businessId, row.businessId))),
       db.select().from(t.messages).where(eq(t.messages.requestId, row.id)).orderBy(t.messages.at),
       db.select({ ...getTableColumns(t.findings), author: t.users.name }).from(t.findings).leftJoin(t.users, eq(t.users.id, t.findings.writtenBy)).where(eq(t.findings.requestId, row.id)).orderBy(desc(t.findings.createdAt)),
       db.select({ id: t.users.id, name: t.users.name, role: t.staff.role }).from(t.staff).innerJoin(t.users, eq(t.users.id, t.staff.userId)),
       db.select({ expiresAt: t.supportGrants.expiresAt }).from(t.supportGrants).where(activeGrant(row.businessId)),
+      db.select({ id: t.orders.id }).from(t.orders).where(invoiced(row.id)),
     ]);
-    return c.json({ request: row, business: business[0], project: project[0] ?? null, messages, findings, staff: team, reviewers: reviewers.map((r) => r.name), grantUntil: grants[0]?.expiresAt ?? null });
+    return c.json({ request: row, business: business[0], project: project[0] ?? null, messages, findings, staff: team, reviewers: reviewers.map((r) => r.name), grantUntil: grants[0]?.expiresAt ?? null, invoiced: invoices.length > 0 });
   })
   .put('/requests/:id', staffRole('reviewer'), async (c) => {
     const row = await request(c);
@@ -112,19 +121,20 @@ export const staffRoutes = new Hono<App>().use(signedIn, staffOnly)
     const { to } = await body(c, z.object({ to: z.enum(Object.keys(REQUEST_STATUS) as [keyof typeof REQUEST_STATUS]) }));
     if (!REQUEST_MOVES[row.status].includes(to)) throw new Problem(409, 'wrong_step', 'That isn’t the next step for this request.');
     if (to === 'quoted') {
-      const missing = [row.scopeText.length < 40 && 'what will and won’t be looked at', row.quotePence === null && 'a price', !row.reviewer && 'who will do the work'].filter(Boolean);
-      if (missing.length) throw new Problem(422, 'invalid', `Save ${missing.join(', ')} before you send the quote.`);
+      const missing = [row.scopeText.length < 40 && 'what will and won’t be looked at', row.quotePence === null && 'a price', !row.reviewer && 'who will do the work'].filter((x) => x !== false);
+      if (missing.length) throw new Problem(422, 'invalid', `Save ${listOf(missing)} before you send the quote.`);
+      if (/\[[^\]]+\]/.test(row.scopeText)) throw new Problem(422, 'invalid', 'Fill in the parts of the scope that are still in square brackets, then save it.');
       if (row.kind === 'review' && !reviewers.some((r) => r.name === row.reviewer)) throw new Problem(422, 'unknown_reviewer', 'A review needs a named reviewer who is listed on the team page.');
     }
     if (to === 'active' && row.quotePence && !row.paidAt) {
-      const [order] = await c.get('db').select({ id: t.orders.id }).from(t.orders).where(and(eq(t.orders.requestId, row.id), eq(t.orders.status, 'pending'))).limit(1);
+      const [order] = await c.get('db').select({ id: t.orders.id }).from(t.orders).where(invoiced(row.id)).limit(1);
       if (!order) throw new Problem(409, 'not_paid', 'The customer hasn’t paid or asked for an invoice yet.');
     }
     const db = c.get('db');
     // Going back to the scope means the customer has to approve it again.
     const values = { status: to, ...(to === 'scoping' ? { authorisedAt: null, authorisedBy: null } : {}) };
     return change(c, row.businessId, [
-      db.update(t.requests).set(values).where(and(eq(t.requests.id, row.id), eq(t.requests.status, row.status))), audit(c, 'request.update', `${REQUEST_KINDS[row.kind]}: ${REQUEST_STATUS[to]}`, forCustomer(row.businessId)),
+      db.update(t.requests).set(values).where(and(eq(t.requests.id, row.id), eq(t.requests.status, row.status))), audit(c, 'request.update', `${REQUEST_KINDS[row.kind]} (${REQUEST_STATUS[to]})`, forCustomer(row.businessId)),
     ], { title: to === 'quoted' ? 'A quote is ready for you to read' : `Your request is now: ${REQUEST_STATUS[to]}`, link: `/app/help/${row.id}` });
   })
   .post('/requests/:id/messages', async (c) => {
@@ -142,7 +152,7 @@ export const staffRoutes = new Hono<App>().use(signedIn, staffOnly)
     if (!['active', 'delivered'].includes(row.status)) throw new Problem(409, 'not_started', 'Findings can only be written once the customer has approved the work and it has started.');
     const input = await body(c, findingInput.omit({ projectId: true }));
     const id = newId('fnd');
-    await run(c, [c.get('db').insert(t.findings).values({ id, businessId: row.businessId, requestId: row.id, projectId: row.projectId, writtenBy: c.get('user').id, ...input })]);
+    await run(c, [c.get('db').insert(t.findings).values({ id, businessId: row.businessId, requestId: row.id, projectId: row.projectId, writtenBy: c.get('user').id, ...input }), audit(c, 'finding.draft', input.title, forUs)]);
     return c.json({ id });
   })
   .put('/findings/:id', staffRole('reviewer'), async (c) => {
@@ -150,7 +160,7 @@ export const staffRoutes = new Hono<App>().use(signedIn, staffOnly)
     if (row.publishedAt) throw new Problem(409, 'published', 'The customer can already see this finding. Withdraw it first if it is wrong.');
     const input = await body(c, findingInput.omit({ projectId: true }));
     // Whoever changes the words becomes the author, so nobody can edit a finding and then approve their own edit.
-    await run(c, [c.get('db').update(t.findings).set({ ...input, writtenBy: c.get('user').id, updatedAt: iso() }).where(eq(t.findings.id, row.id))]);
+    await run(c, [c.get('db').update(t.findings).set({ ...input, writtenBy: c.get('user').id, updatedAt: iso() }).where(and(eq(t.findings.id, row.id), isNull(t.findings.publishedAt))), audit(c, 'finding.edit', input.title, forUs)]);
     return c.json({ id: row.id });
   })
   .post('/findings/:id/publish', staffRole('reviewer'), async (c) => {
@@ -185,13 +195,13 @@ export const staffRoutes = new Hono<App>().use(signedIn, staffOnly)
     const verification = input.note ? `${row.verification ? `${row.verification}\n\n` : ''}${dayOf()}, ${actorName(c)}: ${input.note}` : row.verification;
     return change(c, row.businessId, [
       c.get('db').update(t.findings).set({ status: input.to, verification, updatedAt: iso() }).where(and(eq(t.findings.id, row.id), eq(t.findings.status, row.status))),
-      audit(c, 'finding.update', `${row.title}: ${FINDING_STATUS[input.to]}`, forCustomer(row.businessId)),
+      audit(c, 'finding.update', `${row.title} (${FINDING_STATUS[input.to]})`, forCustomer(row.businessId)),
     ], { title: `A review finding is now: ${FINDING_STATUS[input.to]}`, link: `/app/help/findings/${row.id}` });
   })
   .delete('/findings/:id', staffRole('reviewer'), async (c) => {
     const row = await finding(c);
     if (row.publishedAt) throw new Problem(409, 'published', 'Withdraw the finding before you delete it.');
-    await run(c, [c.get('db').delete(t.findings).where(eq(t.findings.id, row.id))]);
+    await run(c, [c.get('db').delete(t.findings).where(and(eq(t.findings.id, row.id), isNull(t.findings.publishedAt))), audit(c, 'finding.delete', row.title, forUs)]);
     return c.json({ ok: true });
   })
 

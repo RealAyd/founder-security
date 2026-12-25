@@ -5,7 +5,7 @@ import { dayOf } from '../shared/dates.ts';
 import type { Role, StaffRole, Workspace } from '../shared/model.ts';
 import type { KeyState } from '../shared/overview.ts';
 import type { PlanId } from '../shared/plans.ts';
-import { api, ApiError, get, type Method } from './api.ts';
+import { api, ApiError, get, type Method, post } from './api.ts';
 
 export type Me = {
   user: { id: string; email: string; name: string; passkeyOnly: boolean; passkeys: number };
@@ -19,6 +19,15 @@ export const queries = new QueryClient({
 });
 
 export const useMe = () => useQuery({ queryKey: ['me'], queryFn: () => get<Me>('/me') });
+
+/** Signing in brings people back to the page they were on. */
+export const signInPath = (at: { pathname: string; search: string }) => `/app/sign-in?next=${encodeURIComponent(at.pathname + at.search)}`;
+export async function signOut() {
+  await post('/auth/sign-out').catch(() => {});
+  queries.clear();
+  // A full load, so nothing about the business is left in the page's memory.
+  location.assign('/app/sign-in');
+}
 
 /* ---------- Which business is open ---------- */
 

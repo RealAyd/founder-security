@@ -49,6 +49,9 @@ describe('who can open the staff console', () => {
     await b.signInWithPasskey();
     expect((await b.get('/api/staff')).data.error.code).toBe('staff_passkey_only');
     await must(b.post('/api/me/security/passkey-only', { on: true }));
+    // Customers see who wrote to them, and an email address is not a name.
+    expect((await b.get('/api/staff')).data.error.code).toBe('staff_name');
+    await must(b.patch('/api/me', { name: 'First Administrator' }));
     expect((await b.get('/api/staff')).data.role).toBe('admin');
   });
 
@@ -110,7 +113,9 @@ describe('a paid review from start to finish', () => {
     const move = (to: string) => reviewer.post(`/api/staff/requests/${id}/move`, { to });
     expect((await move('active')).data.error.code).toBe('wrong_step');
     await must(move('scoping'));
-    expect((await move('quoted')).data.error.message).toBe('Save what will and won’t be looked at, a price, who will do the work before you send the quote.');
+    expect((await move('quoted')).data.error.message).toBe('Save what will and won’t be looked at, a price and who will do the work before you send the quote.');
+    await must(reviewer.put(`/api/staff/requests/${id}`, { scopeText: `${SCOPE} We’ll re-test within [how long].`, quotePence: 49900, reviewer: 'Someone Invented', assignedTo: null }));
+    expect((await move('quoted')).data.error.message).toContain('square brackets');
     await must(reviewer.put(`/api/staff/requests/${id}`, { scopeText: SCOPE, quotePence: 49900, reviewer: 'Someone Invented', assignedTo: null }));
     expect((await move('quoted')).data.error.code).toBe('unknown_reviewer');
     expect((await who.browser.post(`${who.at}/requests/${id}/authorise`, { scopeText: SCOPE, quotePence: 49900, permission: true })).data.error.code).toBe('not_ready');
@@ -135,7 +140,15 @@ describe('a paid review from start to finish', () => {
     await must(approve({}));
     expect((await approve({})).data.error.code).toBe('not_ready');
     expect((await reviewer.post(`/api/staff/requests/${id}/move`, { to: 'active' })).data.error.code).toBe('not_paid');
+    // Somebody who opened the card page and closed it again hasn't promised to pay.
+    await db.prepare(`insert into orders (id, business_id, item, request_id, pence, method, status, ordered_by, created_at) select 'ord_abandoned', business_id, 'review', id, 49900, 'card', 'pending', 'usr_test', created_at from service_requests where id = ?`).bind(id).run();
+    const mine = async () => (await must(reviewer.get('/api/staff/requests'))).data.requests.find((r: { id: string }) => r.id === id);
+    expect((await reviewer.post(`/api/staff/requests/${id}/move`, { to: 'active' })).data.error.code).toBe('not_paid');
+    expect((await mine()).invoiced).toBe(false);
+    await db.prepare(`delete from orders where id = 'ord_abandoned'`).run();
     await must(who.browser.post(`${who.at}/requests/${id}/pay`));
+    expect((await mine()).invoiced).toBe(true);
+    expect((await must(reviewer.get(`/api/staff/requests/${id}`))).data.invoiced).toBe(true);
     expect((await who.browser.post(`${who.at}/requests/${id}/pay`)).data.error.code).toBe('invoice_sent');
     await must(reviewer.post(`/api/staff/requests/${id}/move`, { to: 'active' }));
     const [order] = await rows('select item, pence, method, status from orders where request_id = ?', id);
@@ -161,6 +174,14 @@ describe('a paid review from start to finish', () => {
     await must(reviewer.post(`/api/staff/findings/${finding}/publish`, { updatedAt: await read(reviewer) }));
     expect(await seen()).toEqual([finding]);
     expect((await reviewer.put(`/api/staff/findings/${finding}`, FINDING)).data.error.code).toBe('published');
+    const job = (await must(reviewer.get('/api/staff/requests'))).data.requests.find((r: { id: string }) => r.id === id);
+    expect(job).toMatchObject({ toCheck: 0, toMove: 1 });
+    // Our drafts are our business: they're in our own record, and the customer's shows only what was published.
+    const ours = (await rows<{ action: string }>('select action from audit_log where subject = ? and business_id is null', FINDING.title)).map((r) => r.action);
+    expect(ours).toEqual(expect.arrayContaining(['finding.draft', 'finding.edit']));
+    const theirs = (await must(who.browser.get(`${who.at}/record`))).data.entries.map((e: { action: string }) => e.action);
+    expect(theirs).toContain('finding.publish');
+    expect(theirs.filter((a: string) => ['finding.draft', 'finding.edit', 'finding.delete'].includes(a))).toEqual([]);
 
     await settle();
     const mail = emailsTo(who.browser.email).at(-1)!;

@@ -96,7 +96,7 @@ const Around = ({ id, label, hint, error, children }: { id: string; label: React
   </div>
 );
 
-export function TextField<V>(props: Base<V> & { type?: 'text' | 'email' | 'url' | 'tel'; autoComplete?: string; inputMode?: 'numeric' | 'decimal'; short?: boolean; placeholder?: string }) {
+export function TextField<V>(props: Base<V> & { type?: 'text' | 'email' | 'url' | 'tel' | 'datetime-local'; autoComplete?: string; inputMode?: 'numeric' | 'decimal'; short?: boolean; placeholder?: string }) {
   const f = useField(props);
   return (
     <Around {...props} id={f.id} error={f.error}>
