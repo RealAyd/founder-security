@@ -7,12 +7,18 @@ const HOME = 'https://test-copy.example';
 const CODE = 'k7mq-x2vd-9rwt-hb4n';
 type Visit = { method?: string; code?: string; cookie?: string; ip?: string; type?: string };
 
-/** The test copy, with a stand-in for the pages Cloudflare holds. It says which ones were handed over. */
+/** The test copy, with a stand-in for the pages Cloudflare holds. It has everything except /nowhere, and says which ones were handed over. */
 function copy(settings: Record<string, string | undefined> = {}) {
   const handedOver: string[] = [];
   const bindings = {
     ...env, APP_ENV: 'staging', APP_ORIGIN: HOME, TEST_COPY_CODE: CODE, ...settings,
-    ASSETS: { fetch: async (r: Request | URL) => { handedOver.push(new URL(r instanceof URL ? r : r.url).pathname); return new Response('the page', { headers: { 'content-type': 'text/html' } }); } },
+    ASSETS: {
+      fetch: async (r: Request | URL) => {
+        const path = new URL(r instanceof URL ? r : r.url).pathname;
+        handedOver.push(path);
+        return path === '/nowhere' ? new Response(null, { status: 404 }) : new Response(`the page at ${path}`, { headers: { 'cache-control': 'max-age=60' } });
+      },
+    },
   } as unknown as typeof env;
   const visit = async (path: string, { method = 'GET', code, cookie = '', ip = '198.51.100.1', type = 'application/x-www-form-urlencoded' }: Visit = {}) => {
     const body = code === undefined ? undefined : `code=${encodeURIComponent(code)}`;
@@ -60,7 +66,7 @@ describe('the private test copy', () => {
     const cookie = set.split(';')[0]!;
     expect(cookie).not.toContain(CODE);
 
-    for (const path of ['/', '/pricing', '/assets/app-1234.js']) expect(await visit(path, { cookie })).toMatchObject({ status: 200, text: 'the page' });
+    for (const path of ['/', '/pricing', '/assets/app-1234.js']) expect(await visit(path, { cookie })).toMatchObject({ status: 200, text: `the page at ${path}` });
     expect(handedOver).toEqual(['/', '/pricing', '/assets/app-1234.js']);
     expect(JSON.parse((await visit('/api/me', { cookie })).text).error.code).toBe('signed_out');
     expect(JSON.parse((await visit('/api/nothing', { cookie })).text).error.code).toBe('not_found');
@@ -107,6 +113,15 @@ describe('the private test copy', () => {
     const live = copy({ APP_ENV: 'production' });
     expect((await live.visit('/app')).status).toBe(200);
     expect(JSON.parse((await live.visit('/api/me')).text).error.code).toBe('signed_out');
-    expect(JSON.parse((await live.visit('/nowhere')).text).error.code).toBe('not_found');
+  });
+});
+
+describe('an address with nothing at it', () => {
+  it.each(['production', 'staging'])('gets our “not found” page on the %s copy, and no browser keeps that answer', async (APP_ENV) => {
+    const { visit, letIn } = copy({ APP_ENV });
+    const { status, text, headers } = await visit('/nowhere', { cookie: APP_ENV === 'staging' ? await letIn() : '' });
+    expect([status, text]).toEqual([404, 'the page at /404']);
+    expect(headers.get('cache-control')).toBe('no-store');
+    expect(headers.get('content-security-policy')).toContain("default-src 'none'");
   });
 });

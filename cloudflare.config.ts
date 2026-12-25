@@ -30,7 +30,8 @@ export default defineConfig(({ mode }) => {
       previewUrls: false,
       assets: {
         htmlHandling: 'auto-trailing-slash',
-        notFoundHandling: '404-page',
+        // An address without a page goes to the Worker, which shows "not found". Cloudflare would let browsers keep that answer for as long as a real file.
+        notFoundHandling: 'none',
         // Everything on the test copy goes past its front door first. See src/worker/lib/door.ts.
         runWorkerFirst: staging || ['/api/*', '/app', '/app/*'],
       },

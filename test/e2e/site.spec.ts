@@ -25,6 +25,19 @@ for (const path of [...PAGES, '/nothing-here']) {
   });
 }
 
+test('no browser keeps the answer when something is missing', async ({ request }) => {
+  // A release can add a file a moment after somebody asked for it. If their browser kept “not found”, the page would stay broken for them.
+  for (const path of ['/nothing-here', '/assets/not-yet-1a2b3c.js', '/assets/', '/pricing/nothing']) {
+    const reply = await request.get(path);
+    const { 'cache-control': keep, 'content-security-policy': policy } = reply.headers();
+    expect([path, reply.status(), keep]).toEqual([path, 404, 'no-store']);
+    expect(policy).toContain("default-src 'none'");
+    expect(await reply.text()).toContain('</html>');
+  }
+  const file = /\/assets\/[^"]+\.js/.exec(await (await request.get('/')).text())![0];
+  expect((await request.get(file)).headers()['cache-control']).toContain('immutable');
+});
+
 test('every guide opens from the list of guides', async ({ page }) => {
   await page.goto('/guides');
   const guides = await page.locator('main a[href^="/guides/"]').evaluateAll((links) => [...new Set(links.map((a) => a.getAttribute('href')!))]);

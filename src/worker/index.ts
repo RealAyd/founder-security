@@ -3,7 +3,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { routePath } from 'hono/route';
 import { PAGE_HEADERS } from '../shared/headers.ts';
 import { everyMorning } from './daily.ts';
-import { type AppEnv, isTestCopy } from './env.ts';
+import type { AppEnv } from './env.ts';
 import { frontDoor } from './lib/door.ts';
 import { type App, member, openDatabase, Problem, sameOriginOnly, securityHeaders, signedIn } from './lib/http.ts';
 import { steady } from './lib/limits.ts';
@@ -57,8 +57,12 @@ const api = new Hono<App>()
 export const app = new Hono<App>()
   .use(frontDoor)
   .route('/api', api)
-  // Cloudflare hands out the live copy's pages by itself. On the test copy they come through here, so nobody can walk round the door.
-  .notFound((c) => (isTestCopy(c.env) && !c.req.path.startsWith('/api/') ? c.env.ASSETS.fetch(c.req.raw) : c.json({ error: { code: 'not_found', message: 'There is nothing here.' } }, 404)))
+  // Cloudflare hands out the live copy's pages by itself, so only an address without a page gets here. On the test copy they all do, so nobody can walk round the door.
+  .notFound(async (c) => {
+    if (/^\/api(\/|$)/.test(c.req.path)) return c.json({ error: { code: 'not_found', message: 'There is nothing here.' } }, 404);
+    const found = await c.env.ASSETS.fetch(c.req.raw);
+    return found.status === 404 ? handOver(c, '/404', { status: 404 }) : found;
+  })
   .onError((error, c) => {
     if (error instanceof Problem) return c.json({ error: { code: error.code, message: error.message, ...error.extra } }, error.status);
     // The person gets a reference and the log gets the cause. A database error can quote what somebody typed
@@ -70,12 +74,16 @@ export const app = new Hono<App>()
     return c.json({ error: { code: 'unexpected', message: `Something went wrong on our side. Nothing was changed. If it keeps happening, tell us this reference: ${ref}.` } }, 500);
   });
 
-/** The customer app is one page. Its address can hold a record id, so it is never cached or passed on to other sites. */
-async function serveApp(c: { env: AppEnv; req: { url: string } }) {
-  const page = await c.env.ASSETS.fetch(new URL('/app-shell', c.req.url));
-  const headers = new Headers({ ...PAGE_HEADERS, 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-robots-tag': 'noindex' });
-  return new Response(page.body, { status: page.status, headers });
+type Asked = { env: AppEnv; req: { url: string } };
+
+/** Hands over one of our own pages that a browser must never keep. If one kept "not found" for a file that a release was about to add, it would stay broken. */
+async function handOver(c: Asked, name: string, { status, headers }: { status?: number; headers?: Record<string, string> } = {}) {
+  const page = await c.env.ASSETS.fetch(new URL(name, c.req.url));
+  return new Response(page.body, { status: status ?? page.status, headers: { ...PAGE_HEADERS, 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', ...headers } });
 }
+
+/** The customer app is one page. Its address can hold a record id, so it isn't passed on to other sites. */
+const serveApp = (c: Asked) => handOver(c, '/app-shell', { headers: { 'referrer-policy': 'no-referrer' } });
 app.get('/app', serveApp).get('/app/*', serveApp);
 
 export default {

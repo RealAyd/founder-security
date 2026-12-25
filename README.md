@@ -77,6 +77,8 @@ One thing is missing on purpose. The terms don't yet limit what you're responsib
 
 ## Putting it live for the first time
 
+Do this on your own computer. A Claude Code session in the cloud can put up the private test copy, but not this one.
+
 You need a [Cloudflare](https://dash.cloudflare.com) account that has your domain in it. The Workers Paid plan is worth having: it raises the daily limits, and lets you take the database back to any minute of the last 30 days instead of 7.
 
 1. **Sign in.**
