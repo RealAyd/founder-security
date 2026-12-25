@@ -5,7 +5,7 @@ import { serviceById } from './catalogue/services.ts';
 import { daysBetween, formatMonth, listOf, plural } from './dates.ts';
 import { CREDENTIAL_ACTIONS, CREDENTIAL_KINDS, PERSON_KINDS, SEVERITIES, type Asset, type Workspace } from './model.ts';
 import { READINESS, scenarioStates } from './recovery.ts';
-import { areaStates, credentialDone, isOpen, openTasks, reviewState, stagesFor, unknowns, URGENT } from './tasks.ts';
+import { areaStates, credentialDone, isOpen, openTasks, reviewsDue, reviewState, stagesFor, unknowns, URGENT } from './tasks.ts';
 
 /**
  * Part one: answers worked out from the register, with no AI involved.
@@ -104,7 +104,7 @@ export function answerIntent(id: IntentId, ws: Workspace, today: string): Assist
     }
     case 'unreviewed': {
       const areas = areaStates(ws, today).filter((a) => a.status === 'not_asked' || a.status === 'unverified');
-      const people = ws.people.filter((p) => p.kind !== 'founder' && ['due', 'outstanding'].includes(reviewState(p, ws.access, today)));
+      const people = reviewsDue(ws, today);
       const unchecked = ws.assets.filter((a) => unknowns(a).length);
       const unanswered = scenarioStates(ws, today).flatMap((s) => s.items).filter((i) => i.state === 'unanswered').length;
       const items = [

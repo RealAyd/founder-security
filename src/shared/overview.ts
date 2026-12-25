@@ -1,7 +1,7 @@
 import { CATEGORIES, type CategoryId, RACK } from './catalogue/categories.ts';
 import { addDays, listOf } from './dates.ts';
 import type { Asset, Workspace } from './model.ts';
-import { isMailbox, REVIEW_EVERY_DAYS } from './tasks.ts';
+import { isMailbox, REVIEW_EVERY_DAYS, reviewState } from './tasks.ts';
 
 /* ---------- The key rack: who holds the six things every online business runs on ---------- */
 
@@ -50,13 +50,13 @@ export function comingUp(ws: Workspace, today: string, days = 60): Coming[] {
   const until = addDays(today, days);
   const out: Coming[] = [];
   const add = (on: string | null | undefined, text: string, to: string) => { if (on && on.slice(0, 10) <= until) out.push({ on: on.slice(0, 10), text, to }); };
-  for (const a of ws.assets) add(a.renewsOn, `${a.name} renews`, `/app/accounts/${a.id}`);
+  for (const a of ws.assets) add(a.renewsOn, a.renewsOn && a.renewsOn < today ? `${a.name} was due to renew` : `${a.name} renews`, `/app/accounts/${a.id}`);
   for (const p of ws.people) {
     if (p.status === 'left') continue;
     const active = ws.access.filter((a) => a.personId === p.id && a.status === 'active');
     add(p.endsOn, `${p.name}’s last day`, `/app/people/${p.id}`);
-    for (const a of active) add(a.endsOn, `${p.name}’s access to ${ws.assets.find((x) => x.id === a.assetId)?.name ?? 'an account'} ends`, `/app/people/${p.id}`);
-    if (p.kind !== 'founder' && active.length && p.reviewedAt) add(addDays(p.reviewedAt, REVIEW_EVERY_DAYS), `Review what ${p.name} can reach`, '/app/people/reviews');
+    for (const a of active) add(a.endsOn, `${p.name}’s access to ${ws.assets.find((x) => x.id === a.assetId)?.name ?? 'an account'} ${a.endsOn && a.endsOn < today ? 'was due to end' : 'ends'}`, `/app/people/${p.id}`);
+    if (reviewState(p, ws.access, today) !== 'none' && p.reviewedAt) add(addDays(p.reviewedAt, REVIEW_EVERY_DAYS), `Review what ${p.name} can reach`, '/app/people/reviews');
   }
   for (const b of ws.backups) if (b.lastRestoreOn) add(addDays(b.lastRestoreOn, b.everyDays), `Test restoring ${b.what}`, '/app/recovery');
   return out.sort((a, b) => a.on.localeCompare(b.on) || a.text.localeCompare(b.text));

@@ -5,19 +5,26 @@ import { Button, Problem, useAct } from './act.tsx';
 /** The browser's own dialog: it keeps focus inside, closes with Escape and hides the page from screen readers. */
 export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const box = useRef<HTMLDialogElement>(null);
+  const head = useRef<HTMLHeadingElement>(null);
   const id = useId();
   useEffect(() => {
     const dialog = box.current!;
     const before = document.activeElement as HTMLElement | null;
     dialog.showModal();
-    return () => { dialog.close(); before?.focus?.({ preventScroll: true }); };
+    // The heading, not the first field, so a phone's keyboard doesn't cover the words before anyone has read them.
+    head.current?.focus();
+    return () => {
+      dialog.close();
+      // Finishing something can remove the button that opened this. The top of the page is then the next best place.
+      (before?.isConnected ? before : document.querySelector('h1'))?.focus({ preventScroll: true });
+    };
   }, []);
   return (
     // Clicking the shaded area around it closes it, as people expect. Escape does the same from the keyboard.
     // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions
     <dialog ref={box} className="dialog" aria-labelledby={id} onCancel={(e) => { e.preventDefault(); onClose(); }} onClick={(e) => { if (e.target === box.current) onClose(); }}>
       <div className="dialog-in">
-        <header><h2 id={id}>{title}</h2><button type="button" className="icon-button" onClick={onClose} aria-label="Close"><Icon name="cross" size={20} /></button></header>
+        <header><h2 id={id} ref={head} tabIndex={-1}>{title}</h2><button type="button" className="icon-button" onClick={onClose} aria-label="Close"><Icon name="cross" size={20} /></button></header>
         {children}
       </div>
     </dialog>
@@ -25,8 +32,10 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
 }
 
 /** Asks first, for anything that can't be undone with one press. */
-export function AskFirst({ label, title, children, confirm, work, done, look = 'link', small }: {
+export function AskFirst({ label, title, children, confirm, work, done, look = 'link', small, safe }: {
   label: ReactNode; title: string; children: ReactNode; confirm: string; work: () => Promise<unknown>; done?: string; look?: 'link' | 'plain' | 'danger'; small?: boolean;
+  /** For recording something that has happened, rather than deleting or ending something. */
+  safe?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const { act, busy, problem } = useAct();
@@ -37,7 +46,7 @@ export function AskFirst({ label, title, children, confirm, work, done, look = '
         <Dialog title={title} onClose={() => setOpen(false)}>
           <div className="stack">{children}</div>
           <Problem error={problem} />
-          <div className="row"><Button look="danger" busy={busy} onClick={async () => { if (await act(work, done)) setOpen(false); }}>{confirm}</Button><Button look="plain" onClick={() => setOpen(false)}>Cancel</Button></div>
+          <div className="row"><Button look={safe ? 'main' : 'danger'} busy={busy} onClick={async () => { if (await act(work, done)) setOpen(false); }}>{confirm}</Button><Button look="plain" onClick={() => setOpen(false)}>Cancel</Button></div>
         </Dialog>
       )}
     </>

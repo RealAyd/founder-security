@@ -87,7 +87,7 @@ export function Account() {
       </Sect>
       <Sect title="Passwords and keys" note="Labels only, never the values.">
         {credentials.length ? <ul className="lines">{credentials.map((c) => <li key={c.id}><Link to={`/app/credentials/${c.id}`}>{c.label}</Link><span className="quiet">{credentialDone(c) ? 'Finished' : CREDENTIAL_ACTIONS[c.action].label}</span></li>)}</ul> : <p className="quiet">None listed for this account.</p>}
-        {can.manage && <div className="row"><Go look="plain" small to={`/app/credentials?add=${a.id}`}>List one</Go></div>}
+        {can.manage && <div className="row"><Go look="plain" small to={`/app/credentials/new?for=${a.id}`}>List one</Go></div>}
       </Sect>
       <Sect title="Evidence" note="Whatever shows that this record is right: what you saw, and when, or a link to an invoice." action={can.manage && <DialogButton small label="Add evidence" title={`Evidence for ${a.name}`}>{(close) => <EvidenceForm asset={a} close={close} />}</DialogButton>}>
         {evidence.length ? (

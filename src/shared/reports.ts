@@ -7,10 +7,10 @@ import { CATEGORIES } from './catalogue/categories.ts';
 import { serviceById } from './catalogue/services.ts';
 import { dayOf, formatDay, formatMonth, plural } from './dates.ts';
 import {
-  ACCESS_LEVELS, CRITICALITY, FINDING_STATUS, PERSON_KINDS, RECOVERY, SEVERITIES, STORAGE, TWO_STEP, VERIFICATION, type Asset, type Workspace,
+  ACCESS_LEVELS, CRITICALITY, DECISIONS, FINDING_STATUS, PERSON_KINDS, RECOVERY, SEVERITIES, STORAGE, TWO_STEP, VERIFICATION, type Asset, type Workspace,
 } from './model.ts';
 import { READINESS, RECOVERY_AREAS, readiness, scenarioStates } from './recovery.ts';
-import { ASSET_STATE, areaStates, assetState, holder, isOpen, known, openTasks, reviewState } from './tasks.ts';
+import { ASSET_STATE, areaStates, assetState, holder, isOpen, known, openTasks } from './tasks.ts';
 
 /** A report is plain data, so the screen, the PDF and the printed page always say the same thing. */
 export type Block =
@@ -180,7 +180,7 @@ export function buildReport(id: ReportId, ws: Workspace, today = dayOf(), month 
       const names = (list: { title: string }[]) => list.map((t) => t.title);
       const changed = [
         ...ws.assets.filter((a) => inMonth(a.createdAt)).map((a) => `${a.name} was added to the register.`),
-        ...decisions.map((d) => `${ws.people.find((p) => p.id === d.personId)?.name ?? 'Someone'}’s access to ${ws.assets.find((a) => a.id === d.assetId)?.name ?? 'a service'} was reviewed: ${d.decision === 'keep' ? 'kept' : d.decision === 'reduce' ? 'to be reduced' : 'removed'}.`),
+        ...decisions.map((d) => `${ws.people.find((p) => p.id === d.personId)?.name ?? 'Someone'}’s access to ${ws.assets.find((a) => a.id === d.assetId)?.name ?? 'a service'} was reviewed: ${DECISIONS[d.decision].charAt(0).toLowerCase()}${DECISIONS[d.decision].slice(1)}.`),
         ...ws.offboardings.filter((o) => inMonth(o.completedAt)).map((o) => `${ws.people.find((p) => p.id === o.personId)?.name ?? 'Someone'} finished offboarding.`),
       ];
       const list = (items: string[], empty: string): Block => (items.length ? { type: 'list', items } : { type: 'text', text: empty });
@@ -205,6 +205,3 @@ export function buildReport(id: ReportId, ws: Workspace, today = dayOf(), month 
     }
   }
 }
-
-/** People whose access review is not current, for the overview and reminders. */
-export const reviewsDue = (ws: Workspace, today: string) => ws.people.filter((p) => p.kind !== 'founder' && ['due', 'outstanding'].includes(reviewState(p, ws.access, today)));

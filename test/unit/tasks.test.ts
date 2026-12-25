@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Asset, Person } from '../../src/shared/model.ts';
 import { planOffboarding } from '../../src/shared/offboarding.ts';
 import { scenarioStates } from '../../src/shared/recovery.ts';
-import { areaStates, assetState, credentialDone, deriveTasks, known, reviewState, stagesFor } from '../../src/shared/tasks.ts';
+import { areaStates, assetState, credentialDone, deriveTasks, known, reviewDue, reviewState, stageLabel, stagesFor, suggestAction } from '../../src/shared/tasks.ts';
 import { emptyWorkspace, id, sampleWorkspace, today } from './helpers.ts';
 
 const base = sampleWorkspace().assets[0]!;
@@ -68,10 +68,37 @@ describe('people and access', () => {
     expect(reviewState({ ...dev, reviewedAt: '2026-06-01' }, access, today)).toBe('outstanding');
     expect(reviewState({ ...dev, reviewedAt: '2026-11-20' }, [{ ...access[0]!, endsOn: '2026-11-30' }], today)).toBe('outstanding');
   });
+  it('never asks founders to review themselves, or for a review of someone with a leaving checklist', () => {
+    expect(reviewState({ ...dev, kind: 'founder' }, access, today)).toBe('none');
+    expect(reviewState({ ...dev, status: 'leaving' }, access, today)).toBe('none');
+  });
+  it('keeps access outstanding after a review until it is removed, without asking for the same review again', () => {
+    const reviewed = { ...dev, reviewedAt: today };
+    const ended = [{ ...access[0]!, endsOn: '2026-11-30' }];
+    expect(reviewState(reviewed, ended, today)).toBe('outstanding');
+    expect(reviewDue(reviewed, ended, today)).toBe(false);
+    expect(reviewDue(dev, ended, today)).toBe(true);
+    expect(reviewState(reviewed, [{ ...ended[0]!, status: 'removed' }], today)).toBe('none');
+  });
   it('offers offboarding, not a pile of reviews, for someone about to leave', () => {
     const ws = emptyWorkspace();
     ws.assets = [base]; ws.people = [{ ...dev, endsOn: '2026-12-05' }]; ws.access = access;
     expect(deriveTasks(ws, today).map((t) => t.key)).toEqual([`person:${dev.id}:leaving`]);
+  });
+});
+
+describe('what to do with a password or key', () => {
+  it('replaces anything somebody else may hold a copy of, and only moves the rest', () => {
+    for (const place of ['chat', 'ai', 'code', 'person'] as const) expect(suggestAction(['notes', place])).toBe('replace');
+    expect(suggestAction(['notes', 'browser'])).toBe('transfer');
+    expect(suggestAction([])).toBe('leave');
+  });
+  it('says what was checked, which depends on the job', () => {
+    expect(stageLabel('confirm', 'verified')).toBe('Found out whose account it belongs to');
+    expect(stageLabel('replace', 'verified')).toBe('Checked that everything still works');
+  });
+  it('always leaves deleting old copies until last', () => {
+    for (const action of ['transfer', 'replace', 'revoke'] as const) expect(stagesFor({ action }).at(-1)).toBe('cleaned');
   });
 });
 

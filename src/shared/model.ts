@@ -42,6 +42,8 @@ export const PERSON_KINDS = {
   adviser: 'Adviser',
 } as const;
 export type PersonKind = keyof typeof PERSON_KINDS;
+/** Deciding that somebody's access should end isn't the same as ending it, so the words say which this is. */
+export const DECISIONS = { keep: 'Kept as it was', reduce: 'To be reduced', remove: 'To be removed' } as const;
 export const ACCESS_LEVELS = { owner: 'Owner', admin: 'Administrator', member: 'Limited access' } as const;
 
 export const PROJECT_KINDS = {
@@ -432,7 +434,7 @@ export type OffboardingStep = {
 };
 export type Offboarding = { id: string; personId: string; endsOn: string; status: 'open' | 'complete'; startedAt: string; completedAt: string | null; steps: OffboardingStep[] };
 
-export type Decision = { id: string; personId: string; assetId: string; decision: 'keep' | 'reduce' | 'remove'; note: string; by: string; at: string };
+export type Decision = { id: string; personId: string; assetId: string; decision: keyof typeof DECISIONS; note: string; by: string; at: string };
 
 export type Finding = {
   id: string;

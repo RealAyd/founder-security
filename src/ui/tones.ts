@@ -1,7 +1,7 @@
 import { STATUS, type Status } from '../shared/assessment/types.ts';
 import { FINDING_STATUS, RECOVERY, SEVERITIES, TWO_STEP } from '../shared/model.ts';
 import { READINESS } from '../shared/recovery.ts';
-import { ASSET_STATE } from '../shared/tasks.ts';
+import { ASSET_STATE, type ReviewState } from '../shared/tasks.ts';
 
 /** Good, needs work, urgent, can't tell, or not asked. Every status in the product is one of these five. */
 export type Tone = Status;
@@ -10,6 +10,7 @@ export const SEVERITY_TONE: Record<keyof typeof SEVERITIES, Tone> = { critical: 
 export const READINESS_TONE: Record<keyof typeof READINESS, Tone> = { ready: 'good', not_ready: 'attention', unsure: 'unverified', unanswered: 'not_asked' };
 export const TWO_STEP_TONE: Record<keyof typeof TWO_STEP, Tone> = { on: 'good', off: 'attention', unknown: 'unverified', not_offered: 'not_asked' };
 export const RECOVERY_TONE: Record<keyof typeof RECOVERY, Tone> = { ready: 'good', not_ready: 'improve', unknown: 'unverified' };
+export const REVIEW_TONE: Record<ReviewState, Tone> = { none: 'not_asked', current: 'good', due: 'improve', outstanding: 'attention' };
 export const ASSET_TONE: Record<keyof typeof ASSET_STATE, Tone> = { action: 'attention', confirm: 'unverified', ok: 'good' };
 
 const WORDS = new Map<string, Tone>([

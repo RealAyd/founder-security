@@ -34,7 +34,8 @@ export function readiness(id: QuestionId, k: Known | null): Readiness {
   return k.answer === question(id).good ? 'ready' : k.answer === 'unsure' ? 'unsure' : 'not_ready';
 }
 
-export type ScenarioState = Scenario & { items: { id: QuestionId; state: Readiness; from: Known['from'] | null; at: string | null }[]; ready: number; verdict: string };
+export type ScenarioState = Scenario & { items: { id: QuestionId; state: Readiness; from: Known['from'] | null; at: string | null }[]; ready: number; state: Readiness; verdict: string };
+const VERDICT: Record<Readiness, string> = { not_ready: 'Not ready yet', unanswered: 'Not reviewed yet', unsure: 'Some things to confirm', ready: 'Ready, from what you have told us' };
 
 /** Questions that do not apply to this business (no co-founder, no payments) are left out. */
 export function scenarioStates(ws: Workspace, today: string): ScenarioState[] {
@@ -43,7 +44,7 @@ export function scenarioStates(ws: Workspace, today: string): ScenarioState[] {
       .filter((id) => { const q = question(id); return !q.when || q.when(ws.business.context); })
       .map((id) => { const k = known(ws, id, today); return { id, state: readiness(id, k), from: k?.from ?? null, at: k?.at ?? null }; });
     const count = (r: Readiness) => items.filter((i) => i.state === r).length;
-    const verdict = count('not_ready') ? 'Not ready yet' : count('unanswered') === items.length ? 'Not reviewed yet' : count('unsure') + count('unanswered') ? 'Some things to confirm' : 'Ready, from what you have told us';
-    return { ...s, items, ready: count('ready'), verdict };
+    const state: Readiness = count('not_ready') ? 'not_ready' : count('unanswered') === items.length ? 'unanswered' : count('unsure') + count('unanswered') ? 'unsure' : 'ready';
+    return { ...s, items, ready: count('ready'), state, verdict: VERDICT[state] };
   });
 }

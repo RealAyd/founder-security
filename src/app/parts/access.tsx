@@ -46,7 +46,7 @@ export function AccessButtons({ entry }: { entry: Access }) {
   return (
     <div className="row">
       <DialogButton look="link" label={<>Change<span className="sr"> {person}’s access to {asset}</span></>} title={`${person} and ${asset}`}>{(close) => <ChangeAccess entry={entry} close={close} />}</DialogButton>
-      <AskFirst label={<>Removed<span className="sr">, {person} no longer has access to {asset}</span></>} title={`Has ${person} been removed from ${asset}?`} confirm="Yes, they’ve been removed" done="Recorded as removed" work={() => change('POST', `/access/${entry.id}/removed`)}>
+      <AskFirst safe label={<>Mark as removed<span className="sr">: {person}, from {asset}</span></>} title={`Has ${person} been removed from ${asset}?`} confirm="Yes, they’ve been removed" done="Recorded as removed" work={() => change('POST', `/access/${entry.id}/removed`)}>
         <p>Only say yes once you’ve removed them in {asset} itself and checked they’ve gone from its list of people. We can’t do that for you.</p>
       </AskFirst>
     </div>

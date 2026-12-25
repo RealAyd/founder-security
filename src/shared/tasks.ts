@@ -81,7 +81,7 @@ export function known(ws: Pick<Workspace, 'assets' | 'facts' | 'backups' | 'acce
   return fact ? { answer: fact.answer, from: 'answer', at: fact.confirmedAt } : null;
 }
 
-const BACKUP_STALE_DAYS = 35;
+export const BACKUP_STALE_DAYS = 35;
 const CREDENTIAL_PATH: Record<Credential['action'], CredentialStage[]> = {
   transfer: ['stored', 'verified', 'cleaned'],
   confirm: ['verified'],
@@ -90,25 +90,42 @@ const CREDENTIAL_PATH: Record<Credential['action'], CredentialStage[]> = {
   review: ['verified'],
   leave: [],
 };
-export const STAGE_LABEL: Record<CredentialStage, string> = {
+const STAGE_LABEL: Record<CredentialStage, string> = {
   stored: 'Stored in your password or secret manager',
   replaced: 'New one created at the provider',
   verified: 'Checked that everything still works',
   revoked: 'Old one cancelled at the provider',
   cleaned: 'Old copies removed by you',
 };
+/** Checking means something different when the job is to find out, not to move or replace. */
+export const stageLabel = (action: Credential['action'], stage: CredentialStage) =>
+  (stage === 'verified' && action === 'confirm' ? 'Found out whose account it belongs to' : stage === 'verified' && action === 'review' ? 'Looked at with whoever runs it' : STAGE_LABEL[stage]);
 export const stagesFor = (c: Pick<Credential, 'action'>) => CREDENTIAL_PATH[c.action];
 export const credentialDone = (c: Credential) => stagesFor(c).every((s) => c.stages[s]);
 
+/** What usually needs to happen to a password or key, going by where copies of it have been. */
+export function suggestAction(seenIn: Credential['seenIn']): Credential['action'] {
+  // Somebody or something else may hold a copy, and moving yours somewhere safe does nothing about theirs.
+  if (seenIn.some((s) => s === 'chat' || s === 'ai' || s === 'code' || s === 'person')) return 'replace';
+  return seenIn.length ? 'transfer' : 'leave';
+}
+
 export type ReviewState = 'none' | 'current' | 'due' | 'outstanding';
+export const REVIEW_STATE: Record<ReviewState, string> = { none: 'Nothing to review', current: 'Current', due: 'Due', outstanding: 'Outstanding' };
+/** A founder's own access isn't theirs to review, and somebody on their way out has a leaving checklist instead. */
 export function reviewState(person: Person, access: Access[], today: string): ReviewState {
   const active = access.filter((a) => a.personId === person.id && a.status === 'active');
-  if (!active.length || person.status === 'left') return 'none';
+  if (!active.length || person.status !== 'active' || person.kind === 'founder') return 'none';
   if (active.some((a) => a.endsOn && a.endsOn < today) || (person.endsOn && person.endsOn < today)) return 'outstanding';
   if (!person.reviewedAt) return 'due';
   const age = daysBetween(person.reviewedAt, today);
   return age > REVIEW_EVERY_DAYS + 30 ? 'outstanding' : age >= REVIEW_EVERY_DAYS ? 'due' : 'current';
 }
+
+/** Whether it's time to look again. Somebody reviewed last week can still be outstanding, if what was decided hasn't been done. */
+export const reviewDue = (person: Person, access: Access[], today: string) =>
+  ['due', 'outstanding'].includes(reviewState(person, access, today)) && !(person.reviewedAt && daysBetween(person.reviewedAt, today) < REVIEW_EVERY_DAYS);
+export const reviewsDue = (ws: Pick<Workspace, 'people' | 'access'>, today: string) => ws.people.filter((p) => reviewDue(p, ws.access, today));
 
 /** Who holds an account, by name when we have one. */
 export const holder = (a: Asset, ws: Pick<Workspace, 'people'>) => (a.owner === 'other' ? (ws.people.find((p) => p.id === a.ownerPersonId)?.name ?? 'Someone else') : OWNERS[a.owner]);
@@ -219,13 +236,14 @@ function covered(ws: Workspace, id: QuestionId, today: string): boolean {
   return false;
 }
 
-const FACT_LINK: Partial<Record<QuestionId, string>> = {
+/** Where the record behind an answer is kept, so it can be corrected there. */
+export const FACT_LINK: Partial<Record<QuestionId, string>> = {
   'domain-control': '/app/accounts', 'hosting-control': '/app/accounts', 'code-control': '/app/accounts', 'database-access': '/app/accounts',
   'payments-name': '/app/accounts', 'stores-name': '/app/accounts', 'email-business': '/app/accounts', 'mfa-email': '/app/protection',
   'mfa-hosting': '/app/protection', 'mfa-payments': '/app/protection', 'password-manager': '/app/credentials/vault',
   'shared-in-chat': '/app/credentials', 'stored-in-notes': '/app/credentials', 'pasted-into-ai': '/app/credentials', 'api-inventory': '/app/credentials',
   'shared-logins': '/app/people', 'outside-admin': '/app/people', 'remove-access': '/app/people',
-  backups: '/app/recovery', 'tested-restore': '/app/recovery', 'recovery-plan': '/app/recovery', 'second-person': '/app/recovery', 'cofounder-leaves': '/app/recovery',
+  'recovery-setup': '/app/protection', backups: '/app/recovery#backups', 'tested-restore': '/app/recovery#backups', 'recovery-plan': '/app/recovery', 'second-person': '/app/recovery', 'cofounder-leaves': '/app/recovery',
   'handover-doc': '/app/reports/handover', 'review-before-release': '/app/help', 'data-isolation': '/app/help', 'keys-in-code': '/app/help',
 };
 
@@ -275,7 +293,7 @@ function peopleTasks(ws: Workspace, today: string): Derived[] {
       });
     }
     const state = reviewState(p, ws.access, today);
-    if (p.kind !== 'founder' && (state === 'due' || state === 'outstanding') && !active.some((a) => a.endsOn && a.endsOn < today)) {
+    if ((state === 'due' || state === 'outstanding') && !active.some((a) => a.endsOn && a.endsOn < today)) {
       out.push({
         key: `person:${p.id}:review`, title: `Review what ${p.name} can reach`,
         why: p.reviewedAt ? `You last reviewed it on ${formatDay(p.reviewedAt)}.` : `They have access to ${plural(active.length, 'service')} and it has never been reviewed.`,
@@ -312,7 +330,7 @@ function credentialTasks(ws: Workspace): Derived[] {
     return {
       key: `credential:${c.id}`, title: CREDENTIAL_TITLE[c.action](c.label),
       why: c.action === 'replace' && exposed ? 'Copies of it exist where you cannot control them. Storing it safely does not cancel those copies.' : `${CREDENTIAL_ACTIONS[c.action].meaning}.`,
-      steps: stagesFor(c).filter((s) => !c.stages[s]).map((s) => `${STAGE_LABEL[s]}.`),
+      steps: stagesFor(c).filter((s) => !c.stages[s]).map((s) => `${stageLabel(c.action, s)}.`),
       area: 'credentials' as const, effort: 'minutes' as const, priority: CREDENTIAL_PRIORITY[c.action] + (c.action === 'replace' && exposed ? 5 : 0),
       assetId: c.assetId, personId: null, dueOn: null, link: `/app/credentials/${c.id}`, resolve: null,
     };
@@ -321,7 +339,7 @@ function credentialTasks(ws: Workspace): Derived[] {
 
 function backupTasks(b: Backup, today: string): Derived[] {
   const out: Derived[] = [];
-  const base = { area: 'continuity' as const, assetId: b.assetId, personId: null, link: '/app/recovery', dueOn: null };
+  const base = { area: 'continuity' as const, assetId: b.assetId, personId: null, link: '/app/recovery#backups', dueOn: null };
   if (!b.lastBackupOn || daysBetween(b.lastBackupOn, today) > BACKUP_STALE_DAYS) {
     out.push({ ...base, key: `backup:${b.id}:running`, title: `Check the backup of ${b.what} is still running`,
       why: b.lastBackupOn ? `The last one you recorded was on ${formatDay(b.lastBackupOn)}.` : 'You have not recorded a successful backup yet.',

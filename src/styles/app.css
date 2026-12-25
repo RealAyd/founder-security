@@ -11,7 +11,7 @@
 /* ---------- Frame ---------- */
 .app { display: grid; grid-template-columns: var(--side) minmax(0, 1fr); min-height: 100vh; }
 .main { min-width: 0; container: main / inline-size; }
-.main:focus, h1:focus, #main:focus { outline: none; }
+.main:focus, h1:focus, h2:focus { outline: none; }
 .top { display: none; }
 .side {
   position: sticky; top: 0; display: flex; flex-direction: column; gap: 1.3rem; height: 100vh; padding: 1.5rem 1rem 1.2rem; overflow-y: auto;
@@ -63,7 +63,7 @@
 .back { display: inline-flex; align-items: center; gap: 0.3rem; min-height: 1.75rem; font-weight: 550; text-decoration: none; }
 .back:hover { text-decoration: underline; }
 .sect { display: grid; gap: 1rem 3rem; padding-top: 1.9rem; border-top: 1px solid var(--line); }
-.band + .page > .sect:first-child { padding-top: 0; border-top: 0; }
+.band + .page > .sect:first-child, .tabs + .sect { padding-top: 0; border-top: 0; }
 .sect-head { display: grid; gap: 0.5rem; align-content: start; justify-items: start; }
 .sect-head h2 { font-size: 1.35rem; line-height: 1.25; }
 .sect-body { display: grid; gap: 1.2rem; align-content: start; min-width: 0; }
@@ -97,6 +97,7 @@
 .lines { list-style: none; }
 .lines > li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.2rem 1.6rem; padding-block: 0.8rem; border-top: 1px solid var(--line); }
 .lines > li:first-child { padding-top: 0; border-top: 0; }
+.lines .grow { flex: 1 1 16rem; min-width: 0; }
 .tasks { display: grid; list-style: none; }
 .tasks > li { display: grid; gap: 0.35rem; padding-block: 1.15rem; border-top: 1px solid var(--line); }
 .tasks > li:first-child { padding-top: 0; border-top: 0; }
@@ -104,6 +105,21 @@
 .tasks h3 a { text-decoration: none; }
 .tasks h3 a:hover { text-decoration: underline; }
 .tasks p { max-width: 68ch; }
+.tasks > li > .row { margin-top: 0.4rem; }
+.sect-head .row { margin-top: 0.3rem; }
+/* A task opens in place. The whole title is the button. */
+.unfold { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; width: 100%; padding: 0.15rem 0; border: 0; background: none; color: var(--blue); font: inherit; text-align: left; cursor: pointer; }
+.unfold:hover { text-decoration: underline; }
+.unfold .icon { flex: none; align-self: center; color: var(--soft); transition: rotate 0.15s; }
+.unfold[aria-expanded='true'] .icon { rotate: 180deg; }
+.unfolded { padding-block: 0.7rem 0.5rem; }
+.unfolded .steps { gap: 0.6rem; }
+
+/* Steps that have to happen in order, with the ones still ahead held back. */
+.sect-body .flow li { gap: 0.4rem; padding-bottom: 1.6rem; }
+.flow .is-done::before { content: '✓'; background: var(--good); }
+.flow .is-later { color: var(--soft); }
+.flow .is-later::before { background: #fff; border: 2px solid var(--field); color: var(--soft); }
 
 /* ---------- Overview ---------- */
 .band { display: grid; gap: 1.8rem; padding: clamp(1.6rem, 1rem + 2vw, 2.7rem) var(--gutter) 2.4rem; background: var(--board); color: #fff; }
@@ -139,6 +155,7 @@
 .tray { position: sticky; z-index: 5; bottom: 0; display: grid; gap: 0.7rem; margin-inline: calc(var(--gutter) * -1); padding: 1.1rem var(--gutter) 1.2rem; background: var(--board); color: #fff; }
 .tray a { color: #fff; }
 .under { display: block; color: var(--soft); font-size: 0.925rem; font-weight: 400; }
+.under.late { color: var(--attention); font-weight: 600; }
 .own { font: 700 1.2rem/1.35 var(--sans); letter-spacing: 0; overflow-wrap: anywhere; }
 
 /* ---------- Dialogs and messages ---------- */

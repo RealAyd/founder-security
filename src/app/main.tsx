@@ -18,6 +18,12 @@ const overview = from(() => import('./screens/overview.tsx'));
 const accounts = from(() => import('./screens/accounts.tsx'));
 const adding = from(() => import('./screens/account-add.tsx'));
 const account = from(() => import('./screens/account.tsx'));
+const plan = from(() => import('./screens/plan.tsx'));
+const protection = from(() => import('./screens/protection.tsx'));
+const credentials = from(() => import('./screens/credentials.tsx'));
+const people = from(() => import('./screens/people.tsx'));
+const leaving = from(() => import('./screens/offboarding.tsx'));
+const recovery = from(() => import('./screens/recovery.tsx'));
 
 function Broken() {
   const error = useRouteError();
@@ -34,6 +40,9 @@ const router = createBrowserRouter([
         Component: Inside, ErrorBoundary: Broken,
         children: [
           { index: true, ...overview('Overview') },
+          { path: 'plan', ...plan('Plan') },
+          { path: 'plan/finished', ...plan('Finished') },
+          { path: 'plan/answers', ...plan('Answers') },
           { path: 'accounts', ...accounts('Accounts') },
           { path: 'accounts/projects', ...accounts('Projects') },
           { path: 'accounts/add', ...adding('AddAccounts') },
@@ -42,6 +51,18 @@ const router = createBrowserRouter([
           { path: 'accounts/new', ...account('EditAccount') },
           { path: 'accounts/:id', ...account('Account') },
           { path: 'accounts/:id/edit', ...account('EditAccount') },
+          { path: 'protection', ...protection('Protection') },
+          { path: 'protection/:id', ...protection('ProtectOne') },
+          { path: 'credentials', ...credentials('Credentials') },
+          { path: 'credentials/new', ...credentials('EditCredential') },
+          { path: 'credentials/vault', ...credentials('VaultChoice') },
+          { path: 'credentials/:id', ...credentials('OneCredential') },
+          { path: 'credentials/:id/edit', ...credentials('EditCredential') },
+          { path: 'people', ...people('People') },
+          { path: 'people/reviews', ...people('Reviews') },
+          { path: 'people/:id', ...people('OnePerson') },
+          { path: 'people/:id/offboarding', ...leaving('Leaving') },
+          { path: 'recovery', ...recovery('Recovery') },
           { path: '*', Component: NotThere },
         ],
       },
