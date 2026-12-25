@@ -153,10 +153,11 @@ export const AUDIT = {
   'member.invite': 'invited', 'member.uninvite': 'cancelled the invitation for', 'member.join': 'joined as', 'member.role': 'changed the role of', 'member.remove': 'removed', 'member.leave': 'left the business',
   'request.create': 'asked for help with', 'request.message': 'sent a message about', 'request.authorise': 'approved the scope and price for', 'request.update': 'updated the request for', 'request.cancel': 'withdrew the request for',
   'finding.publish': 'published the finding', 'finding.update': 'updated the finding',
-  'order.create': 'ordered', 'order.paid': 'payment received for', 'order.cancel': 'cancelled the order for',
+  'finding.withdraw': 'withdrew the finding',
+  'order.create': 'ordered', 'order.paid': 'payment received for', 'order.cancel': 'cancelled the order for', 'order.refund': 'recorded a refund for',
   'support.grant': 'allowed our support team to look, until', 'support.revoke': 'ended support access', 'support.view': 'looked at your workspace with your permission',
   'assistant.settings': 'changed what the assistant can see',
-  'staff.add': 'gave staff access to', 'staff.remove': 'removed staff access from', 'staff.customer': 'opened the customer record for', 'incident.create': 'recorded the incident', 'incident.update': 'updated the incident', 'enquiry.update': 'updated the enquiry from',
+  'staff.add': 'gave staff access to', 'staff.role': 'changed the staff role of', 'staff.remove': 'removed staff access from', 'staff.customer': 'opened the customer record for', 'incident.create': 'recorded the incident', 'incident.update': 'updated the incident', 'enquiry.update': 'updated an enquiry', 'enquiry.delete': 'deleted an enquiry',
 } as const;
 export type AuditAction = keyof typeof AUDIT;
 export type AuditEntry = { id: string; actor: string; staff: boolean; action: AuditAction; subject: string; at: string };
@@ -200,6 +201,17 @@ export const FINDING_MOVES: Record<keyof typeof FINDING_STATUS, FindingMove[]> =
   ],
   verified: [],
   accepted: [{ to: 'confirmed', by: 'you', label: 'Reopen this finding', managersOnly: true }],
+};
+
+/** How a request moves on our side. Work can only start from "authorised", which only the customer can set. */
+export const REQUEST_MOVES: Record<keyof typeof REQUEST_STATUS, (keyof typeof REQUEST_STATUS)[]> = {
+  requested: ['scoping', 'closed'],
+  scoping: ['quoted', 'closed'],
+  quoted: ['scoping', 'closed'],
+  authorised: ['active'],
+  active: ['delivered'],
+  delivered: ['active', 'closed'],
+  closed: [],
 };
 
 const keys = <T extends Record<string, unknown>>(o: T) => Object.keys(o) as [keyof T & string, ...(keyof T & string)[]];
@@ -254,6 +266,13 @@ export const assetInput = z.object({
   criticality: oneOf(CRITICALITY).default('important'),
   renewsOn: day.nullable().default(null),
   notes: text(600).default(''),
+});
+
+/** Adding several at once, from a list of services or a spreadsheet. Anything left out is filled in from the service. */
+export const assetListInput = z.object({
+  items: z.array(assetInput.omit({ name: true, category: true, criticality: true }).extend({
+    name: name('a name for this account').optional(), category: z.enum(CATEGORY_IDS).optional(), criticality: oneOf(CRITICALITY).optional(),
+  })).min(1, 'Choose at least one service.').max(60, 'Add up to 60 at a time.'),
 });
 
 export const accessInput = z.object({
@@ -341,6 +360,13 @@ export const findingInput = z.object({
   severity: oneOf(SEVERITIES),
   verification: text(2000).default(''),
   limitations: name('what was not covered', 2000),
+});
+
+export const requestUpdate = z.object({
+  scopeText: text(6000),
+  quotePence: z.number().int().min(0).max(10_000_000).nullable(),
+  reviewer: text(120),
+  assignedTo: z.string().max(40).nullable(),
 });
 
 export const incidentInput = z.object({

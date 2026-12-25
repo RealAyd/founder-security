@@ -262,9 +262,11 @@ function peopleTasks(ws: Workspace, today: string): Derived[] {
       const asset = ws.assets.find((x) => x.id === a.assetId);
       if (!asset) continue;
       const service = serviceById(asset.serviceId);
+      const last = ws.decisions.find((d) => d.personId === p.id && d.assetId === a.assetId);
+      const decided = last?.decision === 'remove' ? last : null;
       out.push({
         key: `access:${a.id}:expired`, title: `Remove ${p.name}’s access to ${asset.name}`,
-        why: `It was meant to be temporary and ended on ${formatDay(a.endsOn)}.`,
+        why: decided ? `You decided on ${formatDay(decided.at)} that they no longer need it.` : `It was meant to be temporary and ended on ${formatDay(a.endsOn)}.`,
         steps: [`Open the team settings in ${service?.name ?? asset.name} and remove ${p.name}.`, 'Replace any shared password or key they used there.', 'If they still need it, set a new end date instead.'],
         area: 'developer', effort: 'minutes', priority: 91, assetId: asset.id, personId: p.id, dueOn: a.endsOn, link, resolve: { set: 'access', id: a.id },
       });

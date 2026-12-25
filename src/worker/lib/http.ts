@@ -1,6 +1,6 @@
 import type { Context as HonoContext, MiddlewareHandler } from 'hono';
 import { getCookie } from 'hono/cookie';
-import { drizzle, type DrizzleD1Database } from 'drizzle-orm/d1';
+import { drizzle } from 'drizzle-orm/d1';
 import { and, eq, gt } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { Role, StaffRole } from '../../shared/model.ts';
@@ -9,7 +9,8 @@ import { businesses, memberships, sessions, staff, users } from '../db/schema.ts
 import type { AppEnv } from '../env.ts';
 import { fingerprint } from './crypto.ts';
 
-export type Db = DrizzleD1Database;
+export type Db = ReturnType<typeof connect>;
+export const connect = (database: D1Database) => drizzle(database);
 export type User = typeof users.$inferSelect;
 export type Session = typeof sessions.$inferSelect;
 export type Business = typeof businesses.$inferSelect;
@@ -33,7 +34,7 @@ export const DAY = 86_400_000;
 /* ---------- Every request ---------- */
 
 export const openDatabase: MiddlewareHandler<App> = async (c, next) => {
-  c.set('db', drizzle(c.env.DB));
+  c.set('db', connect(c.env.DB));
   await next();
 };
 
@@ -143,13 +144,23 @@ export const managers = only('owner', 'admin');
 export const owners = only('owner');
 export const readers = only('owner', 'admin', 'viewer');
 
-/** Our own staff must have signed in with a passkey, which cannot be phished or read out over the phone. */
-export const staffOnly = (...roles: StaffRole[]): MiddlewareHandler<App> => async (c, next) => {
+/**
+ * Our own staff must sign in with a passkey, which cannot be phished or read out
+ * over the phone, and must have email codes switched off, so that someone who
+ * breaks into a staff mailbox still cannot get in here.
+ */
+export const staffOnly: MiddlewareHandler<App> = async (c, next) => {
   const [row] = await c.get('db').select().from(staff).where(eq(staff.userId, c.get('user').id)).limit(1);
   if (!row) throw notFound('That page');
-  if (c.get('session').method !== 'passkey') throw new Problem(403, 'passkey_needed', 'Staff pages need you to sign in with a passkey.');
-  if (roles.length && row.role !== 'admin' && !roles.includes(row.role)) throw new Problem(403, 'not_allowed', 'Your staff role does not allow this.');
+  if (c.get('session').method !== 'passkey') throw new Problem(403, 'staff_passkey', 'Staff pages need you to sign in with a passkey.');
+  if (!c.get('user').passkeyOnly) throw new Problem(403, 'staff_passkey_only', 'Set your account to passkeys only before you open staff pages.');
   c.set('staffRole', row.role);
+  await next();
+};
+/** Administrators can do everything other staff can. */
+export const staffRole = (...roles: StaffRole[]): MiddlewareHandler<App> => async (c, next) => {
+  const role = c.get('staffRole');
+  if (role !== 'admin' && !roles.includes(role)) throw new Problem(403, 'not_allowed', 'Your staff role does not allow this.');
   await next();
 };
 

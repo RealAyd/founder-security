@@ -10,6 +10,9 @@ export const PLANS = {
 export type PlanId = keyof typeof PLANS;
 export const PLAN_IDS = Object.keys(PLANS) as [PlanId, ...PlanId[]];
 
+/** Free-text questions a business can ask the assistant each day. The built-in questions have no limit. */
+export const ASSISTANT_DAILY: Record<PlanId, number> = { free: 10, essentials: 50, secure: 50 };
+
 export const canUseReport = (plan: PlanId, report: string) => PLANS[plan].reports.includes('*') || PLANS[plan].reports.includes(report);
 
 export type Offer = {

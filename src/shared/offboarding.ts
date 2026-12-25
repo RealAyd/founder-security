@@ -28,7 +28,8 @@ export function planOffboarding(person: Person, ws: Pick<Workspace, 'assets' | '
     const people = serviceById(item.serviceId)?.people;
     steps.push({ key: `remove:${a.id}`, assetId: item.id, title: `Remove ${first} from ${item.name}`, detail: people?.note ?? `Open the team settings, remove ${first}, then reload the page to check they have gone.` });
   }
-  for (const c of ws.credentials.filter((x) => x.assetId && reachable.has(x.assetId) && x.action !== 'leave')) {
+  // Even one that is stored properly: somebody who could open the account could have copied it.
+  for (const c of ws.credentials.filter((x) => x.assetId && reachable.has(x.assetId))) {
     steps.push({ key: `replace:${c.id}`, assetId: c.assetId, title: `Replace ${c.label}`, detail: 'Create a new one at the provider, switch your application to it, check everything works, then cancel the old one.' });
   }
   steps.push({ key: 'shared', assetId: null, title: `Replace any other shared password or key ${first} knew`, detail: 'Think about the Wi-Fi, social accounts, server access and anything sent by message. Removing a person does not change a password they remember.' });
