@@ -13,6 +13,8 @@ const REGISTRIES: Record<string, string> = {
 const LOCKS = new Set(['io', 'ai', 'co', 'me', 'tv', 'cc']);
 
 type Registration = { status?: string[]; events?: { eventAction?: string; eventDate?: string }[]; entities?: { roles?: string[]; vcardArray?: [string, [string, unknown, string, unknown][]] }[] };
+/** Hundreds of registries answer, and not every one of them keeps to the shape it should. */
+const list = <T>(of: T[] | undefined): T[] => (Array.isArray(of) ? of.filter(Boolean) : []);
 
 async function registration(out: Outside, domain: string): Promise<Registration | null> {
   let at = `${REGISTRIES[domain.split('.').at(-1)!] ?? 'https://rdap.org/domain/'}${domain}`;
@@ -89,13 +91,13 @@ export async function records(out: Outside, site: Site, today = dayOf()): Promis
 }
 
 function readRegistration(n: Notes, paper: Registration | null, domain: string, today: string) {
-  const ends = paper?.events?.find((e) => e.eventAction === 'expiration')?.eventDate?.slice(0, 10);
-  const company = paper?.entities?.find((e) => e.roles?.includes('registrar'))?.vcardArray?.[1]?.find((v) => v[0] === 'fn')?.[3];
+  const ends = String(list(paper?.events).find((e) => e.eventAction === 'expiration')?.eventDate ?? '').slice(0, 10);
+  const company = list(list(paper?.entities).find((e) => list(e.roles).includes('registrar'))?.vcardArray?.[1]).find((v) => v[0] === 'fn')?.[3];
   if (!paper) { n.missed('The registry for your domain didn’t tell us when it runs out. Look it up where you bought it.'); return; }
 
   const registrar = typeof company === 'string' && company ? fromRegistrar(tidy(company, 80)) : null;
-  if (registrar) { n.found([registrar]); n.facts.registrar = registrar.name; }
-  const status = (paper.status ?? []).map((s) => String(s).toLowerCase());
+  if (registrar) { n.found([registrar]); n.facts.registrar = tidy(registrar.name, 60); }
+  const status = list(paper.status).map((s) => String(s).toLowerCase());
   const who = registrar?.name ?? '';
   n.looked('domain-suspended');
   if (status.some((s) => /\bhold$|^redemption period$|^pending delete$/.test(s))) n.problem('domain-suspended', { more: [who] });
@@ -105,7 +107,7 @@ function readRegistration(n: Notes, paper: Registration | null, domain: string, 
     n.looked('domain-unlocked');
     if (!status.some((s) => s.endsWith('transfer prohibited'))) n.problem('domain-unlocked', { more: [who] });
   }
-  if (!ends || !/^\d{4}-\d{2}-\d{2}$/.test(ends)) { n.missed('The registry for your domain doesn’t say when it runs out. Look it up where you bought it.'); return; }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(ends)) { n.missed('The registry for your domain doesn’t say when it runs out. Look it up where you bought it.'); return; }
   n.facts.expiresOn = ends;
   n.looked('domain-expiry');
   if (ends > addDays(today, 60)) return;

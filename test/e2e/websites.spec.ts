@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { addRecord, as, changeOutside, everySize, expect, founder, joins, NOT_THERE, press, said, signIn, someone, test } from './helpers.ts';
+import { addRecord, as, changeOutside, everySize, expect, founder, joins, NOT_THERE, press, said, signIn, someone, test, underNet } from './helpers.ts';
 
 /* These look at the pretend internet in test/internet.ts. Nothing here touches a real website. */
 
@@ -116,6 +116,35 @@ test('a website already shown to be theirs doesn’t have to be shown again', as
   await expect(verdict(page)).toContainText('We found 35 things to put right');
   await expect(page.locator('#prove')).toHaveCount(0);
   expect(await savedHere(page)).toBeNull();
+});
+
+test('somebody who proved one address can have us look at the rest of the domain', async ({ page, context }) => {
+  await founder(context);
+  await underNet(context, 'studio');
+  await page.goto('/app/websites');
+  await page.getByLabel('Your website’s address').fill('studio.example.net');
+  await press(page, 'Check it');
+  await page.waitForURL('**/app/websites/web_*');
+  const value = await code(page);
+  await underNet(context, 'studio', `<meta name="founder-security" content="${value.split('=')[1]}">`);
+  await press(page, 'Look for my code');
+  await said(page, 'Found your code');
+  const rest = section(page, 'Cover the rest of example.net');
+  await expect(rest).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Check again' })).toBeVisible();
+  await everySize(page);
+
+  await press(page, 'Look for my record');
+  await expect(rest.locator('.prove > [role=status]')).toContainText('The record isn’t on your domain yet');
+  expect(await rest.locator('code', { hasText: 'founder-security=' }).textContent()).toBe(value);
+  await addRecord(context, 'example.net', value);
+  await press(page, 'Look for my record');
+  await said(page, 'Found your record');
+  await expect(rest).toHaveCount(0);
+  await expect(section(page, 'Other addresses')).toContainText('staging.example.net');
+
+  await press(page, 'Take it off');
+  await expect(page.getByRole('dialog')).toContainText('Take our code off your website or its domain as well');
 });
 
 test('something that’s been fixed is seen to be fixed, and a code that’s gone is noticed', async ({ page, context }) => {

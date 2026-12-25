@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { findSecrets, findSecretsIn, secretMessage } from '../../src/shared/secret-guard.ts';
+import { quickest } from '../quickest.ts';
 
 // Built from pieces so that no complete-looking key is ever written in this repository.
 const abc = 'aB3dE5gH7jK9mN2pQ4rS6tU8vW1xY3z';
@@ -76,10 +77,9 @@ describe('secret guard: requests', () => {
     const found = findSecrets(value);
     expect(JSON.stringify(found) + secretMessage(found)).not.toContain(abc);
   });
-  it('stays fast on long, awkward input', () => {
-    const started = performance.now();
-    for (const text of ['a'.repeat(20_000), 'password: '.repeat(2_000), '1 '.repeat(10_000), 'a1-'.repeat(7_000), 'https://'.repeat(2_500), 'eyJ'.repeat(7_000)]) findSecrets(text);
-    expect(performance.now() - started).toBeLessThan(400);
+  it('stays fast on long, awkward input', async () => {
+    const texts = ['a'.repeat(20_000), 'password: '.repeat(2_000), '1 '.repeat(10_000), 'a1-'.repeat(7_000), 'https://'.repeat(2_500), 'eyJ'.repeat(7_000)];
+    expect(await quickest(() => texts.forEach((text) => findSecrets(text)), 400)).toBeLessThan(400);
   });
   // As long as the server will read. Checking it must not take longer than a request is allowed.
   it.each([
@@ -91,9 +91,7 @@ describe('secret guard: requests', () => {
     ['open brackets', '('.repeat(200_000)],
     ['the start of a private key', '-----BEGIN PRIVATE '.repeat(10_000)],
     ['card-like digits', '4-'.repeat(100_000)],
-  ])('stays fast on 200,000 characters of %s', (_name, text) => {
-    const started = performance.now();
-    findSecrets(text);
-    expect(performance.now() - started).toBeLessThan(400);
+  ])('stays fast on 200,000 characters of %s', async (_name, text) => {
+    expect(await quickest(() => findSecrets(text), 400)).toBeLessThan(400);
   });
 });

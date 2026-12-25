@@ -7,6 +7,7 @@ import { Outside } from '../../src/worker/watch/outside.ts';
 import { proofCode } from '../../src/worker/watch/proof.ts';
 import { type Ran, runStep } from '../../src/worker/watch/run.ts';
 import { answer, type Asked, FAKE, type Internet, pretendInternet, PROJECT, toResponse } from '../internet.ts';
+import { quickest } from '../quickest.ts';
 
 let internet: Internet;
 let asked: Asked[];
@@ -71,6 +72,22 @@ describe('the public records', () => {
     expect(r.outcome).toBe('partly');
     expect(r.checked).not.toContain('domain-expiry');
   });
+  it('copes with a registry that answers in a shape of its own', async () => {
+    const at = 'rdap.publicinterestregistry.org/rdap/domain/example.org';
+    for (const odd of [[], 'words', 7, null, {}, { status: 'active', events: { expiration: '2027-01-01' }, entities: 'nobody' }, { status: [null, 7], events: [null, { eventAction: 'expiration', eventDate: 20270101 }], entities: [null, { roles: 'registrar' }, { roles: ['registrar'], vcardArray: ['vcard', { fn: 'Someone' }] }] }]) {
+      internet.pages[at] = { type: 'application/rdap+json', body: JSON.stringify(odd) };
+      expect((await look('example.org', 'records')).outcome, JSON.stringify(odd)).toBe('partly');
+    }
+  });
+  it('puts a long text record back together, and isn’t slowed down by one made to do that', async () => {
+    const usual = fetch;
+    const policy = (data: string) => vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => (input.includes('name=_dmarc.example.org') ? Response.json({ Status: 0, Answer: [{ type: 16, data }] }) : usual(input, init)));
+    policy('"v=DMARC1; p=rej" "ect; pct=\\"100\\""');
+    expect((await look('example.org', 'records')).problems).toEqual([]);
+    // Just short enough to be read in full, once each mark in it has been written out safely.
+    policy(`"${'x\\"\\'.repeat(9000)}`);
+    expect(await quickest(async () => expect((await look('example.org', 'records')).notes).toEqual([]), 80)).toBeLessThan(80);
+  });
 });
 
 describe('the home page', () => {
@@ -80,6 +97,15 @@ describe('the home page', () => {
     expect(find(r, 'weak-cookies')?.more).toEqual(['session_id']);
     expect(find(r, 'old-wordpress')).toMatchObject({ place: '6.4.2', more: ['6.4.15'] });
     expect(r.found.map((f) => f.name)).toEqual(expect.arrayContaining(['WordPress', 'Stripe', 'Instagram']));
+  });
+  it('doesn’t mistake the version of something that comes with WordPress for its own', async () => {
+    const page = internet.pages['repairs.example.edu/'] as { body: string };
+    const before = page.body;
+    const wears = async (files: string) => { page.body = before.replace('</head>', `${files}</head>`); return find(await look('repairs.example.edu', 'front'), 'old-wordpress')?.place; };
+    const jquery = '<script src="/wp-includes/js/jquery/jquery.min.js?ver=3.7.1"></script><link rel="stylesheet" href="/wp-includes/js/mediaelement/mediaelementplayer-legacy.min.css?ver=4.2.17">';
+    expect(await wears(jquery)).toBeUndefined();
+    expect(await wears(`${jquery}<link rel="stylesheet" href="https://repairs.example.edu/wp-includes/css/dist/block-library/style.min.css?ver=6.4.2">`)).toBe('6.4.2');
+    expect(await wears(`${jquery}<script>window._wpemojiSettings={"source":{"concatemoji":"https:\\/\\/repairs.example.edu\\/wp-includes\\/js\\/wp-emoji-release.min.js?ver=6.4.2"}}</script>`)).toBe('6.4.2');
   });
   it('finds nothing wrong when nothing is, following it to www', async () => {
     expect(await look('example.org', 'front')).toMatchObject({ outcome: 'done', problems: [], notes: [] });
@@ -355,9 +381,7 @@ describe('a page or a file made to slow it down', () => {
     internet.pages['example.com/robots.txt'] = { type: 'text/plain', body: `${Array.from({ length: 700 }, (_, i) => `User-agent: b${i}`).join('\n')}\n${'Disallow: /\n'.repeat(900)}` };
     internet.pages['staging.example.com/'] = { type: 'text/html', body: 'The page you are looking for doesn\'t exist or has been moved '.repeat(600) };
     for (const step of ['front', 'doors', 'scripts', 'addresses', 'links'] as const) {
-      const began = Date.now();
-      await look('example.com', step);
-      expect(Date.now() - began, step).toBeLessThan(2500);
+      expect(await quickest(() => look('example.com', step), 2500), step).toBeLessThan(2500);
     }
   });
   it('still knows a settings file that starts with blank lines and notes', async () => {

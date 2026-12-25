@@ -38,14 +38,19 @@ The secret guard recognises common kinds of key and password. It will miss some,
 A tool that finds weaknesses can be pointed at anybody. So what this one will do depends on whose website it is.
 
 - Anybody can have us look at what any visitor sees: the home page, the robots.txt file and the public records of the domain. Everything else needs our code on the website or its domain. Each look checks that the code is there at that moment, so taking it away is enough to stop us. `src/worker/watch/run.ts`, `src/worker/watch/proof.ts`
+- The code only counts in the domain's records, in one small file, or in the part of the home page that a browser calls its head. Further down, there can be things that visitors have written. `src/worker/watch/page.ts` reads a page the way a browser does, so that a review or a search box can't pass for the owner.
+- In the domain's records, or on its main address, the code covers every address under it. On any other address it covers that one alone, and the code kept there.
+- Once a website is in an account, the code that got it there stops working in the free check and in every other account. Somebody who's left the business can't carry on looking. `src/worker/watch/look.ts`
 - Every request goes through `src/worker/watch/outside.ts`. It only reads, and it says who it is. It won't go to a private network, a number in place of a name, an unusual port or an address with a password in it. It stops at 44 requests, and takes no more of an answer than it needs.
 - It never signs in, guesses a password, sends a form, or sends anything meant to break a website.
 - We don't keep what's in a private file, or a key: only where it was, what kind it is, and a scrambled mark to know it by next time. A database is asked whether a stranger may read each list. We don't read the records.
-- One website is only visited so often, however many people ask, and it can turn us away in its robots.txt file.
-- For somebody without an account, nothing about the website is kept. What one step tells the next goes through their browser with our signature on it, so that nobody can swap in a different database for us to ask.
+- A website's code can name a database that belongs to somebody else, and we've no way to tell. So each database is only asked so often, and only what it would tell any stranger.
+- One domain is only visited so often, however many people ask. A website can turn us away in its robots.txt file. We read that before anything else, and it holds even when our code is there.
+- A page or a file made to slow the checker down doesn't. It goes through each one once, from the start to the end, and gives up on one that's far bigger or stranger than any real one.
+- For somebody without an account, nothing about the website is kept. What one step tells the next goes through their browser with our signature on it, so that nobody can swap in a different database for us to ask. It runs out after half an hour.
 - Fixed rules decide what counts as a problem, not AI. They're in `src/shared/watch/rules.ts`.
 
-`test/api/website-check.test.ts`, `test/api/website-steps.test.ts`, `test/api/website-code.test.ts`, `test/api/websites.test.ts` and `test/api/watch.test.ts` test all of this against a made-up internet, `test/internet.ts`.
+`test/api/website-check.test.ts`, `test/api/website-steps.test.ts`, `test/api/website-page.test.ts`, `test/api/website-code.test.ts`, `test/api/websites.test.ts` and `test/api/watch.test.ts` test all of this against a made-up internet, `test/internet.ts`.
 
 ## Looking people up
 

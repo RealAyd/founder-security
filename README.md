@@ -143,7 +143,7 @@ Refunds are made in Stripe, then recorded in the staff console.
 
 ### How many websites it can watch
 
-Each website needs seven looks a day, and `watchLooks` in `settings.ts` says how many looks are taken each minute. Cloudflare's free plan has room for one, which is about 200 websites. When you have more than that, move to the Workers Paid plan and change it to 10. A very large website can also need more than the free plan's time for one look. When that happens, its page says that we didn't finish.
+Each website needs seven looks a day, and `watchLooks` in `settings.ts` says how many looks are taken each minute. Cloudflare's free plan has room for one, which is about 200 websites. Past that, websites wait longer than a day, and the ones with a paid plan go first. When you get there, move to the Workers Paid plan and change it to 10. A very large website can also need more than the free plan's time for one look. When that happens, its page says that we didn't finish.
 
 ## Changing it afterwards
 

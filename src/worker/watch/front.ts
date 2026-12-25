@@ -137,6 +137,10 @@ function services(n: Notes, page: Page, body: string, url: URL) {
 
 const newer = (a: string, b: string) => { const [x, y] = [a, b].map((v) => v.split('.').map(Number)); for (let i = 0; i < 3; i += 1) { const d = (x![i] ?? 0) - (y![i] ?? 0); if (d) return d > 0; } return false; };
 
+/** WordPress puts its own version after the names of its own files. Other people's code that comes with it, such as jQuery, has versions of its own, so only these count. */
+const WP_CODE = /wp-(?:emoji-release|embed)(?:\.min)?\.js\?ver=(\d+\.\d+(?:\.\d+)?)["'&]/;
+const WP_STYLE = /\/wp-includes\/css\/[\w./-]{1,80}\.css\?ver=(\d+\.\d+(?:\.\d+)?)$/;
+
 async function versions(n: Notes, out: Outside, page: Page, body: string, headers: Headers, today: string) {
   const php = /PHP\/(\d+\.\d+)(?:\.\d+)?/i.exec(`${headers.get('x-powered-by') ?? ''} ${headers.get('server') ?? ''}`)?.[1];
   if (php) {
@@ -147,7 +151,7 @@ async function versions(n: Notes, out: Outside, page: Page, body: string, header
     if (known?.state === 'eol' && ended && ended < today) n.problem('old-php', { place: php, more: [ended] });
   } else n.looked('old-php');
 
-  const wp = /^WordPress (\d+\.\d+(?:\.\d+)?)/i.exec(page.meta('generator'))?.[1] ?? /wp-(?:includes|emoji)[^"'\s]{0,200}[?&]ver=(\d+\.\d+(?:\.\d+)?)["'&]/.exec(body)?.[1];
+  const wp = /^WordPress (\d+\.\d+(?:\.\d+)?)/i.exec(page.meta('generator'))?.[1] ?? WP_CODE.exec(body)?.[1] ?? page.urls('link', 'href').map((u) => WP_STYLE.exec(u)?.[1]).find(Boolean);
   if (!wp) { n.looked('old-wordpress'); return; }
   const { reply } = await out.ask('https://api.wordpress.org/core/version-check/1.7/', { read: 60_000 });
   const offers = readJson<{ offers?: { version?: string }[] }>(reply?.body ?? '')?.offers?.map((o) => String(o.version)) ?? [];

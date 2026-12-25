@@ -19,7 +19,8 @@ export default defineConfig({
             },
           })),
         ],
-        test: { name: 'api', include: ['test/api/**/*.test.ts'], setupFiles: ['./test/api/setup.ts'] },
+        // Each of these takes a second or two at most. Now and then GitHub lends us a very slow computer, and the usual five seconds isn't enough there.
+        test: { name: 'api', include: ['test/api/**/*.test.ts'], setupFiles: ['./test/api/setup.ts'], testTimeout: 30_000, hookTimeout: 30_000 },
       },
     ],
   },

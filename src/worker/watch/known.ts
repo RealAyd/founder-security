@@ -129,5 +129,5 @@ export function fromRegistrar(name: string): Found {
   const known = REGISTRARS.find(([sign]) => sign.test(name));
   if (known) return { ...known[1], how: 'registrar' };
   const short = name.replace(/\[tag.*?\]/i, '').replace(/,?\s*\b(?:inc|llc|ltd|limited|gmbh|sas|ug|bv|corp|co)\b\.?.*$/i, '').trim();
-  return { id: null, name: (short || name).slice(0, 60), category: 'domain', how: 'registrar' };
+  return { id: null, name: short || name, category: 'domain', how: 'registrar' };
 }

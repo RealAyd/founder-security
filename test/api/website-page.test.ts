@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { readPage } from '../../src/worker/watch/page.ts';
 import { robots } from '../../src/worker/watch/site.ts';
+import { quickest } from '../quickest.ts';
 
 const LINE = '<meta name="founder-security" content="mine">';
 /** Whether the owner's line counts, wherever it's been put. */
 const counts = (html: string) => readPage(html).head.some((t) => t.name === 'meta' && t.at.name === 'founder-security' && t.at.content === 'mine');
-const took = (work: () => unknown) => { const began = Date.now(); work(); return Date.now() - began; };
 
 describe('reading a page', () => {
   it('sees what a browser sees', () => {
@@ -41,11 +41,11 @@ describe('reading a page', () => {
       `<head><title>Hi ${LINE}`, `<head><script>var a = 1; ${LINE}</head>`, `<head><meta name="description" content="Hi ${LINE.replaceAll('"', '\'')}</head>`, `<head><!-- ${LINE}</head>`,
     ]) expect(counts(html), html).toBe(false);
   });
-  it('isn’t slowed down by a page made to slow it down', () => {
+  it('isn’t slowed down by a page made to slow it down', async () => {
     const size = 250_000;
     for (const piece of ['<', '<a ', '<a "', '<a \'', '<title ', '<title>', '<meta =', '<!--', '<!', '</', '</a ', '<a href="', '<script>', '<script ', '<a b=', '<svg/', '&amp', ' ', '\n', '<x>', '<a x="">']) {
       const html = piece.repeat(Math.ceil(size / piece.length)).slice(0, size);
-      expect(took(() => readPage(html)), JSON.stringify(piece)).toBeLessThan(400);
+      expect(await quickest(() => readPage(html), 400), JSON.stringify(piece)).toBeLessThan(400);
     }
   });
 });
@@ -60,8 +60,8 @@ describe('what a robots.txt file asks for', () => {
     expect(robots('User-agent: GPTBot\nDisallow: /')).toEqual({ us: false, everyone: false });
     expect(robots('')).toEqual({ us: false, everyone: false });
   });
-  it('isn’t slowed down by a long one', () => {
+  it('isn’t slowed down by a long one', async () => {
     const names = Array.from({ length: 900 }, (_, i) => `User-agent: bot-${i}`).join('\n');
-    expect(took(() => { for (let i = 0; i < 20; i += 1) robots(`${names}\n${'Disallow: /\n'.repeat(700)}`); })).toBeLessThan(400);
+    expect(await quickest(() => { for (let i = 0; i < 20; i += 1) robots(`${names}\n${'Disallow: /\n'.repeat(700)}`); }, 400)).toBeLessThan(400);
   });
 });

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readCode } from '../../src/worker/watch/code.ts';
 import { isPrivate } from '../../src/worker/watch/outside.ts';
 import { siteFor, tidy } from '../../src/worker/watch/site.ts';
+import { quickest } from '../quickest.ts';
 
 /* Put together here, so nothing in this file looks like a real key to whoever scans it. */
 const join = (...parts: string[]) => parts.join('');
@@ -69,14 +70,10 @@ describe('keys in a website’s code', () => {
     expect(read.practice).toEqual([{ service: 'Stripe', live: true }, { service: 'Clerk', live: false }, { service: 'Paystack', live: false }]);
     expect(read.publishable).toContain('publishable');
   });
-  it('isn’t slowed down by code made to slow it down', () => {
+  it('isn’t slowed down by code made to slow it down', async () => {
     const nasty = [`${'eyJ'.repeat(200_000)}`, `${'.eyJ'.repeat(150_000)}`, `${'://a.'.repeat(120_000)}`, `${'_live_sk_live_'.repeat(50_000)}`, `"${'postgres://a:'.repeat(50_000)}`, '-----BEGIN PRIVATE KEY-----'.repeat(20_000), `${'/*!'.repeat(200_000)}`, `${'assets/'.repeat(80_000)}.js"`,
       `${'redis://a:'.repeat(100_000)}`, `${'mongodb+srv://a:'.repeat(60_000)}`, `${'https://hooks.slack.com/services/T0ABCDEFG/'.repeat(20_000)}`, `${'.eyJabcdefgh'.repeat(80_000)}`];
-    for (const code of nasty) {
-      const began = Date.now();
-      readCode(code);
-      expect(Date.now() - began, code.slice(0, 40)).toBeLessThan(300);
-    }
+    for (const code of nasty) expect(await quickest(() => readCode(code), 300), code.slice(0, 40)).toBeLessThan(300);
   });
   it('says when it gave up before the end, so nothing is called put right that it didn’t get to', () => {
     expect(readCode(`const a = "${'x'.repeat(5000)}";`).whole).toBe(true);

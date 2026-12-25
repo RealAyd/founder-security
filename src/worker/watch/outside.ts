@@ -132,8 +132,8 @@ export type RecordType = keyof typeof TYPES;
 /** `known` is false when neither service could tell us. That's not the same as there being nothing. */
 export type Records = { known: boolean; exists: boolean; answers: string[]; alias: string[] };
 
-/** Long text records arrive in pieces, each in its own quotes. */
-const unquote = (data: string) => (data.startsWith('"') ? [...data.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]!.replace(/\\(.)/g, '$1')).join('') : data).slice(0, 4000);
+/** Long text records arrive in pieces, each in its own quotes. One piece follows straight after another, so it stops at the first that doesn't. */
+const unquote = (data: string) => (data.startsWith('"') ? [...data.matchAll(/\s*"((?:[^"\\]|\\.)*)"/gy)].map((m) => m[1]!.replace(/\\(.)/g, '$1')).join('') : data).slice(0, 4000);
 
 /** Ordinary web addresses with an ordinary name. No numbers, no private names, no unusual ports, no passwords in them. */
 function allowed(url: URL): boolean {

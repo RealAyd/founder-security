@@ -37,10 +37,12 @@ const checker: Page = {
       <Opening title="Has our checker visited your website?" lead="If you’ve seen the name FounderSecurityCheck in your records, somebody asked us to look at your website." />
       <Part title="What it does for anybody">
         <p>It opens your home page and your robots.txt file, the way a visitor and a search engine would. It also reads the public records for your domain.</p>
+        <p>If somebody tells us that the website is theirs, it looks for the code we gave them. That could be in your domain’s records, inside the head of your home page, or in a small file called founder-security.txt.</p>
         <p>That’s all we do for somebody who hasn’t shown that the website is theirs.</p>
       </Part>
       <Part title="What it does for the owner" tint>
         <p>Once the owner has put our code on the website, or on its domain, it goes further. It asks for files that are often left open by mistake, reads the code your website sends to visitors, asks your database what it shows to strangers, and looks for other addresses under your domain. We check that the code is still there each time.</p>
+        <p>Where the code is decides how much we look at. On an address like shop.example.com, it covers that address and nothing else. On example.com, or in its domain records, it covers every address under it.</p>
         <p>It never asks for more than 44 things in one go.</p>
       </Part>
       <Part title="What it never does">
@@ -54,6 +56,8 @@ const checker: Page = {
       <Part title="How to turn it away" tint>
         <p>Add these two lines to your robots.txt file. We read it each time, so it works straight away.</p>
         <pre className="lines">User-agent: FounderSecurityCheck{'\n'}Disallow: /</pre>
+        <p>After that we open nothing else there, whoever asks, even if our code is on it. We can still read your domain’s public records, because those aren’t on your website.</p>
+        <p>The file only speaks for the address it’s on. When the owner of a whole domain asks us to look, we can still open the front page of its other addresses, and read code that the main website keeps there.</p>
         <p>You can also take our code off your website. Without it, we can only see what any visitor sees.</p>
         <p>If you think somebody’s using our checker to bother you, <a href="/contact?about=question">tell us</a>.</p>
       </Part>

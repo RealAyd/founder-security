@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
-import { addRecord, everySize, expect, NOT_THERE, press, test } from './helpers.ts';
+import { addRecord, everySize, expect, NOT_THERE, press, test, underNet } from './helpers.ts';
 
 /* These look at the pretend internet in test/internet.ts. Nothing here touches a real website. */
 
@@ -70,6 +70,29 @@ test('the code can go in the page instead, and a borrowed address isn’t offere
   await expect(page.getByRole('heading', { level: 1, name: /^We (found|didn’t find)/ })).toBeVisible();
   await expect(page.getByText('Add a line to your home page yourself')).toBeVisible();
   await expect(page.getByText('Add a record to your domain')).toHaveCount(0);
+});
+
+test('a line on one address covers that one, and a record on the domain covers the rest', async ({ page, context }) => {
+  await underNet(context, 'shop');
+  await page.goto('/website-check');
+  await check(page, 'shop.example.net');
+  await expect(page.getByText('The first two cover shop.example.net and nothing else. The third covers everything under example.net.')).toBeVisible();
+  const { code } = (await saved(page))!;
+  await underNet(context, 'shop', `<meta name="founder-security" content="${code}">`);
+  await press(page, 'Look for my code');
+  const rest = page.locator('#cover');
+  await expect(rest.getByRole('heading', { name: 'Now cover the rest of example.net' })).toBeVisible();
+  await expect(page.getByText('staging.example.net')).toHaveCount(0);
+  await everySize(page);
+
+  // The line is still there, but that isn't what they're asking about.
+  await press(page, 'Look for my record');
+  await expect(rest.locator('.prove > [role=status]')).toContainText('The record isn’t on your domain yet');
+  await addRecord(context, 'example.net', await rest.locator('code', { hasText: 'founder-security=' }).innerText());
+  await press(page, 'Look for my record');
+  await expect(page.locator('.founds').getByText('staging.example.net').first()).toBeVisible();
+  await expect(rest).toHaveCount(0);
+  expect((await saved(page))!.proof).toBe('dns');
 });
 
 test('a tidy website is told what that does and doesn’t mean', async ({ page }) => {

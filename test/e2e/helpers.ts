@@ -153,6 +153,12 @@ export const NOT_THERE = /your code isn’t there yet|We found a code, but it is
 /** Changes a website or somebody's leaks, or takes part of either away. Only for ones that no other test looks at. */
 export const changeOutside = (context: BrowserContext, changes: { names?: Record<string, string[] | null>; pages?: Record<string, object | null>; had?: Record<string, string[] | null>; profiles?: Record<string, object | null> }) => context.request.post(`${OUTSIDE}/set`, { data: changes });
 
+/** One address under example.net, with a test copy beside it that somebody has left open. Each test uses an address of its own. */
+export const underNet = (context: BrowserContext, name: string, line = '') => changeOutside(context, {
+  names: { [`A ${name}.example.net`]: ['203.0.114.71'], 'A staging.example.net': ['203.0.114.72'] },
+  pages: Object.fromEntries([[name, line], ['staging', '']].map(([at, head]) => [`${at}.example.net/`, { type: 'text/html', body: `<!doctype html><html><head><title>Fern Studio</title>${head}</head><body><h1>Fern Studio</h1></body></html>` }])),
+});
+
 export const press = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' }).click();
 /** The short message that appears after something is done. */
 export const said = (page: Page, words: string) => expect(page.locator('.said').getByText(words)).toBeVisible();
