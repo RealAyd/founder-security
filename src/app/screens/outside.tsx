@@ -7,7 +7,7 @@ export function Outside() {
   return (
     <div className="outside">
       <a className="skip" href="#main">Skip to the main content</a>
-      <div className="outside-board">
+      <header className="outside-board">
         <a className="side-brand" href="/"><TagMark />{brand.name}</a>
         <div className="outside-rack">
           <div className="slot" data-state="held">
@@ -15,7 +15,7 @@ export function Outside() {
             <div className="tag"><p className="tag-label">We’ll never ask for a password</p><p>You don’t have one here, so there isn’t one to steal. Don’t type one from anywhere else, either.</p></div>
           </div>
         </div>
-      </div>
+      </header>
       <main id="main" tabIndex={-1}><Outlet /></main>
     </div>
   );

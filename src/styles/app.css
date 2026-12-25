@@ -12,6 +12,8 @@
 .app { display: grid; grid-template-columns: var(--side) minmax(0, 1fr); min-height: 100vh; }
 .main { min-width: 0; container: main / inline-size; }
 .main:focus, h1:focus, h2:focus { outline: none; }
+/* Only there to name the area for screen readers. The two parts inside lay themselves out. */
+.chrome { display: contents; }
 .top { display: none; }
 .side {
   position: sticky; top: 0; display: flex; flex-direction: column; gap: 1.3rem; height: 100vh; padding: 1.5rem 1rem 1.2rem; overflow-y: auto;
@@ -81,7 +83,7 @@
 .loading { padding: 3rem var(--gutter); color: var(--soft); font-weight: 550; }
 .empty { display: grid; gap: 0.6rem; justify-items: start; padding: 1.6rem 1.7rem; background: var(--mist); }
 .empty h1 { font-size: 1.6rem; }
-.empty h3 { font-size: 1.125rem; }
+.empty h2, .empty h3 { font: 700 1.125rem/1.35 var(--sans); letter-spacing: normal; }
 .empty p { max-width: 62ch; }
 .empty .row { margin-top: 0.5rem; }
 .typed { white-space: pre-line; overflow-wrap: anywhere; }
@@ -196,7 +198,7 @@
 .outside-rack .tag-label { font-size: 1.15rem; }
 .outside .page { max-width: 46rem; padding-block: clamp(2.2rem, 1rem + 6vh, 6rem) 4rem; }
 .outside h2 { font-size: 1.25rem; }
-.stack.or { max-width: 40rem; padding-top: 1.6rem; border-top: 1px solid var(--line); }
+.stack.or { width: 100%; max-width: 40rem; padding-top: 1.6rem; border-top: 1px solid var(--line); }
 @media (max-width: 58rem) {
   .outside { display: block; min-height: 0; }
   .outside-board { position: static; height: auto; padding: 0.95rem var(--gutter); }

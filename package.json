@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "npm run db:local && cf dev",
     "build": "cf build",
-    "deploy": "npm run launch-check && cf deploy",
+    "deploy": "npm run launch-check && cf deploy --no-provision",
+    "deploy:staging": "npm run launch-check -- staging && cf deploy --mode staging --no-provision",
     "types": "cf workers types",
     "typecheck": "npm run types && tsc -p tsconfig.worker.json && tsc -p tsconfig.web.json",
     "lint": "oxlint --deny-warnings",
@@ -53,5 +54,10 @@
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "@esbuild-kit/core-utils": {
+      "esbuild": "^0.25.12"
+    }
   }
 }

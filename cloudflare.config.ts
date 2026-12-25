@@ -12,7 +12,8 @@ import { localSecrets } from './scripts/local-secrets.ts';
  */
 export default defineConfig(({ mode }) => {
   const staging = mode === 'staging';
-  const local = mode !== 'production' && !staging;
+  // Named one by one, so that a build nobody has thought about is treated as a real one, and sends its emails instead of printing them.
+  const local = mode === 'development' || mode === 'test' || mode === 'browser-tests';
   const origin = process.env.APP_ORIGIN ?? (local ? 'http://localhost:5173' : ADDRESS);
 
   return {
@@ -29,9 +30,9 @@ export default defineConfig(({ mode }) => {
       env: {
         DB: bindings.d1({
           name: staging ? 'founder-security-staging' : 'founder-security',
-          // Left unset, the first deploy creates the database. Put its id in D1_DATABASE_ID afterwards.
+          // Make the database first, as the README describes. Without its id a deploy stops, so it can't quietly start again with an empty one.
           id: local ? LOCAL_DATABASE_ID : process.env.D1_DATABASE_ID || undefined,
-          // Customer records are stored in the EU. This can only be chosen when the database is created.
+          // Customer records are kept in the EU. That's fixed when the database is made.
           jurisdiction: 'eu',
         }),
         ASSETS: bindings.assets(),
@@ -41,7 +42,7 @@ export default defineConfig(({ mode }) => {
         // Which Claude model the assistant uses. Empty keeps the assistant on its built-in answers.
         ASSISTANT_MODEL: bindings.text(process.env.ASSISTANT_MODEL ?? ''),
         SESSION_SECRET: bindings.secret(),
-        ...(local ? localSecrets() : {}),
+        ...(local ? localSecrets(mode) : {}),
       },
       triggers: [triggers.scheduled({ schedule: '10 6 * * *' })],
       observability: {

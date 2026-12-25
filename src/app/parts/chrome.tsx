@@ -33,22 +33,24 @@ export function Chrome({ name, home, switcher, groups, you, bell, children }: Pr
   return (
     <div className={`app${open ? ' is-open' : ''}`}>
       <a className="skip" href="#main">Skip to the main content</a>
-      <div className="top">
-        <Link className="side-brand" to={home} aria-label={`${brand.name}, first page`}><TagMark /></Link>
-        <p className="side-business">{name}</p>
-        {bell}
-        <button type="button" id="menu-button" className="icon-button" aria-expanded={open} aria-controls="side" onClick={() => setOpen(!open)}><Icon name={open ? 'cross' : 'menu'} size={22} /><span className="sr">Menu</span></button>
-      </div>
-      <div className="side" id="side">
-        <Link className="side-brand" to={home}><TagMark />{brand.name}</Link>
-        {switcher || <p className="side-business">{name}</p>}
-        <nav className="side-nav" aria-label="Main">
-          {groups.filter((g) => g.length).map((g) => (
-            <ul key={g[0]![0]}>{g.map(([to, label, count, counted]) => <li key={to}><NavLink to={to} end={to === home}><span>{label}</span>{count ? <span className="count">{count}<span className="sr"> {counted}</span></span> : null}</NavLink></li>)}</ul>
-          ))}
-        </nav>
-        <p className="side-you"><span>{you}</span><button type="button" onClick={() => void signOut()}>Sign out</button></p>
-      </div>
+      <header className="chrome">
+        <div className="top">
+          <Link className="side-brand" to={home} aria-label={`${brand.name}, first page`}><TagMark /></Link>
+          <p className="side-business">{name}</p>
+          {bell}
+          <button type="button" id="menu-button" className="icon-button" aria-expanded={open} aria-controls="side" onClick={() => setOpen(!open)}><Icon name={open ? 'cross' : 'menu'} size={22} /><span className="sr">Menu</span></button>
+        </div>
+        <div className="side" id="side">
+          <Link className="side-brand" to={home}><TagMark />{brand.name}</Link>
+          {switcher || <p className="side-business">{name}</p>}
+          <nav className="side-nav" aria-label="Main">
+            {groups.filter((g) => g.length).map((g) => (
+              <ul key={g[0]![0]}>{g.map(([to, label, count, counted]) => <li key={to}><NavLink to={to} end={to === home}><span>{label}</span>{count ? <span className="count">{count}<span className="sr"> {counted}</span></span> : null}</NavLink></li>)}</ul>
+            ))}
+          </nav>
+          <p className="side-you"><span>{you}</span><button type="button" onClick={() => void signOut()}>Sign out</button></p>
+        </div>
+      </header>
       <main id="main" className="main" tabIndex={-1}>{children}</main>
     </div>
   );

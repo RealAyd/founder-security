@@ -130,7 +130,8 @@ hr { border: 0; border-top: 1px solid var(--line); }
   .cells, .cells tbody, .cells tr, .cells td, .cells th { display: block; }
   .cells tbody tr { padding: 0.8rem 0; }
   .cells tbody th, .cells td { padding: 0.12rem 0; }
-  .cells td { display: grid; grid-template-columns: minmax(7rem, 38%) 1fr; gap: 0.8rem; }
+  .cells tbody { overflow-wrap: anywhere; }
+  .cells td { display: grid; grid-template-columns: minmax(7rem, 38%) minmax(0, 1fr); gap: 0.8rem; }
   .cells td::before { content: attr(data-label); color: var(--soft); font-size: 0.925rem; }
 }
 
@@ -188,9 +189,9 @@ hr { border: 0; border-top: 1px solid var(--line); }
 }
 
 /* ---------- Reports ---------- */
-.report { display: grid; gap: 2.4rem; }
+.report { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2.4rem; }
 .report header { display: grid; gap: 0.5rem; }
-.report section { display: grid; gap: 1rem; }
+.report section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; overflow-wrap: break-word; }
 .report h1 { font-size: clamp(1.9rem, 1.4rem + 2vw, 2.6rem); line-height: 1.12; }
 .report h2 { font-size: 1.45rem; line-height: 1.25; }
 .report section > ul, .report section > ol, .action ol { padding-left: 1.3rem; display: grid; gap: 0.4rem; }

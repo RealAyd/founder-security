@@ -19,8 +19,11 @@ const browserPackages = [
   'react-router', 'react-router/dom', '@tanstack/react-query', '@simplewebauthn/browser',
 ];
 
+/** The browser tests keep their database apart from the one you develop with. */
+const state = process.env.LOCAL_STATE;
+
 export default defineConfig({
-  plugins: [staticPages(entries), react(), cloudflare()],
+  plugins: [staticPages(entries), react(), cloudflare(state ? { persistState: { path: state } } : {})],
   server: { port: 5173, strictPort: true },
   build: { target: 'es2023' },
   environments: {

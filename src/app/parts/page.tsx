@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef } from 'react';
+import { createContext, type ReactNode, useContext, useEffect, useRef } from 'react';
 import { Link, NavLink, useLocation } from 'react-router';
 import { brand } from '../../shared/brand.ts';
 import { Icon } from '../../ui/icons.tsx';
@@ -46,12 +46,15 @@ export function Page({ title, own, intro, back, actions, status, tabs, children 
   );
 }
 
+/** So that a message inside a section is headed one level below it, and one straight under the page's title isn't. */
+const InSect = createContext(false);
+
 /** A part of a page: its heading on the left when there is room, with everything else beside it. */
 export function Sect({ title, note, action, children, id, wide }: { title: ReactNode; note?: ReactNode; action?: ReactNode; children?: ReactNode; id?: string; wide?: boolean }) {
   return (
     <section className={`sect${wide ? ' is-wide' : ''}`} id={id}>
       <div className="sect-head"><h2>{title}</h2>{note && <p className="quiet">{note}</p>}{action && <div className="row">{action}</div>}</div>
-      <div className="sect-body">{children}</div>
+      <div className="sect-body"><InSect value>{children}</InSect></div>
     </section>
   );
 }
@@ -69,9 +72,10 @@ export const Facts = ({ items }: { items: (readonly [label: string, value: React
 );
 
 /** Nothing here yet, and what to do about it. */
-export const Empty = ({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) => (
-  <div className="empty"><h3>{title}</h3>{children && <p>{children}</p>}{action && <div className="row">{action}</div>}</div>
-);
+export function Empty({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
+  const Title = useContext(InSect) ? 'h3' : 'h2';
+  return <div className="empty"><Title>{title}</Title>{children && <p>{children}</p>}{action && <div className="row">{action}</div>}</div>;
+}
 
 export const Go = ({ to, children, look = 'main', small }: { to: string; children: ReactNode; look?: 'main' | 'plain'; small?: boolean }) => (
   <Link className={`button${look === 'plain' ? ' is-plain' : ''}${small ? ' is-small' : ''}`} to={to}>{children}</Link>
