@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { addDays } from '../../src/shared/dates.ts';
 import type { Asset } from '../../src/shared/model.ts';
 import { approversFor, comingUp, rackKeys, rackSummary, waitingForYou } from '../../src/shared/overview.ts';
 import { byImportance, protectionAdvice } from '../../src/shared/protection.ts';
@@ -48,7 +49,13 @@ describe('what is coming up', () => {
     const list = comingUp(ws, SAMPLE_DAY);
     expect(list.length).toBeGreaterThan(0);
     expect(list.map((c) => c.on)).toEqual(list.map((c) => c.on).sort());
-    expect(comingUp({ ...ws, assets: [asset({ renewsOn: '2099-01-01' })], people: [], access: [], backups: [] }, SAMPLE_DAY)).toEqual([]);
+    expect(comingUp({ ...ws, assets: [asset({ renewsOn: '2099-01-01' })], people: [], access: [], backups: [], websites: [] }, SAMPLE_DAY)).toEqual([]);
+  });
+  it('says once when a domain runs out, unless the register already does', () => {
+    const site = (id: string, host: string) => ({ id, host, domain: 'example.com', borrowed: false, code: '', proof: null, provedAt: null, steps: {}, found: [], addresses: [], facts: { expiresOn: addDays(SAMPLE_DAY, 12) }, watch: true, createdAt: '' });
+    const quiet = { ...ws, assets: [], people: [], access: [], backups: [], websites: [site('web_1', 'example.com'), site('web_2', 'app.example.com')] };
+    expect(comingUp(quiet, SAMPLE_DAY)).toEqual([expect.objectContaining({ on: addDays(SAMPLE_DAY, 12), text: 'example.com runs out' })]);
+    expect(comingUp({ ...quiet, assets: [asset({ category: 'domain', renewsOn: addDays(SAMPLE_DAY, 12) })] }, SAMPLE_DAY)).toHaveLength(1);
   });
 });
 

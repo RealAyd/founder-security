@@ -1,6 +1,6 @@
 import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
-import { leaveInput, lookInput, watchInput, websiteInput } from '../../shared/watch/inputs.ts';
+import { leaveInput, lookInput, seenAs, watchInput, websiteInput } from '../../shared/watch/inputs.ts';
 import { clueWords } from '../../shared/watch/proof.ts';
 import { ASKS_WHO, wordsFor } from '../../shared/watch/rules.ts';
 import { type SiteProblem, STEPS } from '../../shared/watch/types.ts';
@@ -99,10 +99,10 @@ export const problems = new Hono<App>().use(managers)
   /** Somebody has decided to leave it as it is, or has told us that a change was theirs. */
   .post('/:id/leave', async (c) => {
     const { p, site, title } = await problem(c);
-    const { note, place } = await body(c, leaveInput);
+    const { note, seen } = await body(c, leaveInput);
     const wasUs = ASKS_WHO.includes(p.rule);
     if (!wasUs && note.length < 3) throw new Problem(422, 'invalid', 'Say why, so you remember later.', { fields: { note: 'Say why, so you remember later.' } });
-    if (p.fixedAt || p.acceptedAt || p.place !== place) throw changedSince();
+    if (p.fixedAt || p.acceptedAt || seenAs(p) !== seen) throw changedSince();
     const db = c.get('db');
     const at = iso();
     const by = actorName(c);
@@ -112,7 +112,7 @@ export const problems = new Hono<App>().use(managers)
     return commit(c, [
       db.update(t.siteProblems).set({ acceptedAt: at, acceptedBy: by, acceptedNote: note, ...(wasUs ? { fixedAt: at } : {}) }).where(and(thisOne(c, p), isNull(t.siteProblems.fixedAt), isNull(t.siteProblems.acceptedAt))),
       ...(remembered ? [db.update(t.websites).set({ known: sql`json_set(${t.websites.known}, ${remembered[0]}, json(${JSON.stringify(remembered[1] ?? null)}))` }).where(mine(c, site))] : []),
-      audit(c, wasUs ? 'problem.known' : 'problem.accept', title, { onlyIf: sql`exists (select 1 from ${t.siteProblems} where ${thisOne(c, p)} and ${t.siteProblems.acceptedAt} = ${at} and ${t.siteProblems.place} = ${place})` }),
+      audit(c, wasUs ? 'problem.known' : 'problem.accept', title, { onlyIf: sql`exists (select 1 from ${t.siteProblems} where ${thisOne(c, p)} and ${t.siteProblems.acceptedAt} = ${at} and ${t.siteProblems.place} = ${p.place} and ${t.siteProblems.severity} = ${p.severity})` }),
     ], { refusal: changedSince(), notes: task ? { [task.id]: wasUs ? 'You said this was you.' : `Left as it is: ${note}` } : {} });
   })
   .post('/:id/reopen', async (c) => {

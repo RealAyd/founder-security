@@ -135,6 +135,24 @@ export async function fits(page: Page) {
   expect(out, `too wide at ${page.viewportSize()?.width}px on ${page.url()}`).toEqual([]);
 }
 
+/** Both of those, on a computer, a phone and the narrowest phone there is. */
+export async function everySize(page: Page) {
+  await accessible(page); await fits(page);
+  await page.setViewportSize(PHONE); await accessible(page); await fits(page);
+  await page.setViewportSize({ width: 320, height: 640 }); await fits(page);
+  await page.setViewportSize({ width: 1360, height: 900 });
+}
+
+/* ---------- The pretend internet ---------- */
+
+const OUTSIDE = 'http://127.0.0.1:4182';
+/** What an owner does at the company that looks after their domain. */
+export const addRecord = (context: BrowserContext, domain: string, value: string) => context.request.post(`${OUTSIDE}/add`, { data: { name: `TXT _founder-security.${domain}`, value } });
+/** Other tests put codes of their own on example.com, so somebody whose code isn't there may be told that another one is. */
+export const NOT_THERE = /your code isn’t there yet|We found a code, but it isn’t this one/;
+/** Changes a website, or takes part of it away. Only for a website that no other test looks at. */
+export const changeOutside = (context: BrowserContext, changes: { names?: Record<string, string[] | null>; pages?: Record<string, object | null> }) => context.request.post(`${OUTSIDE}/set`, { data: changes });
+
 export const press = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' }).click();
 /** The short message that appears after something is done. */
 export const said = (page: Page, words: string) => expect(page.locator('.said').getByText(words)).toBeVisible();

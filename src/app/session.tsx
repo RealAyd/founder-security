@@ -5,7 +5,7 @@ import { dayOf } from '../shared/dates.ts';
 import type { Role, StaffRole, Workspace } from '../shared/model.ts';
 import type { KeyState } from '../shared/overview.ts';
 import type { PlanId } from '../shared/plans.ts';
-import { api, ApiError, get, type Method, post } from './api.ts';
+import { api, ApiError, get, type Method, type Options, post } from './api.ts';
 
 export type Me = {
   user: { id: string; email: string; name: string; passkeyOnly: boolean; passkeys: number };
@@ -60,7 +60,7 @@ type Inside = {
   /** What this person may do. The server decides; this only keeps buttons that would be refused off the screen. */
   can: { own: boolean; manage: boolean; read: boolean };
   /** Makes a change and puts the fresh workspace that comes back straight onto the screen. Gives back the new record's id. */
-  change: (method: Method, path: string, body?: unknown) => Promise<string>;
+  change: (method: Method, path: string, body?: unknown, options?: Options) => Promise<string>;
   switchTo: (id: string) => void;
 };
 const InsideContext = createContext<Inside | null>(null);
@@ -75,8 +75,8 @@ export function InsideProvider({ ws, me, switchTo, children }: { ws: Workspace; 
   const client = useQueryClient();
   const bid = ws.business.id;
   const role = ws.me.role;
-  const change = useCallback(async (method: Method, path: string, body?: unknown) => {
-    const { id, workspace } = await api<{ id: string | null; workspace: Workspace }>(method, `/b/${bid}${path}`, body);
+  const change = useCallback(async (method: Method, path: string, body?: unknown, options?: Options) => {
+    const { id, workspace } = await api<{ id: string | null; workspace: Workspace }>(method, `/b/${bid}${path}`, body, options);
     client.setQueryData(['workspace', bid], workspace);
     return id ?? '';
   }, [bid, client]);

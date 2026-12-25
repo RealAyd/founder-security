@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { mainCheck } from '../../src/shared/assessment/checks.ts';
+import { addDays } from '../../src/shared/dates.ts';
 import { answerIntent, assistantView, INTENTS, readReply } from '../../src/shared/assistant.ts';
 import { buildReport, checkReport, REGISTER_COLUMNS, registerRows, REPORTS, toCsv, type ReportId } from '../../src/shared/reports.ts';
 import { findSecrets } from '../../src/shared/secret-guard.ts';
@@ -26,6 +27,16 @@ describe('reports', () => {
   });
   it('never claims an attack was prevented', () => {
     for (const id of ids) expect(JSON.stringify(buildReport(id, sampleWorkspace(), today)).toLowerCase()).not.toMatch(/attacks? (prevented|blocked|stopped)|fully protected|completely secure|100%/);
+  });
+  it('counts what was seen on a website in a month, and says so only while we still know', () => {
+    const ws = emptyWorkspace();
+    ws.websites = [{ id: 'web_1', host: 'example.com', domain: 'example.com', borrowed: false, code: '', proof: null, provedAt: null, steps: {}, found: [], addresses: [], facts: {}, watch: true, createdAt: `${addDays(today, -40)}T09:00:00.000Z` }];
+    const problem = (n: number, seen: string, gone: string | null) => ({ id: `prb_${n}`, websiteId: 'web_1', rule: 'no-spf' as const, key: String(n), severity: 'medium' as const, place: '', more: [], firstSeenAt: `${seen}T09:00:00.000Z`, lastSeenAt: `${seen}T09:00:00.000Z`, fixedAt: gone && `${gone}T09:00:00.000Z`, acceptedAt: null, acceptedBy: '', acceptedNote: '' });
+    ws.problems = [problem(1, today, null), problem(2, today, today), problem(3, addDays(today, -40), today)];
+    const sites = (month: string) => buildReport('progress', ws, today, month).sections.find((s) => s.title === 'Your websites');
+    expect(sites(today.slice(0, 7))?.blocks[0]).toMatchObject({ rows: [['example.com', '2', '2', '1']] });
+    expect(sites('2020-01')).toBeUndefined();
+    expect(JSON.stringify(buildReport('progress', ws, today))).not.toContain('We do not monitor your systems');
   });
   it('stops a name from running as a formula in a spreadsheet', () => {
     const ws = sampleWorkspace();

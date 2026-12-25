@@ -5,12 +5,13 @@ import type { Check } from './assessment/checks.ts';
 import type { Context } from './assessment/types.ts';
 import { CATEGORIES } from './catalogue/categories.ts';
 import { serviceById } from './catalogue/services.ts';
-import { dayOf, formatDay, formatMonth, listOf, plural } from './dates.ts';
+import { addDays, dayOf, formatDay, formatMonth, listOf, plural } from './dates.ts';
 import {
   ACCESS_LEVELS, CRITICALITY, DECISIONS, FINDING_STATUS, PERSON_KINDS, RECOVERY, SEVERITIES, STORAGE, TWO_STEP, VERIFICATION, type Asset, type Workspace,
 } from './model.ts';
 import { READINESS, RECOVERY_AREAS, readiness, scenarioStates } from './recovery.ts';
 import { ASSET_STATE, areaStates, assetState, holder, isOpen, known, openTasks } from './tasks.ts';
+import { needsDoing } from './watch/types.ts';
 
 /** A report is plain data, so the screen, the PDF and the printed page always say the same thing. */
 export type Block =
@@ -186,12 +187,19 @@ export function buildReport(id: ReportId, ws: Workspace, today = dayOf(), month 
         ...ws.offboardings.filter((o) => inMonth(o.completedAt)).map((o) => `${ws.people.find((p) => p.id === o.personId)?.name ?? 'Someone'} finished offboarding.`),
       ];
       const list = (items: string[], empty: string): Block => (items.length ? { type: 'list', items } : { type: 'text', text: empty });
+      // What was put right is only kept for 90 days, so an older month couldn't be counted fairly.
+      const watched = `${month}-01` >= addDays(today, -90) ? ws.websites.filter((w) => w.createdAt.slice(0, 7) <= month) : [];
+      const sites = watched.map((w) => {
+        const mine = ws.problems.filter((p) => p.websiteId === w.id);
+        return [w.host, ...[mine.filter((p) => inMonth(p.firstSeenAt)), mine.filter((p) => inMonth(p.fixedAt)), mine.filter(needsDoing)].map((l) => String(l.length))];
+      });
       return {
         ...head, subject: `${ws.business.name}, ${formatMonth(month)}`,
         summary: `${plural(done.length, 'task')} completed, ${plural(open.length, 'task')} still open.`,
         sections: [
           { title: 'What changed', blocks: [list(changed, 'Nothing changed in the register this month.')] },
           { title: 'What was put right', blocks: [list(names(done), 'No tasks were completed this month.')] },
+          ...(sites.length ? [{ title: 'Your websites', intro: 'What we saw from outside. Only the things we look for, on the days we looked.', blocks: [table([['Website', 40], ['Found this month', 20], ['Gone this month', 20], ['Still to put right', 20]], sites, '')] }] : []),
           { title: 'New this month', blocks: [list(names(fresh), 'No new tasks appeared this month.')] },
           { title: 'Still unresolved from before', blocks: [list(names(older), 'Nothing is carried over from earlier months.')] },
           ...(dismissed.length ? [{ title: 'Set aside as not needed', blocks: [list(dismissed.map((t) => `${t.title}${t.closedNote ? `: ${t.closedNote}` : ''}`), '')] }] : []),
@@ -200,7 +208,7 @@ export function buildReport(id: ReportId, ws: Workspace, today = dayOf(), month 
           { title: 'What could not be assessed', blocks: [{ type: 'list', items: [
             ws.requests.some((r) => r.kind === 'review' && r.status === 'delivered') ? 'Anything outside the agreed scope of your application review.' : 'Whether your application is secure. That needs a technical review.',
             ...(unanswered ? [`${plural(unanswered, 'recovery question')} you have not answered yet.`] : []),
-            'Whether anyone has tried to break in. We do not monitor your systems, so we cannot tell you that.',
+            `Whether anyone has tried to break in. ${ws.websites.length ? 'We only look at your websites from outside, so we cannot see who else has been there.' : 'We do not monitor your systems, so we cannot tell you that.'}`,
           ] }] },
         ],
       };

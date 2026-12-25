@@ -13,8 +13,8 @@ export const asProblem = (error: unknown): ApiError => {
 };
 
 export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
-type Options = {
-  /** Sign-in codes, passkeys and invitations look like secrets because they are. Only those calls may carry one. */
+export type Options = {
+  /** Sign-in codes, passkeys, invitations and the word behind somebody's website code look like secrets because they are. Only those calls may carry one. */
   mayContainCodes?: boolean;
 };
 

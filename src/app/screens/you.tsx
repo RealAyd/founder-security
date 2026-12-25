@@ -8,13 +8,14 @@ import { email, personName } from '../../shared/model.ts';
 import { StatusLabel } from '../../ui/icons.tsx';
 import { saveFile } from '../../ui/save-file.ts';
 import { api, get, post } from '../api.ts';
-import { ActButton, Button, Toggle } from '../parts/act.tsx';
+import { ActButton, Button } from '../parts/act.tsx';
 import { CodeForm } from '../parts/code.tsx';
 import { AskFirst } from '../parts/dialog.tsx';
 import { FormBox, TextField, useForm } from '../parts/form.tsx';
 import { Facts, Loading, Page, Sect } from '../parts/page.tsx';
 import { DialogButton, When } from '../parts/records.tsx';
 import { SettingsTabs } from '../parts/tabs.tsx';
+import { EmailsToggle } from '../parts/websites.tsx';
 import { addPasskey, passkeysWork } from '../passkeys.ts';
 import { type Me, useInside, useMe } from '../session.tsx';
 
@@ -29,16 +30,13 @@ const HOW = { code: 'with an emailed code', passkey: 'with a passkey', recovery:
 /** Everything here is about you, so it's the same whichever business is open. */
 export function You() {
   const { ws, me, can } = useInside();
-  const client = useQueryClient();
-  const mine = me.businesses.find((b) => b.id === ws.business.id);
   const onlyOwner = can.own && ws.members.filter((m) => m.role === 'owner').length === 1;
   return (
     <Page title="You and signing in" tabs={<SettingsTabs />}>
       <SignInSettings />
       {can.manage && (
         <Sect title="Emails" id="emails" note="We never say in an email what a problem is, or which account it’s about.">
-          <Toggle on={mine?.emailReminders ?? false} label="Remind me about dates and open tasks" hint="Renewals, reviews and people’s last days when they come up, and a short count of what’s open on Mondays." done="Saved"
-            save={async (emailReminders) => { await api('PATCH', `/b/${ws.business.id}/preferences`, { emailReminders }); await client.invalidateQueries({ queryKey: ['me'] }); }} />
+          <EmailsToggle />
           <p className="quiet">We’ll always email you about your own sign-in, and when somebody gives you something to do.</p>
         </Sect>
       )}

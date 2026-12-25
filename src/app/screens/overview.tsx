@@ -4,11 +4,13 @@ import { AREAS, STATUS } from '../../shared/assessment/types.ts';
 import { formatDay, plural, relativeDay } from '../../shared/dates.ts';
 import { approvalTitle } from '../../shared/model.ts';
 import { comingUp, rackKeys, rackSummary, waitingForYou } from '../../shared/overview.ts';
+import { PLANS } from '../../shared/plans.ts';
 import { areaStates, openTasks, unknowns } from '../../shared/tasks.ts';
 import { StatusLabel } from '../../ui/icons.tsx';
 import { Rack } from '../../ui/rack.tsx';
 import { Empty, Go, Sect, usePageHead } from '../parts/page.tsx';
 import { TaskLines } from '../parts/task.tsx';
+import { WebsiteLines } from '../parts/websites.tsx';
 import { passkeysWork } from '../passkeys.ts';
 import { keysSeen, useInside } from '../session.tsx';
 
@@ -62,6 +64,12 @@ export function Overview() {
             <Empty title="Add what your business runs on" action={can.manage && <Go to="/app/accounts/add">Choose your services</Go>}>Tick the services you use and answer four quick questions about each. Your action plan writes itself from there.</Empty>
           )}
         </Sect>
+
+        {(ws.websites.length > 0 || can.manage) && (
+          <Sect title={ws.websites.length > 1 ? 'Your websites' : 'Your website'} note={ws.websites.length > 0 && 'What a stranger would find.'} action={ws.websites.length > 0 && can.manage && ws.websites.length < PLANS[ws.business.plan].websites && <Go look="plain" small to="/app/websites">Add another</Go>}>
+            {ws.websites.length ? <WebsiteLines /> : <Empty title="Could somebody break into it?" action={<Go to="/app/websites">Check your website</Go>}>Type its address and we’ll look at it from outside, the way a stranger would. Then we’ll look again every day, and tell you when something changes.</Empty>}
+          </Sect>
+        )}
 
         <Sect title="Six areas" note="Worked out from what you’ve recorded. Nobody has tested your application unless it says so.">
           <table className="cells">

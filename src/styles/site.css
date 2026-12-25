@@ -275,10 +275,7 @@ progress::-moz-progress-bar { background: var(--blue); }
 .site-top .address { max-width: 46rem; }
 .site-top .wrap { padding-bottom: clamp(2.2rem, 1.6rem + 2vw, 3.6rem); }
 .site-top .note { display: grid; gap: 0.3rem; justify-items: start; }
-.terrace { display: grid; grid-template: auto auto / 2fr 5fr; gap: 1rem 2.4rem; width: 100%; margin-top: 1.4rem; }
-.terrace section { display: grid; grid-row: span 2; grid-template-rows: subgrid; }
-.terrace h2 { align-self: end; font: 650 1rem/1.35 var(--sans); letter-spacing: 0; color: var(--soft); }
-@media (max-width: 52rem) { .terrace { display: grid; grid-template: none / minmax(0, 1fr); gap: 1.8rem; } .terrace section { grid-row: auto; grid-template-rows: none; gap: 1rem; } }
+.site-top .terrace { margin-top: 1.4rem; }
 
 .site-ask { background: var(--board); color: #fff; }
 .site-ask .wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 2rem 5rem; align-items: center; padding-block: clamp(3rem, 2rem + 3.6vw, 5.2rem); }

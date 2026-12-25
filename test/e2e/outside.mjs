@@ -3,7 +3,8 @@ import { answer, pretendInternet, toResponse } from '../internet.ts';
 
 /**
  * Serves the pretend internet to the app under test, so nothing in the browser tests ever touches a real website.
- * The whole address being asked for arrives as the path. A test adds a record of its own by posting to /add.
+ * The whole address being asked for arrives as the path. A test adds a record of its own by posting to /add, and
+ * changes a website that only it uses by posting to /set. Nothing in place of a page or a record takes it away.
  */
 export function pretendOutside(port) {
   const internet = pretendInternet();
@@ -14,6 +15,11 @@ export function pretendOutside(port) {
     if (req.url === '/add') {
       const { name, value } = JSON.parse(body);
       (internet.names[name] ??= []).push(value);
+      return res.end();
+    }
+    if (req.url === '/set') {
+      const changes = JSON.parse(body);
+      for (const kind of ['names', 'pages']) for (const [at, value] of Object.entries(changes[kind] ?? {})) { if (value) internet[kind][at] = value; else delete internet[kind][at]; }
       return res.end();
     }
     const reply = toResponse(answer(internet, { url: new URL(decodeURIComponent(req.url.slice(1))), method: req.method, headers: new Headers(req.headers), body }, []), req.method);

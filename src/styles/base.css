@@ -145,6 +145,7 @@ hr { border: 0; border-top: 1px solid var(--line); }
 .ticks li { padding-left: 1.9rem; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%231a6841' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8.5l3.5 3.5L13 4.5'/%3E%3C/svg%3E") no-repeat 0 0.3em / 1.15rem; }
 .pairs > div { display: grid; grid-template-columns: minmax(0, 13rem) minmax(0, 1fr); gap: 0.2rem 2rem; padding-block: 0.8rem; border-top: 1px solid var(--line); }
 .pairs > div:last-child { border-bottom: 1px solid var(--line); }
+.folds .pairs > div:last-child { border-bottom: 0; }
 @media (max-width: 40rem) { .pairs > div { grid-template-columns: minmax(0, 1fr); } }
 .steps { display: grid; gap: 1.1rem; padding-left: 1.6rem; }
 .steps li::marker { font-weight: 700; }
@@ -190,6 +191,10 @@ hr { border: 0; border-top: 1px solid var(--line); }
 
 /* ---------- The doors ---------- */
 /* Everything a website check looks at is a front door, on one unbroken doorstep. */
+.terrace { width: 100%; container: terrace / inline-size; }
+.terrace-rows { display: grid; grid-template: auto auto / 2fr 5fr; gap: 1rem 2.4rem; }
+.terrace section { display: grid; grid-row: span 2; grid-template-rows: subgrid; }
+.terrace h2 { align-self: end; font: 650 1rem/1.35 var(--sans); letter-spacing: 0; color: var(--soft); }
 .doors { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); list-style: none; }
 .door { display: grid; grid-template-rows: auto 1fr; min-width: 0; text-align: center; }
 .door-step { display: grid; justify-items: center; border-bottom: 0.35rem solid var(--rail); }
@@ -215,7 +220,9 @@ hr { border: 0; border-top: 1px solid var(--line); }
 .door[data-door='unknown'] .door-panel { stroke: #8597a8; }
 .door-words { display: grid; gap: 0.3rem; align-content: start; justify-items: center; padding: 0.75rem 0.4rem 0; font-size: 0.95rem; line-height: 1.35; }
 .door-words strong { font-size: 1rem; }
-.door-words .status { gap: 0.35rem; font-size: 0.925rem; }
+/* Runs on like a sentence, so the shape stays beside the first word when there isn't room for one line. */
+.door-words .status { display: inline-block; font-size: 0.925rem; }
+.door-words .status svg { display: inline; margin-right: 0.35rem; vertical-align: -0.12em; }
 .door-words > span:not(.status) { color: var(--soft); }
 @media (prefers-reduced-motion: no-preference) {
   .door-leaf { transition: transform 0.8s cubic-bezier(0.3, 0.75, 0.3, 1); }
@@ -224,7 +231,9 @@ hr { border: 0; border-top: 1px solid var(--line); }
   @keyframes try { 0%, 55%, 100% { transform: rotateY(0deg); } 25% { transform: rotateY(5deg); } }
   @keyframes turn { 0%, 55%, 100% { translate: 0 0; } 25% { translate: -0.6px 1.2px; } }
 }
-@media (max-width: 52rem) {
+@container terrace (max-width: 48rem) {
+  .terrace-rows { grid-template: none / minmax(0, 1fr); gap: 1.8rem; }
+  .terrace section { grid-row: auto; grid-template-rows: none; gap: 1rem; }
   .doors { grid-auto-flow: row; gap: 0.9rem; }
   .door { grid-template: none / 3.4rem minmax(0, 1fr); gap: 0 1rem; align-items: center; text-align: left; }
   .door-frame { width: 2.5rem; height: 4.5rem; border-width: 0.28rem 0.28rem 0; perspective: 9rem; }

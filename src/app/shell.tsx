@@ -52,7 +52,7 @@ function Frame({ children }: { children: ReactNode }) {
   const open = openTasks(ws);
   const pages: NavItem[][] = can.read ? [
     [['/app', 'Overview'], ['/app/plan', 'Action plan', open.filter((t) => t.priority >= URGENT).length, 'to do soon'], ['/app/approvals', 'Approvals', waitingForYou(ws).count, 'waiting for you']],
-    [['/app/accounts', 'Accounts and services'], ['/app/protection', 'Account protection'], ['/app/credentials', 'Credentials'], ['/app/people', 'People and access'], ['/app/recovery', 'Recovery']],
+    [['/app/websites', 'Websites'], ['/app/accounts', 'Accounts and services'], ['/app/protection', 'Account protection'], ['/app/credentials', 'Credentials'], ['/app/people', 'People and access'], ['/app/recovery', 'Recovery']],
     [['/app/help', 'Professional help'], ['/app/reports', 'Reports'], ['/app/assistant', 'Assistant']],
   ] : [[['/app/plan', 'Your tasks', open.length, 'to do']]];
   return (

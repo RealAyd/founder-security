@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { addDays, dayOf } from '../../src/shared/dates.ts';
-import { as, expect, founder, joins, passkeyDevice, press, REVIEWER, said, SAVED, signIn, someone, test } from './helpers.ts';
+import { STEP_IDS } from '../../src/shared/watch/types.ts';
+import { addRecord, as, expect, founder, joins, passkeyDevice, press, REVIEWER, said, SAVED, signIn, someone, test } from './helpers.ts';
 
 /** Staff get in the only way there is: a name, a passkey, and emailed codes switched off. */
 async function enterStaffConsole(page: Page) {
@@ -61,6 +62,10 @@ test('people and a business for the other tests to use', async ({ page, context,
   await f.inside('POST', '/backups', { what: 'Bookings database', assetId: database, where: 'Supabase daily backups', lastBackupOn: addDays(today, -1), lastRestoreOn: null, everyDays: 180 });
   await f.inside('POST', '/contacts', { name: 'Kit Marsh', purpose: 'First call, for anything', reach: '+44 7700 900123' });
   await f.inside('POST', '/requests', { kind: 'review', projectId: project, scopes: ['signin', 'permissions'], details: 'We want to know that one guest can’t see another guest’s booking.', timing: 'Before March' });
+  const website = await make('/websites', { address: 'example.com' });
+  await addRecord(mine, 'example.com', `founder-security=${(await f.workspace()).websites[0]!.code}`);
+  await f.inside('POST', `/websites/${website}/proof`);
+  for (const step of STEP_IDS.slice(1)) await f.inside('POST', `/websites/${website}/check`, { step });
   await f.inside('POST', '/support-access', { days: 1, reason: 'Can you check the ownership list with me?' });
 
   // Somebody invited only to help, who sees nothing but what they're given.

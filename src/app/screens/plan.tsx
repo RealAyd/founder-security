@@ -33,6 +33,7 @@ function wayOn(t: Task): { to: string; label: string } | null {
     case 'credential': return { to: `/app/credentials/${id}`, label: 'Open its steps' };
     case 'finding': return { to: `/app/help/findings/${id}`, label: 'Read the finding' };
     case 'request': return { to: `/app/help/${id}`, label: 'Read the quote' };
+    case 'problem': return t.link ? { to: t.link, label: 'Look again, or leave it as it is' } : null;
     default: return null;
   }
 }
@@ -64,7 +65,7 @@ export function Plan() {
 
   return (
     <Page title={can.read ? 'Action plan' : 'Your tasks'} tabs={<PlanTabs />}
-      intro={<p>{all.length ? `${plural(all.length, 'thing')} to do. ${can.read ? 'The order is ours, worked out from what you’ve recorded and how much is at stake.' : `${ws.business.name} has asked you to help with these.`}` : 'Nothing to do right now.'}</p>}
+      intro={<p>{all.length ? `${plural(all.length, 'thing')} to do. ${can.read ? `The order is ours, worked out from what you’ve recorded${ws.websites.length ? `, what we saw on your website${ws.websites.length > 1 ? 's' : ''}` : ''} and how much is at stake.` : `${ws.business.name} has asked you to help with these.`}` : 'Nothing to do right now.'}</p>}
       actions={can.read && <>{can.manage && <DialogButton look="main" label="Add your own task" title="Add a task">{(close) => <TaskForm close={close} />}</DialogButton>}{all.length > 0 && <Go look="plain" to="/app/reports/action-plan">Download the plan</Go>}</>}>
       {missing && <p className="note">That task is finished, or it no longer applies. <Link to="/app/plan/finished">See finished tasks</Link></p>}
       {can.read && all.length > 6 && (
@@ -133,7 +134,7 @@ function TaskActions({ task: t, elsewhere }: { task: Task; elsewhere: boolean })
       {t.kind === 'manual' && <DialogButton look="link" label="Edit" title="Edit this task">{(close) => <TaskForm task={t} close={close} />}</DialogButton>}
       {t.kind === 'manual'
         ? <AskFirst label="Delete" title="Delete this task?" confirm="Delete task" done="Task deleted" work={() => change('DELETE', `/tasks/${t.id}`)}><p>{t.title}</p></AskFirst>
-        : t.status === 'open' && <DialogButton look="link" label="Not needed" title="Why isn’t this needed?">{(close) => <DismissForm task={t} close={close} />}</DialogButton>}
+        : t.status === 'open' && !t.ruleKey?.startsWith('problem:') && <DialogButton look="link" label="Not needed" title="Why isn’t this needed?">{(close) => <DismissForm task={t} close={close} />}</DialogButton>}
     </div>
   );
 }

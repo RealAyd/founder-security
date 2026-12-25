@@ -1,6 +1,7 @@
-import { plural } from '../dates.ts';
+import { dayOf, daysBetween, plural } from '../dates.ts';
+import type { Asset } from '../model.ts';
 import { ruleOf } from './rules.ts';
-import { type Found, GROUPS, type GroupId, type HOW, type Problem, SEVERITY_ORDER, type StepId, type StepResult } from './types.ts';
+import { DEEPER_STEPS, type Found, GROUPS, type GroupId, type HOW, needsDoing, type Problem, SEVERITY_ORDER, type SiteProblem, type StepId, type StepResult, type Website } from './types.ts';
 
 export const worstFirst = <P extends Problem>(problems: readonly P[]): P[] => [...problems].sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]);
 export const ofStep = <P extends Problem>(problems: readonly P[], step: StepId): P[] => problems.filter((p) => ruleOf(p).step === step);
@@ -19,12 +20,14 @@ export function together(...lists: Found[][]): Found[] {
 /** The seven things we look at are drawn as doors. A shut one means we found nothing, which isn't the same as there being nothing. */
 export type DoorState = 'waiting' | 'trying' | 'shut' | 'ajar' | 'open' | 'unknown';
 export type DoorTone = 'good' | 'improve' | 'attention' | 'unverified' | 'not_asked';
-export function doorOf(outcome: StepResult['outcome'] | undefined, problems: readonly Problem[]): { state: DoorState; tone: DoorTone; words: string } {
+export function doorOf(outcome: StepResult['outcome'] | undefined, problems: readonly Problem[], left = 0): { state: DoorState; tone: DoorTone; words: string } {
   if (!outcome) return { state: 'waiting', tone: 'not_asked', words: 'Not looked at yet' };
   if (problems.length) {
     const open = problems.some((p) => SEVERITY_ORDER[p.severity] < 2);
     return { state: open ? 'open' : 'ajar', tone: open ? 'attention' : 'improve', words: `${plural(problems.length, 'thing')} found` };
   }
+  // Deciding to live with something doesn't shut the door.
+  if (left) return { state: 'ajar', tone: 'not_asked', words: `${plural(left, 'thing')} left as ${left === 1 ? 'it is' : 'they are'}` };
   if (outcome === 'couldnt') return { state: 'unknown', tone: 'unverified', words: 'We couldn’t look' };
   return outcome === 'done' ? { state: 'shut', tone: 'good', words: 'Nothing found' } : { state: 'shut', tone: 'unverified', words: 'Nothing found, but we couldn’t see all of it' };
 }
@@ -37,6 +40,21 @@ export function urgency(problems: readonly Problem[]): string {
   if (soon) return `Start with the ${soon === 1 ? 'one' : soon} marked high.`;
   return problems.length ? 'None of them is urgent.' : '';
 }
+
+/* ---------- A website somebody keeps in the app ---------- */
+
+/** One line for a list. Nothing found behind two doors out of seven isn't the same as nothing found. */
+export function inShort(w: Pick<Website, 'id' | 'proof' | 'steps'>, problems: readonly SiteProblem[]): { tone: DoorTone; words: string } {
+  const mine = problems.filter((p) => p.websiteId === w.id && needsDoing(p));
+  if (mine.length) return { tone: mine.some((p) => SEVERITY_ORDER[p.severity] < 2) ? 'attention' : 'improve', words: `${plural(mine.length, 'thing')} to put right` };
+  if (!lastLooked(w)) return { tone: 'not_asked', words: 'Not looked at yet' };
+  return w.proof && DEEPER_STEPS.every((s) => w.steps[s]) ? { tone: 'good', words: 'Nothing found' } : { tone: 'unverified', words: 'Nothing found so far' };
+}
+export const lastLooked = (w: Pick<Website, 'steps'>): string | null => Object.values(w.steps).map((s) => s.at).sort().at(-1) ?? null;
+/** Turned up in the last week, and not on the day we first looked. */
+export const isNew = (p: Pick<SiteProblem, 'firstSeenAt'>, w: Pick<Website, 'createdAt' | 'provedAt'>, today: string) => dayOf(p.firstSeenAt) > dayOf(w.provedAt ?? w.createdAt) && daysBetween(p.firstSeenAt, today) < 7;
+/** The same account in the register, if it's there. */
+export const inRegister = <A extends Pick<Asset, 'serviceId' | 'name'>>(f: Found, assets: readonly A[]): A | undefined => assets.find((a) => (f.id !== null && a.serviceId === f.id) || a.name.toLowerCase() === f.name.toLowerCase());
 
 /** True of every check, however well it goes. */
 export const LIMITS = [

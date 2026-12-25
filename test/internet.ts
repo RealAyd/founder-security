@@ -72,6 +72,7 @@ export function pretendInternet(): Internet {
       'A guarded.example.edu': ['203.0.114.43'],
       'A private.example.edu': ['203.0.114.44'],
       'A spa.example.edu': ['203.0.114.45'],
+      'A repairs.example.edu': ['203.0.114.46'],
     },
     pages: {
       /* ---------- The services we ask ---------- */
@@ -137,6 +138,9 @@ export function pretendInternet(): Internet {
       'expired.example.edu/': { status: 526, body: 'error code: 526' },
       'http://expired.example.edu/': html('<title>Fine without the lock</title>'),
       'guarded.example.edu/': html('<title>Just a moment...</title>', '', { status: 403, headers: { 'cf-mitigated': 'challenge' } }),
+      'repairs.example.edu/': html('<title>Repairs</title>', '<p>Hi</p>', { headers: FULL_PROTECTION }),
+      'http://repairs.example.edu/': moved('https://repairs.example.edu/'),
+      'repairs.example.edu/.env': { type: 'text/plain', body: 'DATABASE_URL=postgres://owner:hunter22@db.example.edu/live' },
       'private.example.edu/robots.txt': { type: 'text/plain', body: 'User-agent: *\nDisallow: /admin\n\nUser-agent: FounderSecurityCheck\nDisallow: /' },
       'private.example.edu/': html('<title>Leave us alone</title>'),
       ...Object.fromEntries(['', '.env', 'backup.sql', 'about'].map((p) => [`spa.example.edu/${p}`, html('<title>One page for everything</title>', '<a href="/about">About</a>', { headers: FULL_PROTECTION })])),

@@ -61,7 +61,7 @@ const bodies = (i: Ids): Record<string, unknown> => ({
   'POST /websites/:id/proof': {},
   'POST /websites/:id/check': { step: 'records' },
   'PATCH /websites/:id': { watch: false },
-  'POST /problems/:id/leave': { note: 'We know about this', place: '' },
+  'POST /problems/:id/leave': { note: 'We know about this', seen: 0 },
   'POST /problems/:id/reopen': {},
   'POST /assistant': { messages: [{ role: 'user', text: 'What do they have?' }] },
 });

@@ -20,6 +20,11 @@ export type StepId = keyof typeof STEPS;
 export const STEP_IDS = Object.keys(STEPS) as StepId[];
 export const PUBLIC_STEPS = STEP_IDS.filter((s) => !STEPS[s].proof);
 export const DEEPER_STEPS = STEP_IDS.filter((s) => STEPS[s].proof);
+/** Side by side where they don't need each other. Reading the code has to come before asking the database it leads to. */
+const LANES: StepId[][] = [['records'], ['front'], ['doors', 'scripts', 'data', 'links'], ['addresses']];
+export const lanesOf = (steps: readonly StepId[]): StepId[][] => LANES.map((lane) => lane.filter((s) => steps.includes(s))).filter((lane) => lane.length > 0);
+/** What has to be looked at to see whether something's been put right. */
+export const toSeeAgain = (step: StepId): StepId[] => (step === 'data' ? ['scripts', 'data'] : [step]);
 
 export const GROUPS = {
   open: { label: 'Open doors', meaning: 'Ways in, or things a stranger can already see.' },

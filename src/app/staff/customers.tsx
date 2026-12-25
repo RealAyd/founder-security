@@ -5,6 +5,9 @@ import { dayOf, formatDay, plural, pounds } from '../../shared/dates.ts';
 import { REQUEST_KINDS, type Role, ROLES, type ServiceRequest, type Workspace } from '../../shared/model.ts';
 import { OFFERS, type PlanId } from '../../shared/plans.ts';
 import { buildReport, type ReportId, REPORTS } from '../../shared/reports.ts';
+import { websiteReport } from '../../shared/watch/report.ts';
+import { lastLooked } from '../../shared/watch/results.ts';
+import { needsDoing } from '../../shared/watch/types.ts';
 import { ReportView } from '../../ui/report.tsx';
 import { asProblem, get } from '../api.ts';
 import { Button } from '../parts/act.tsx';
@@ -82,7 +85,7 @@ const SHOWN = ['ownership', 'action-plan', 'recovery', 'handover', 'progress'] a
 /** With the customer's permission. Each look is written in their record, so this loads once, when somebody asks for it, and never by itself. */
 export function Records() {
   const { id = '' } = useParams();
-  const [which, setWhich] = useState<ReportId>('ownership');
+  const [which, setWhich] = useState<ReportId | 'websites'>('ownership');
   const { data, error, refetch } = useQuery({
     queryKey: ['records', id], queryFn: () => get<{ workspace: Workspace; until: string }>(`/staff/customers/${id}/workspace`),
     staleTime: Infinity, gcTime: 0, retry: false, refetchOnMount: false, refetchOnWindowFocus: false, refetchOnReconnect: false,
@@ -95,8 +98,10 @@ export function Records() {
   return (
     <Page title={ws.business.name} own back={back}>
       <p className="note is-warning"><strong>You’re reading this with the customer’s permission, until <When at={until} />.</strong> You can’t change anything. Don’t copy it anywhere, and close it when you’ve finished.</p>
-      <div className="field"><label htmlFor="which">Show</label><select id="which" className="select" value={which} onChange={(e) => setWhich(e.target.value as ReportId)}>{SHOWN.map((r) => <option key={r} value={r}>{REPORTS[r].title}</option>)}</select></div>
-      <ReportView report={buildReport(which, ws, today, today.slice(0, 7))} headingLevel="h2" />
+      <div className="field"><label htmlFor="which">Show</label><select id="which" className="select" value={which} onChange={(e) => setWhich(e.target.value as typeof which)}>{SHOWN.map((r) => <option key={r} value={r}>{REPORTS[r].title}</option>)}{ws.websites.length > 0 && <option value="websites">What we found on their websites</option>}</select></div>
+      {which === 'websites'
+        ? ws.websites.map((w) => <ReportView key={w.id} report={websiteReport({ ...w, problems: ws.problems.filter((p) => p.websiteId === w.id && needsDoing(p)) }, dayOf(lastLooked(w) ?? w.createdAt))} headingLevel="h2" />)
+        : <ReportView report={buildReport(which, ws, today, today.slice(0, 7))} headingLevel="h2" />}
     </Page>
   );
 }

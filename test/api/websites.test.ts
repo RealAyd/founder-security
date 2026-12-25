@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Workspace } from '../../src/shared/model.ts';
-import { newVisitor } from '../../src/shared/watch/inputs.ts';
+import { newVisitor, seenAs } from '../../src/shared/watch/inputs.ts';
 import { STEP_IDS, type SiteProblem, type StepId } from '../../src/shared/watch/types.ts';
-import { answer, type Asked, FAKE, type Internet, pretendInternet, toResponse } from '../internet.ts';
+import { answer, type Asked, FAKE, type Internet, type Page, pretendInternet, toResponse } from '../internet.ts';
 import { Browser, type Founder, founder, join, must, rows } from './world.ts';
 
 let internet: Internet;
@@ -174,9 +174,10 @@ describe('leaving something as it is', () => {
     const who = await founder();
     const { id, ws } = await everything(who);
     const p = byRule(ws, 'open-file', '/.env')!;
-    const leave = (note: string, place = p.place) => who.browser.post(`${who.at}/problems/${p.id}/leave`, { note, place });
+    const leave = (note: string, seen = seenAs(p)) => who.browser.post(`${who.at}/problems/${p.id}/leave`, { note, seen });
     expect(await leave('')).toMatchObject({ status: 422, data: { error: { fields: { note: expect.any(String) } } } });
-    expect((await leave('It’s a made-up file', 'somewhere else')).status).toBe(409);
+    expect((await leave('It’s a made-up file', seenAs({ ...p, place: 'somewhere else' }))).status).toBe(409);
+    expect((await leave('It’s a made-up file', seenAs({ ...p, severity: 'low' }))).status).toBe(409);
     const left = (await must(leave('It’s a made-up file'))).data.workspace as Workspace;
     expect(byRule(left, 'open-file', '/.env')).toMatchObject({ fixedAt: null, acceptedAt: expect.any(String), acceptedNote: 'It’s a made-up file' });
     expect(left.tasks.find((t) => t.ruleKey === `problem:${p.id}`)).toMatchObject({ status: 'done', closedNote: 'Left as it is: It’s a made-up file' });
@@ -187,13 +188,22 @@ describe('leaving something as it is', () => {
     expect(byRule(back, 'open-file', '/.env')).toMatchObject({ acceptedAt: null, acceptedNote: '' });
     expect(back.tasks.some((t) => t.ruleKey === `problem:${p.id}` && t.status === 'open')).toBe(true);
   });
+  it('works for something in a file that’s named after a long random code, which looks like a key', async () => {
+    const who = await founder();
+    const home = internet.pages['example.com/'] as Page;
+    internet.pages['example.com/'] = { ...home, body: home.body!.replaceAll('index-abc123.js', 'index-DfK3x9A8sLk2.js') };
+    internet.pages['example.com/assets/index-DfK3x9A8sLk2.js'] = internet.pages['example.com/assets/index-abc123.js']!;
+    const { ws } = await everything(who);
+    const p = ws.problems.find((x) => x.place.includes('DfK3x9A8sLk2'))!;
+    await must(who.browser.post(`${who.at}/problems/${p.id}/leave`, { note: 'That key is meant to be public', seen: seenAs(p) }));
+  });
   it('remembers a change they made themselves, and still notices the next one', async () => {
     const who = await founder();
     const { id } = await add(who);
     internet.names['NS example.com'] = ['ns1.new-company.example.'];
     const moved = byRule(await check(who, id, 'records'), 'nameservers-changed')!;
     expect(moved).toMatchObject({ severity: 'high', place: expect.stringContaining('new-company') });
-    const ws = (await must(who.browser.post(`${who.at}/problems/${moved.id}/leave`, { place: moved.place }))).data.workspace as Workspace;
+    const ws = (await must(who.browser.post(`${who.at}/problems/${moved.id}/leave`, { seen: seenAs(moved) }))).data.workspace as Workspace;
     expect(byRule(ws, 'nameservers-changed')).toMatchObject({ fixedAt: expect.any(String), acceptedAt: expect.any(String) });
     expect(open(await check(who, id, 'records')).some((p) => p.rule === 'nameservers-changed')).toBe(false);
     internet.names['NS example.com'] = ['ns1.somebody-else.example.'];
@@ -206,7 +216,7 @@ describe('leaving something as it is', () => {
     for (const key of ['example.org/', 'www.example.org/']) internet.pages[key] = { status: 302, headers: { location: 'https://casino.example.net/' } };
     const away = byRule(await check(who, id, 'front'), 'sent-away')!;
     expect(away).toMatchObject({ severity: 'critical', place: 'casino.example.net' });
-    await must(who.browser.post(`${who.at}/problems/${away.id}/leave`, { place: away.place }));
+    await must(who.browser.post(`${who.at}/problems/${away.id}/leave`, { seen: seenAs(away) }));
     expect(byRule(await check(who, id, 'front'), 'sent-away')!.fixedAt).not.toBeNull();
   });
 });

@@ -4,7 +4,9 @@ import { findSecrets } from '../../src/shared/secret-guard.ts';
 import { isPublicName, plainHost, readAddress } from '../../src/shared/watch/address.ts';
 import { askForTag, metaTag, recordValue } from '../../src/shared/watch/proof.ts';
 import { ASKS_WHO, isRule, PROTECTIONS, RULE_IDS, RULES, wordsFor } from '../../src/shared/watch/rules.ts';
-import { DEEPER_STEPS, GROUPS, type Problem, PUBLIC_STEPS, STEP_IDS, STEPS } from '../../src/shared/watch/types.ts';
+import { seenAs } from '../../src/shared/watch/inputs.ts';
+import { inRegister, inShort, isNew } from '../../src/shared/watch/results.ts';
+import { DEEPER_STEPS, GROUPS, lanesOf, type Problem, PUBLIC_STEPS, type SiteProblem, STEP_IDS, STEPS, toSeeAgain, type Website } from '../../src/shared/watch/types.ts';
 
 describe('reading a web address', () => {
   it('takes what people type or paste', () => {
@@ -83,4 +85,46 @@ describe('what needs proof', () => {
 
 it('points at services that are in our list', () => {
   for (const id of ['cloudflare', 'namecheap', 'google-workspace', 'stripe', 'supabase', 'resend']) expect(serviceById(id), id).toBeTruthy();
+});
+
+describe('what to look at, and in which order', () => {
+  it('reads the code before it asks the database the code leads to', () => {
+    expect(lanesOf(STEP_IDS).flat().sort()).toEqual([...STEP_IDS].sort());
+    expect(lanesOf(['data', 'records', 'scripts'])).toEqual([['records'], ['scripts', 'data']]);
+    expect(toSeeAgain('data')).toEqual(['scripts', 'data']);
+    expect(toSeeAgain('doors')).toEqual(['doors']);
+  });
+});
+
+describe('a website in a list', () => {
+  const site = (patch: Partial<Website> = {}): Website => ({ id: 'web_1', host: 'example.com', domain: 'example.com', borrowed: false, code: '', proof: null, provedAt: null, steps: {}, found: [], addresses: [], facts: {}, watch: true, createdAt: '2026-06-01T09:00:00.000Z', ...patch });
+  const done = (steps: readonly (typeof STEP_IDS)[number][]) => Object.fromEntries(steps.map((s) => [s, { at: '2026-06-01T09:00:00.000Z', outcome: 'done' as const, notes: [] }]));
+  const problem = (patch: Partial<SiteProblem> = {}): SiteProblem => ({ id: 'prb_1', websiteId: 'web_1', rule: 'no-spf', key: '', severity: 'medium', place: '', more: [], firstSeenAt: '2026-06-01T09:00:00.000Z', lastSeenAt: '2026-06-01T09:00:00.000Z', fixedAt: null, acceptedAt: null, acceptedBy: '', acceptedNote: '', ...patch });
+  it('only says it found nothing once every door has been tried', () => {
+    expect(inShort(site(), [])).toEqual({ tone: 'not_asked', words: 'Not looked at yet' });
+    expect(inShort(site({ steps: done(PUBLIC_STEPS) }), [])).toEqual({ tone: 'unverified', words: 'Nothing found so far' });
+    expect(inShort(site({ steps: done(STEP_IDS) }), []).tone).toBe('unverified');
+    expect(inShort(site({ proof: 'dns', steps: done(STEP_IDS) }), [])).toEqual({ tone: 'good', words: 'Nothing found' });
+  });
+  it('counts what’s still to do, and only for that website', () => {
+    const w = site({ steps: done(PUBLIC_STEPS) });
+    expect(inShort(w, [problem(), problem({ websiteId: 'web_2' }), problem({ fixedAt: '2026-06-02T09:00:00.000Z' }), problem({ acceptedAt: '2026-06-02T09:00:00.000Z' })])).toEqual({ tone: 'improve', words: '1 thing to put right' });
+    expect(inShort(w, [problem(), problem({ severity: 'critical' })])).toEqual({ tone: 'attention', words: '2 things to put right' });
+  });
+  it('calls something new for a week, unless it was there on the first day', () => {
+    const w = site({ provedAt: '2026-06-03T09:00:00.000Z' });
+    expect(isNew(problem({ firstSeenAt: '2026-06-03T10:00:00.000Z' }), w, '2026-06-04')).toBe(false);
+    expect(isNew(problem({ firstSeenAt: '2026-06-10T10:00:00.000Z' }), w, '2026-06-12')).toBe(true);
+    expect(isNew(problem({ firstSeenAt: '2026-06-10T10:00:00.000Z' }), w, '2026-06-20')).toBe(false);
+  });
+  it('knows an account that’s in the register already, by what it is or by its name', () => {
+    const assets = [{ serviceId: 'supabase', name: 'Live database' }, { serviceId: null, name: 'my printer company' }];
+    expect(inRegister({ id: 'supabase', name: 'Supabase', category: 'database', how: 'code' }, assets)).toBe(assets[0]);
+    expect(inRegister({ id: null, name: 'My Printer Company', category: 'external', how: 'page' }, assets)).toBe(assets[1]);
+    expect(inRegister({ id: null, name: 'Somebody else', category: 'external', how: 'page' }, assets)).toBeUndefined();
+  });
+  it('can tell that a problem has changed since it was on the screen', () => {
+    expect(seenAs({ severity: 'high', place: '/.env' })).toBe(seenAs({ severity: 'high', place: '/.env' }));
+    expect(new Set([seenAs({ severity: 'high', place: '/.env' }), seenAs({ severity: 'low', place: '/.env' }), seenAs({ severity: 'high', place: '/.env2' }), seenAs({ severity: 'high', place: '' })]).size).toBe(4);
+  });
 });

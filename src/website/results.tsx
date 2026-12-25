@@ -3,13 +3,13 @@ import { dayOf, formatDay, listOf, plural } from '../shared/dates.ts';
 import { OFFERS } from '../shared/plans.ts';
 import type { Clue } from '../shared/watch/proof.ts';
 import { websiteReport } from '../shared/watch/report.ts';
-import { doorOf, grouped, headline, LIMITS, NOT_PROOF, ofStep, together, urgency } from '../shared/watch/results.ts';
+import { grouped, headline, LIMITS, NOT_PROOF, together, urgency } from '../shared/watch/results.ts';
 import { ADDRESS_STATE, DEEPER_STEPS, HOW, type StepId, STEP_IDS, STEPS } from '../shared/watch/types.ts';
-import { Icon, StatusLabel } from '../ui/icons.tsx';
+import { Icon } from '../ui/icons.tsx';
 import { ProveIt } from '../ui/prove.tsx';
 import type { SavedWebsite } from '../ui/saved-website.ts';
 import { SiteProblemFold } from '../ui/site-problem.tsx';
-import { Terrace } from './start.tsx';
+import { Terrace } from '../ui/terrace.tsx';
 
 type Props = {
   check: SavedWebsite;
@@ -38,11 +38,6 @@ export function Results({ check, trying, trouble, look, again, instead, change }
   const first = groups[0]?.problems[0];
   const movedTo = steps.front?.facts.movedTo;
 
-  const door = (s: StepId) => {
-    if (trying.includes(s)) return { state: 'trying' as const, children: <span>{STEPS[s].doing}</span> };
-    const d = doorOf(steps[s]?.outcome, ofStep(problems, s));
-    return { state: d.state, children: d.state === 'waiting' ? <span>{STEPS[s].proof && !check.proof ? 'Waiting for you' : d.words}</span> : <StatusLabel tone={d.tone}>{d.words}</StatusLabel> };
-  };
   const download = async () => {
     setPdf('working');
     try {
@@ -58,7 +53,8 @@ export function Results({ check, trying, trouble, look, again, instead, change }
         <h1 tabIndex={-1}>{busy ? `Looking at ${host}` : headline(problems)}</h1>
         <p className="lead">{busy ? `${listOf(trying.map((s, i) => (i ? `${STEPS[s].doing.charAt(0).toLowerCase()}${STEPS[s].doing.slice(1)}` : STEPS[s].doing)))}.` : `${host}, looked at on ${formatDay(check.at)}. ${urgency(problems)}`}</p>
         <p className="sr" role="status">{busy ? '' : `Finished. ${headline(problems)}.`}</p>
-        <Terrace door={door} proved={Boolean(check.proof)} />
+        <Terrace check={{ steps, problems, proved: Boolean(check.proof), trying }} />
+        {!busy && !check.proof && !trouble && check.code && <p><a href="#prove">Show us it’s yours, and we’ll try the other five</a></p>}
         {trouble && <div className="note is-error" role="alert"><p>{trouble}</p><button type="button" className="link" onClick={again}>Try again</button></div>}
         {movedTo && !busy && <div className="note"><p>{host} sends people on to {movedTo}, so that’s the one to look at.</p><button type="button" className="link" onClick={() => instead(movedTo)}>Check {movedTo} instead</button></div>}
         {!busy && problems.some((p) => p.rule === 'no-address') && <div className="note is-warning"><p>{host} doesn’t lead anywhere. Is it spelled right?</p><button type="button" className="link" onClick={() => change(host)}>Change the address</button></div>}
@@ -98,7 +94,7 @@ export function Results({ check, trying, trouble, look, again, instead, change }
         <>
           <section className="part next no-print"><div className="wrap"><h2>What would you like to do?</h2><div className="part-body">
             <ul className="ways">
-              <li><h3>Have us keep looking</h3><p>Websites change, and so do the ways into them. Make a free account and we’ll look at {host} again every day, and tell you when something’s different.</p><a className="button" href="/app/start">Watch my website, free</a></li>
+              <li><h3>Have us keep looking</h3><p>Websites change, and so do the ways into them. Make a free account and we’ll look at {host} again every day, and tell you when something’s different.</p><a className="button" href="/app/websites">Watch my website, free</a></li>
               <li>
                 <h3>Take this with me</h3><p>Everything on this page as a PDF, with the steps to put it right. It’s made in your browser.</p>
                 <button type="button" className="button is-plain" onClick={download} aria-disabled={pdf === 'working'}><Icon name="file" />{pdf === 'working' ? 'Making your PDF' : 'Download my results'}</button>

@@ -3,7 +3,7 @@ import { type FormEvent, StrictMode, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { plainHost, readAddress } from '../shared/watch/address.ts';
 import type { Clue } from '../shared/watch/proof.ts';
-import { PUBLIC_STEPS, type StepId, type StepResult } from '../shared/watch/types.ts';
+import { DEEPER_STEPS, lanesOf, PUBLIC_STEPS, STEP_IDS, type StepId, type StepResult } from '../shared/watch/types.ts';
 import { forgetWebsite, newCheck, readWebsite, type SavedWebsite, saveWebsite } from '../ui/saved-website.ts';
 import { Refused, send } from '../ui/send.ts';
 import { Results } from './results.tsx';
@@ -11,9 +11,6 @@ import { AddressForm, StartScreen } from './start.tsx';
 
 type Reply = { domain: string; borrowed: boolean; code: string; proof: 'dns' | 'page' | null; result: StepResult; sealed: string | null };
 
-/** Side by side where they don't need each other. Reading the code has to come before asking the database it leads to. */
-const PUBLIC: StepId[][] = PUBLIC_STEPS.map((s) => [s]);
-const DEEPER: StepId[][] = [['doors', 'scripts', 'data', 'links'], ['addresses']];
 /** The address was the trouble, so there's nothing to show for it. */
 const NOT_THIS_ONE = ['not_a_website', 'nothing_there', 'ourselves', 'invalid'];
 
@@ -29,13 +26,13 @@ function App({ typed, asked }: { typed: string; asked: string }) {
   const keep = (c: SavedWebsite | null) => { latest.current = c; setCheck(c); if (c) saveWebsite(c); else forgetWebsite(); };
   const top = () => { window.scrollTo({ top: 0 }); requestAnimationFrame(() => page.current?.querySelector('h1')?.focus({ preventScroll: true })); };
 
-  const run = async (lanes: StepId[][], begin: SavedWebsite) => {
+  const run = async (steps: readonly StepId[], begin: SavedWebsite) => {
     const { host, visitor } = begin;
     let stopped: Refused | null = null;
     setTrouble('');
     keep(begin);
     top();
-    await Promise.all(lanes.map(async (lane) => {
+    await Promise.all(lanesOf(steps).map(async (lane) => {
       let sealed: string | null = null;
       for (const step of lane) {
         if (stopped) return;
@@ -63,7 +60,7 @@ function App({ typed, asked }: { typed: string; asked: string }) {
     const read = readAddress(words);
     if ('problem' in read) { setAddress({ start: words, problem: read.problem }); return; }
     setAddress({ start: read.host, problem: '' });
-    void run(PUBLIC, newCheck(read.host));
+    void run(PUBLIC_STEPS, newCheck(read.host));
   };
   const submit = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); start(e.currentTarget.querySelector('input')!.value); };
 
@@ -72,10 +69,10 @@ function App({ typed, asked }: { typed: string; asked: string }) {
     const c = latest.current!;
     const { proof, clue } = await send<{ proof: 'dns' | 'page' | null; clue: Clue }>('/api/website-check/proof', { address: c.host, visitor: c.visitor });
     if (!proof) return clue;
-    void run(DEEPER, { ...c, proof });
+    void run(DEEPER_STEPS, { ...c, proof });
     return null;
   };
-  const again = () => { const c = latest.current!; void run(c.proof ? [...PUBLIC, ...DEEPER] : PUBLIC, { ...c, at: new Date().toISOString(), steps: {} }); };
+  const again = () => { const c = latest.current!; void run(c.proof ? STEP_IDS : PUBLIC_STEPS, { ...c, at: new Date().toISOString(), steps: {} }); };
   const instead = (host: string) => { setTrouble(''); start(host); };
   const change = (words = '') => { setTrouble(''); keep(null); setAddress({ start: words, problem: '' }); top(); };
 

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { readAddress } from './address.ts';
-import { STEP_IDS, type StepId } from './types.ts';
+import { type Problem, STEP_IDS, type StepId } from './types.ts';
 
 export const websiteAddress = z.string().max(500, 'That’s too long to be a web address.').transform((typed, c) => {
   const read = readAddress(typed);
@@ -17,8 +17,16 @@ export const newVisitor = () => [...crypto.getRandomValues(new Uint8Array(24))].
 export const websiteInput = z.object({ address: websiteAddress, visitor: z.string().regex(VISITOR, 'Reload the page and try again.').optional() });
 export const lookInput = z.object({ step: z.enum(STEP_IDS as [StepId, ...StepId[]]) });
 export const watchInput = z.object({ watch: z.boolean() });
-/** `place` is what they were looking at when they decided. If it's changed since, they're asked to look again. */
-export const leaveInput = z.object({ note: z.string().trim().max(400).default(''), place: z.string().max(200) });
+/**
+ * A number that stands for what's on the screen, so that somebody deciding about a problem that's changed since is asked
+ * to look again. We don't send the words, because files are often named after a long random code, just as keys are.
+ */
+export const seenAs = (p: Pick<Problem, 'severity' | 'place'>): number => {
+  let n = 0x811c9dc5;
+  for (const c of `${p.severity} ${p.place}`) n = Math.imul(n ^ c.codePointAt(0)!, 0x01000193);
+  return n >>> 0;
+};
+export const leaveInput = z.object({ note: z.string().trim().max(400).default(''), seen: z.number().int().min(0).max(0xffffffff) });
 
 export const websiteProofInput = z.object({ address: websiteAddress, visitor: z.string().regex(VISITOR, 'Reload the page and try again.') });
 export const websiteStepInput = websiteProofInput.extend({

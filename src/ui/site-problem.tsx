@@ -8,10 +8,10 @@ import { Icon, StatusLabel } from './icons.tsx';
 import { SEVERITY_TONE } from './tones.ts';
 
 /** One thing the website check found, folded up until somebody wants it. The same on the free page and in the app. */
-export function SiteProblemFold({ problem, host, open, aside, children }: { problem: Problem; host: string; open?: boolean; aside?: ReactNode; children?: ReactNode }) {
+export function SiteProblemFold({ problem, host, id, open, aside, children }: { problem: Problem; host: string; id?: string; open?: boolean; /** Follows the title. */ aside?: ReactNode; children?: ReactNode }) {
   const w = wordsFor(problem, host);
   return (
-    <details className="found" open={open}>
+    <details className="found" id={id} open={open}>
       <summary><StatusLabel tone={SEVERITY_TONE[problem.severity]}>{SEVERITIES[problem.severity]}</StatusLabel><span className="found-title">{w.title}{aside}</span><Icon name="down" /></summary>
       <div className="found-body">
         <p>{w.why}</p>

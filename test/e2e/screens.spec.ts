@@ -23,7 +23,7 @@ const businessOf = async (context: BrowserContext) => {
 test.describe('a business with plenty in it', () => {
   test.use({ storageState: SAVED.owner });
   const FIXED = [
-    '', '/plan', '/plan/finished', '/plan/answers', '/approvals', '/accounts', '/accounts/projects', '/accounts/add', '/accounts/add?kind=hosting', '/accounts/check', '/accounts/import', '/accounts/new', '/protection',
+    '', '/plan', '/plan/finished', '/plan/answers', '/approvals', '/websites', '/accounts', '/accounts/projects', '/accounts/add', '/accounts/add?kind=hosting', '/accounts/check', '/accounts/import', '/accounts/new', '/protection',
     '/credentials', '/credentials/new', '/credentials/vault', '/people', '/people/reviews', '/recovery', '/help', '/help/new', '/help/findings', '/reports', '/assistant', '/notifications',
     '/settings', '/settings/team', '/settings/billing', '/settings/privacy', '/settings/record', '/settings/sign-in', '/start',
   ];
@@ -36,7 +36,7 @@ test.describe('a business with plenty in it', () => {
     const account = ws.assets.find((a) => a.name === 'Supabase')!.id;
     const person = ws.people.find((p) => p.name === 'Sam Whitlock')!.id;
     const credential = ws.credentials[0]!.id;
-    for (const path of [`accounts/${account}`, `accounts/${account}/edit`, `protection/${account}`, `people/${person}`, `people/${person}/offboarding`, `credentials/${credential}`, `credentials/${credential}/edit`, `help/${ws.requests[0]!.id}`]) await look(page, `/app/${path}`);
+    for (const path of [`websites/${ws.websites[0]!.id}`, `accounts/${account}`, `accounts/${account}/edit`, `protection/${account}`, `people/${person}`, `people/${person}/offboarding`, `credentials/${credential}`, `credentials/${credential}/edit`, `help/${ws.requests[0]!.id}`]) await look(page, `/app/${path}`);
   });
   test('something that isn’t there', async ({ page }) => {
     await page.goto('/app/accounts/ast_00000000000000000000');
@@ -51,14 +51,14 @@ test.describe('a business with plenty in it', () => {
 test('a business on its first day', async ({ page, context }) => {
   test.slow();
   await founder(context);
-  for (const path of ['', '/plan', '/plan/finished', '/approvals', '/accounts', '/accounts/projects', '/accounts/check', '/protection', '/credentials', '/people', '/people/reviews', '/recovery', '/help', '/help/findings', '/reports', '/reports/handover', '/notifications']) await look(page, `/app${path}`);
+  for (const path of ['', '/plan', '/plan/finished', '/approvals', '/websites', '/accounts', '/accounts/projects', '/accounts/check', '/protection', '/credentials', '/people', '/people/reviews', '/recovery', '/help', '/help/findings', '/reports', '/reports/handover', '/notifications']) await look(page, `/app${path}`);
 });
 
 test.describe('somebody invited only to help', () => {
   test.use({ storageState: SAVED.helper });
   test('sees their own tasks and nothing else', async ({ page }) => {
     for (const path of ['/app/plan', '/app/plan/finished', '/app/notifications', '/app/settings/sign-in']) await look(page, path);
-    for (const path of ['/app', '/app/approvals', '/app/accounts', '/app/people', '/app/reports', '/app/settings/billing', '/app/assistant']) {
+    for (const path of ['/app', '/app/approvals', '/app/websites', '/app/accounts', '/app/people', '/app/reports', '/app/settings/billing', '/app/assistant']) {
       await page.goto(path);
       await expect(page.locator('h1')).toHaveText(/Your tasks|You and signing in/);
       await expect(page.getByText('harbourandpine.example')).toHaveCount(0);

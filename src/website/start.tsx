@@ -1,7 +1,6 @@
 import type { FormEventHandler, ReactNode } from 'react';
-import { type DoorState } from '../shared/watch/results.ts';
 import { DEEPER_STEPS, PUBLIC_STEPS, type StepId, STEPS } from '../shared/watch/types.ts';
-import { Doors } from '../ui/doors.tsx';
+import { Terrace } from '../ui/terrace.tsx';
 
 /** The box for an address. The home page has one too, as plain HTML with a small script. */
 export const AddressForm = ({ id = 'address', start, problem, onSubmit }: { id?: string; start?: string; problem?: string; onSubmit?: FormEventHandler<HTMLFormElement> }) => (
@@ -16,19 +15,6 @@ export const AddressForm = ({ id = 'address', start, problem, onSubmit }: { id?:
     <p className="quiet" id={`${id}-hint`}>Only check a website that’s yours, or that you’ve been asked to check. We look, and never change anything.</p>
   </form>
 );
-
-const WAITING = () => ({ state: 'waiting' as const, children: undefined });
-
-/** The first two are for anybody. The other five wait for the owner. */
-export function Terrace({ door = WAITING, proved }: { door?: (step: StepId) => { state: DoorState; children?: ReactNode }; proved?: boolean }) {
-  const row = (steps: StepId[]) => <Doors doors={steps.map((s) => ({ id: s, label: STEPS[s].label, ...door(s) }))} />;
-  return (
-    <div className="terrace">
-      <section><h2>What anyone can see</h2>{row(PUBLIC_STEPS)}</section>
-      <section><h2>{proved ? 'What only you could ask for' : 'What we only look at for the owner'}</h2>{row(DEEPER_STEPS)}</section>
-    </div>
-  );
-}
 
 const Covers = ({ steps }: { steps: StepId[] }) => <dl className="pairs">{steps.map((s) => <div key={s}><dt>{STEPS[s].label}</dt><dd>{STEPS[s].covers}.</dd></div>)}</dl>;
 

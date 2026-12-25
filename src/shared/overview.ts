@@ -72,6 +72,9 @@ export function comingUp(ws: Workspace, today: string, days = 60): Coming[] {
     for (const a of active) add(a.endsOn, `${p.name}’s access to ${ws.assets.find((x) => x.id === a.assetId)?.name ?? 'an account'} ${a.endsOn && a.endsOn < today ? 'was due to end' : 'ends'}`, `/app/people/${p.id}`);
     if (reviewState(p, ws.access, today) !== 'none' && p.reviewedAt) add(addDays(p.reviewedAt, REVIEW_EVERY_DAYS), `Review what ${p.name} can reach`, '/app/people/reviews');
   }
+  // Two websites can share a domain, and the date may be in the register already.
+  const domains = new Map(ws.websites.flatMap((w) => (w.facts.expiresOn ? [[w.domain, { id: w.id, on: w.facts.expiresOn }] as const] : [])));
+  for (const [domain, { id, on }] of domains) if (!ws.assets.some((a) => a.category === 'domain' && a.renewsOn === on)) add(on, on < today ? `${domain} ran out` : `${domain} runs out`, `/app/websites/${id}`);
   for (const b of ws.backups) if (b.lastRestoreOn) add(addDays(b.lastRestoreOn, b.everyDays), `Test restoring ${b.what}`, '/app/recovery');
   return out.sort((a, b) => a.on.localeCompare(b.on) || a.text.localeCompare(b.text));
 }

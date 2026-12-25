@@ -141,7 +141,7 @@ test('changing your name, your email address and which emails you get', async ({
   await expect(page.getByText(next)).toBeVisible();
   // The old address is told, in case it wasn't them.
   await email(f.email, after);
-  const reminders = page.getByLabel(/Remind me about dates/);
+  const reminders = page.getByLabel(/Email me when something needs attention/);
   await reminders.check();
   await said(page, 'Saved');
   await page.reload();

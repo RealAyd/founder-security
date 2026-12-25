@@ -1,20 +1,12 @@
 import { readFileSync } from 'node:fs';
-import type { BrowserContext, Page } from '@playwright/test';
-import { accessible, expect, fits, PHONE, press, test } from './helpers.ts';
+import type { Page } from '@playwright/test';
+import { addRecord, everySize, expect, NOT_THERE, press, test } from './helpers.ts';
 
 /* These look at the pretend internet in test/internet.ts. Nothing here touches a real website. */
 
 type Saved = { host: string; code: string; proof: string | null } | null;
 const saved = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('founder-security:website') ?? 'null') as Saved);
-/** What the owner does at the company that looks after their domain. */
-const addRecord = (context: BrowserContext, domain: string, value: string) => context.request.post('http://127.0.0.1:4182/add', { data: { name: `TXT _founder-security.${domain}`, value } });
 const check = async (page: Page, address: string) => { await page.getByLabel('Your website’s address').fill(address); await press(page, 'Check my website'); };
-const everySize = async (page: Page) => {
-  await accessible(page); await fits(page);
-  await page.setViewportSize(PHONE); await accessible(page); await fits(page);
-  await page.setViewportSize({ width: 320, height: 640 }); await fits(page);
-  await page.setViewportSize({ width: 1360, height: 900 });
-};
 
 test('a website is checked from the home page, shown to be theirs, and then looked at properly', async ({ page, context }) => {
   const asked: { step?: string }[] = [];
@@ -36,7 +28,7 @@ test('a website is checked from the home page, shown to be theirs, and then look
   await everySize(page);
 
   await press(page, 'Look for my code');
-  await expect(page.locator('.prove > [role=status]')).toContainText('your code isn’t there yet');
+  await expect(page.locator('.prove > [role=status]')).toContainText(NOT_THERE);
   await page.getByText('Add a record to your domain').click();
   await page.getByText('Ask the tool that built it', { exact: true }).click();
   await everySize(page);

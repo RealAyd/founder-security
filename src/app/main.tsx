@@ -19,6 +19,7 @@ const approvals = from(() => import('./screens/approvals.tsx'));
 const accounts = from(() => import('./screens/accounts.tsx'));
 const adding = from(() => import('./screens/account-add.tsx'));
 const account = from(() => import('./screens/account.tsx'));
+const websites = from(() => import('./screens/websites.tsx'));
 const plan = from(() => import('./screens/plan.tsx'));
 const protection = from(() => import('./screens/protection.tsx'));
 const credentials = from(() => import('./screens/credentials.tsx'));
@@ -84,6 +85,8 @@ const router = createBrowserRouter([
           { path: 'plan/answers', ...plan('Answers') },
           { path: 'approvals', ...approvals('Approvals') },
           { path: 'approvals/new', ...approvals('AskForApproval') },
+          { path: 'websites', ...websites('Websites') },
+          { path: 'websites/:id', ...websites('OneWebsite') },
           { path: 'accounts', ...accounts('Accounts') },
           { path: 'accounts/projects', ...accounts('Projects') },
           { path: 'accounts/add', ...adding('AddAccounts') },
