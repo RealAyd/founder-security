@@ -51,3 +51,4 @@ British English, short sentences, contractions. Say "two-step sign-in", not MFA.
 - The security headers block inline scripts and styles, and setting HTML from text. Zod runs with `jitless` for the same reason.
 - Headings we write use Besley. It has no ẹ or ọ, so anything a customer typed is always set in Public Sans, on screen and in PDFs.
 - Development, unit tests and browser tests print emails instead of sending them. No other mode does.
+- On the private test copy (`APP_ENV` is `staging`) every request goes through the Worker, so nobody can walk round its front door in `src/worker/lib/door.ts`. On the live copy, Cloudflare hands out the pages without running our code. Never write the test copy's address or its code in a file Git keeps: this repository is public.

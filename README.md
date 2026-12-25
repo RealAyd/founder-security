@@ -135,7 +135,7 @@ npm run deploy
 
 It checks the settings, runs every test, builds, brings the database up to date and only then goes live. If anything fails, it stops and the live site stays as it was.
 
-**Try it privately first.** Make a second database called `founder-security-staging`, fill in `staging` in `settings.ts`, and follow the same steps with `npm run deploy -- staging` and `--worker founder-security-staging`. Search engines are asked to leave that copy alone, but anyone with the address can open it, so don't put real customers in it.
+**Try it privately first**, on the test copy below.
 
 **Undo a change.** In the Cloudflare dashboard, open Workers & Pages, then founder-security, then Deployments. Choose Rollback on the version you want back. This doesn't undo changes to the database.
 
@@ -143,6 +143,40 @@ It checks the settings, runs every test, builds, brings the database up to date 
 
 ```sh
 npx cf d1 time-travel restore YOUR_DATABASE_ID --timestamp 2027-01-05T09:30:00Z
+```
+
+## The private test copy
+
+This is a second copy in your Cloudflare account, with its own address and its own database. It's for trying a change before customers see it, or showing somebody the service before it opens. Nothing on it opens without its code, and whoever types that code stays in for 30 days on that device. Use made-up details there all the same.
+
+```sh
+npm run deploy -- staging
+```
+
+The command needs a file called `.env.staging`, which Git ignores so that this public code never says where the copy is:
+
+```
+STAGING_ADDRESS=https://founder-security-staging.YOUR-NAME.workers.dev
+STAGING_DATABASE_ID=the uuid of its database
+```
+
+If you've lost the file, the address is in the Cloudflare dashboard under Workers & Pages, and `npx cf d1 list --name founder-security-staging` shows the uuid.
+
+**Let it send sign-in codes.** Make a free account with [Resend](https://resend.com) and an API key there. You don't need a domain for this, but until you add one, emails only reach the address you used for that Resend account. Then, in the Cloudflare dashboard, open Workers & Pages, founder-security-staging, Settings, Variables and Secrets. Add a secret called `RESEND_API_KEY`. To see the staff console there as well, add your own address as `STAFF_EMAILS`.
+
+**Change its code**, which shuts everybody out until they type the new one. Use at least 12 letters and numbers:
+
+```sh
+npx cf workers secrets update TEST_COPY_CODE --worker founder-security-staging --type secret_text
+```
+
+**Make it again from nothing.** Make the database with `npx cf d1 create --name founder-security-staging --jurisdiction eu` and fill in `.env.staging`. Put a `SESSION_SECRET` and a `TEST_COPY_CODE` in `.env.first-deploy`, run `npm run deploy -- staging --secrets-file .env.first-deploy`, then delete that second file.
+
+**Remove it.** This deletes everything saved on the test copy, and nothing else:
+
+```sh
+npx cf workers delete founder-security-staging
+npx cf d1 delete THE_UUID_OF_ITS_DATABASE
 ```
 
 ## When something goes wrong

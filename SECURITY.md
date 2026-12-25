@@ -56,6 +56,10 @@ Everything about a business sits behind one check in `src/worker/lib/http.ts` th
 
 Staff sign in with a passkey only. Each has one role: administrator, reviewer or support. Reviewers and administrators can open every request with its findings. Support staff see only how far each finding has got, unless the customer lets them in. A finding reaches a customer only after a second member of staff has checked the exact version they read. The first administrator comes from the `STAFF_EMAILS` secret. After that, administrators add and remove people in the console.
 
+## The private test copy
+
+A second copy, for trying changes, has its own database and a front door: every page, file and API call on it needs a code first. It stays shut if no code has been set, and wrong codes are limited. The live copy has no such door, because it's meant to be found. `src/worker/lib/door.ts`, `test/api/door.test.ts`
+
 ## The record
 
 Every change is written down with who made it. The database itself refuses to edit or delete those entries, and they go only when the whole business is deleted. After that we keep one line for each thing the business bought, without its name, for our tax records.

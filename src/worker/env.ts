@@ -11,6 +11,8 @@ export type AppEnv = Env & {
 };
 
 export const isLocal = (env: AppEnv) => env.APP_ENV === 'development';
+/** The private copy, for trying a change before customers see it. Only people with its code get past src/worker/lib/door.ts. */
+export const isTestCopy = (env: AppEnv) => env.APP_ENV === 'staging';
 export const features = (env: AppEnv) => ({
   cards: Boolean(env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET),
   assistant: Boolean(env.ANTHROPIC_API_KEY && env.ASSISTANT_MODEL),

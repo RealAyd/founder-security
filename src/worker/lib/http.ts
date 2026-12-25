@@ -88,7 +88,7 @@ export function refuseSecrets(value: unknown) {
 const IDLE_DAYS = 7;
 const RECENT_MINUTES = 15;
 const secure = (env: AppEnv) => env.APP_ORIGIN.startsWith('https://');
-export const cookieName = (env: AppEnv, name: 'session' | 'flow') => (secure(env) ? `__Host-${name}` : name);
+export const cookieName = (env: AppEnv, name: 'session' | 'flow' | 'door') => (secure(env) ? `__Host-${name}` : name);
 export const cookieOptions = (env: AppEnv, seconds: number) => ({ path: '/', httpOnly: true, secure: secure(env), sameSite: 'Lax' as const, maxAge: seconds });
 
 export async function currentSession(c: Ctx): Promise<{ session: Session; user: User } | null> {

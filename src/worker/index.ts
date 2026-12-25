@@ -3,7 +3,8 @@ import { bodyLimit } from 'hono/body-limit';
 import { routePath } from 'hono/route';
 import { PAGE_HEADERS } from '../shared/headers.ts';
 import { everyMorning } from './daily.ts';
-import type { AppEnv } from './env.ts';
+import { type AppEnv, isTestCopy } from './env.ts';
+import { frontDoor } from './lib/door.ts';
 import { type App, member, openDatabase, Problem, sameOriginOnly, securityHeaders, signedIn } from './lib/http.ts';
 import { steady } from './lib/limits.ts';
 import { account, business, invitations, newBusiness } from './routes/account.ts';
@@ -54,8 +55,10 @@ const api = new Hono<App>()
   .route('/staff', staffRoutes);
 
 export const app = new Hono<App>()
+  .use(frontDoor)
   .route('/api', api)
-  .notFound((c) => c.json({ error: { code: 'not_found', message: 'There is nothing here.' } }, 404))
+  // Cloudflare hands out the live copy's pages by itself. On the test copy they come through here, so nobody can walk round the door.
+  .notFound((c) => (isTestCopy(c.env) && !c.req.path.startsWith('/api/') ? c.env.ASSETS.fetch(c.req.raw) : c.json({ error: { code: 'not_found', message: 'There is nothing here.' } }, 404)))
   .onError((error, c) => {
     if (error instanceof Problem) return c.json({ error: { code: error.code, message: error.message, ...error.extra } }, error.status);
     // The person gets a reference and the log gets the cause. A database error can quote what somebody typed

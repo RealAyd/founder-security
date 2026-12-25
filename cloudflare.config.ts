@@ -26,10 +26,13 @@ export default defineConfig(({ mode }) => {
       entrypoint,
       // Your own domain is connected when you deploy, and the workers.dev address is then switched off, so there's only one way in.
       ...(host && !host.endsWith('.workers.dev') ? { domains: [host], workersDev: false } : {}),
+      // Without this, each version of the test copy would get an address of its own as well.
+      previewUrls: false,
       assets: {
         htmlHandling: 'auto-trailing-slash',
         notFoundHandling: '404-page',
-        runWorkerFirst: ['/api/*', '/app', '/app/*'],
+        // Everything on the test copy goes past its front door first. See src/worker/lib/door.ts.
+        runWorkerFirst: staging || ['/api/*', '/app', '/app/*'],
       },
       env: {
         DB: bindings.d1({
@@ -40,11 +43,13 @@ export default defineConfig(({ mode }) => {
           jurisdiction: 'eu',
         }),
         ASSETS: bindings.assets(),
-        APP_ENV: bindings.text(local ? 'development' : 'production'),
+        APP_ENV: bindings.text(local ? 'development' : staging ? 'staging' : 'production'),
         APP_ORIGIN: bindings.text(local ? process.env.APP_ORIGIN ?? 'http://localhost:5173' : address),
         EMAIL_FROM: bindings.text(emailFrom),
         ASSISTANT_MODEL: bindings.text(assistantModel),
         SESSION_SECRET: bindings.secret(),
+        // Naming it here means the test copy can't be deployed without one.
+        ...(staging ? { TEST_COPY_CODE: bindings.secret() } : {}),
         ...(local ? localSecrets(mode) : {}),
       },
       // Every hour from 6:10 to 10:10 (UTC). Each run picks up where the last one stopped.

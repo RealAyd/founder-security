@@ -1,7 +1,7 @@
 /**
  * What still has to be decided by you before this can go live. `npm run deploy`
  * runs it first, and stops while anything under "Before you deploy" is open.
- * A private staging copy needs only the first three.
+ * The private test copy needs only an address and a database.
  */
 import { settingsFor } from '../settings.ts';
 import { brand, team } from '../src/shared/brand.ts';
@@ -10,10 +10,14 @@ const { legal, email, founderName, independentReview } = brand;
 const staging = process.argv[2] === 'staging';
 const { address, databaseId, emailFrom, assistantModel } = settingsFor(staging ? 'staging' : 'production');
 const place = `${staging ? 'staging' : 'live'} in settings.ts`;
+const noAddress = !/^https:\/\/[a-z0-9.-]+$/.test(address) || address.endsWith('.example');
 
 /** What the code can't work without. */
-const setUp = [
-  [!/^https:\/\/[a-z0-9.-]+$/.test(address) || address.endsWith('.example'), `Choose the web address and add it: address under ${place}.${staging ? ' The free one Cloudflare gives you is fine, such as https://founder-security-staging.yourname.workers.dev.' : ''}`],
+const setUp = staging ? [
+  [noAddress, 'Add the test copy’s address to .env.staging: STAGING_ADDRESS=https://founder-security-staging.YOUR-NAME.workers.dev. Cloudflare shows YOUR-NAME under Workers & Pages.'],
+  [!databaseId, 'Make its database with: npx cf d1 create --name founder-security-staging --jurisdiction eu. Then add the uuid it shows to .env.staging: STAGING_DATABASE_ID=…'],
+] : [
+  [noAddress, `Choose the web address and add it: address under ${place}.`],
   [!databaseId, `Make the database and add its id: databaseId under ${place}.`],
   [!emailFrom, `Add the address your emails come from: emailFrom under ${place}. Nobody can sign in without email.`],
 ];

@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+
 /**
  * Where each copy of the service runs. Fill these in before the first deploy:
  * `npm run launch-check` says what's missing, and the README explains each one.
@@ -24,12 +26,19 @@ const live: Settings = {
   assistantModel: '',
 };
 
-/** A private copy, for trying a change before customers see it. It needs its own address and its own database. */
-const staging: Settings = {
-  address: '',
-  databaseId: '',
-  emailFrom: '',
-  assistantModel: '',
-};
+/**
+ * The private test copy, for trying a change before customers see it. Where it is stays out of this public file:
+ * that's kept in .env.staging, which Git ignores. The README says what goes in it.
+ */
+function staging(): Settings {
+  if (existsSync('.env.staging')) process.loadEnvFile('.env.staging');
+  return {
+    address: process.env.STAGING_ADDRESS ?? '',
+    databaseId: process.env.STAGING_DATABASE_ID ?? '',
+    // Resend's own test address needs no domain, and only delivers to whoever owns the Resend account.
+    emailFrom: 'Founder Security <onboarding@resend.dev>',
+    assistantModel: '',
+  };
+}
 
-export const settingsFor = (mode: string): Settings => (mode === 'staging' ? staging : live);
+export const settingsFor = (mode: string): Settings => (mode === 'staging' ? staging() : live);
