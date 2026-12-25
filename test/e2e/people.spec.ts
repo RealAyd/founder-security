@@ -139,3 +139,28 @@ test('a helper’s “done” waits until somebody in charge agrees', async ({ p
   await press(page, 'Yes, it’s done');
   await expect.poll(async () => (await f.workspace()).tasks.find((t) => t.id === task.id)?.status).toBe('done');
 });
+
+test('a teammate confirms who holds an account', async ({ page, context, another }) => {
+  const f = await founder(context);
+  const { id } = await f.inside('POST', '/assets', { name: 'harbour.example', category: 'domain', owner: 'unknown' });
+  const helping = await another();
+  await joins(helping, f, { role: 'contributor' });
+  await page.goto(`/app/accounts/${id}`);
+  await press(page, 'Ask who owns it');
+  await page.getByLabel('Who should we ask?').selectOption({ label: 'Kit Marsh' });
+  await press(page, 'Ask them');
+  await said(page, 'We’ve asked them');
+  await expect(page.getByText('We’ve asked someone to confirm it')).toBeVisible();
+
+  const theirs = await helping.newPage();
+  await theirs.goto('/app/plan');
+  await expect(theirs.locator('.tasks > li')).toHaveCount(1);
+  await theirs.locator('.tasks > li').getByRole('button').first().click();
+  await press(theirs, 'Answer');
+  await theirs.getByLabel('Who holds the account?').fill('It’s registered to the company. I looked at the registrar today.');
+  await press(theirs, 'Yes, these details are right');
+  await expect(theirs.getByRole('dialog')).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByText('Confirmed by a team member')).toBeVisible();
+  await expect(page.getByText('It’s registered to the company. I looked at the registrar today.')).toBeVisible();
+});

@@ -2,7 +2,7 @@ import { and, desc, eq, getTableColumns, inArray, isNull, or, sql } from 'drizzl
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { team as reviewers } from '../../shared/brand.ts';
-import { dayOf, listOf } from '../../shared/dates.ts';
+import { listOf } from '../../shared/dates.ts';
 import {
   email, FINDING_MOVES, FINDING_STATUS, findingInput, incidentInput, messageInput, REQUEST_KINDS, REQUEST_MOVES, REQUEST_STATUS, requestUpdate, STAFF_ROLES, type StaffRole,
 } from '../../shared/model.ts';
@@ -11,7 +11,7 @@ import { newId } from '../lib/crypto.ts';
 import { type App, body, type Ctx, iso, notFound, Problem, requireRecent, signedIn, staffOnly, staffRole } from '../lib/http.ts';
 import { tryMail } from '../lib/mail.ts';
 import { loadWorkspace, syncTasks } from '../lib/workspace.ts';
-import { actorName, audit, recordPage, run, type Statement } from '../lib/write.ts';
+import { actorName, addNote, audit, recordPage, run, type Statement } from '../lib/write.ts';
 import { markPaid, markRefunded, orderName } from './billing.ts';
 
 /**
@@ -192,9 +192,8 @@ export const staffRoutes = new Hono<App>().use(signedIn, staffOnly)
     const move = FINDING_MOVES[row.status].find((m) => m.to === input.to && m.by === 'us');
     if (!move) throw new Problem(409, 'wrong_step', 'That isn’t the next step for this finding.');
     if (move.needs && input.note.length < 10) throw new Problem(422, 'invalid', 'Say what you tested and what you saw.', { fields: { note: 'Say what you tested and what you saw.' } });
-    const verification = input.note ? `${row.verification ? `${row.verification}\n\n` : ''}${dayOf()}, ${actorName(c)}: ${input.note}` : row.verification;
     return change(c, row.businessId, [
-      c.get('db').update(t.findings).set({ status: input.to, verification, updatedAt: iso() }).where(and(eq(t.findings.id, row.id), eq(t.findings.status, row.status))),
+      c.get('db').update(t.findings).set({ status: input.to, verification: addNote(c, row.verification, input.note), updatedAt: iso() }).where(and(eq(t.findings.id, row.id), eq(t.findings.status, row.status))),
       audit(c, 'finding.update', `${row.title} (${FINDING_STATUS[input.to]})`, forCustomer(row.businessId)),
     ], { title: `A review finding is now: ${FINDING_STATUS[input.to]}`, link: `/app/help/findings/${row.id}` });
   })

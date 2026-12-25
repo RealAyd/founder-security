@@ -12,12 +12,18 @@ import { ASSET_TONE, RECOVERY_TONE, TWO_STEP_TONE } from '../../ui/tones.ts';
 import { Button } from '../parts/act.tsx';
 import { AskFirst } from '../parts/dialog.tsx';
 import { AreaField, FormBox, optionsOf, SelectField, TextField, useForm } from '../parts/form.tsx';
-import { Away, Empty, Go, Page, Tabs } from '../parts/page.tsx';
+import { Away, Empty, Go, Page, Tabs, Typed } from '../parts/page.tsx';
 import { bodyOf, DialogButton, nameOf } from '../parts/records.tsx';
 import { useInside } from '../session.tsx';
 
 const TABS: [string, string][] = [['/app/accounts', 'Register'], ['/app/accounts/projects', 'Projects']];
 const ORDER: AssetState[] = ['action', 'confirm', 'ok'];
+
+/** Says what isn't known as well as what needs doing, so that a gap never reads like good news. */
+const inShort = (action: number, confirm: number) => {
+  const parts = [action > 0 && `${action} ${action === 1 ? 'needs' : 'need'} action`, confirm > 0 && `${confirm} ${confirm === 1 ? 'has' : 'have'} details to confirm`].filter(Boolean);
+  return parts.length ? `${parts.join(', and ')}.` : 'All in order, going by what you’ve recorded.';
+};
 
 export function Accounts() {
   const { ws, today, can } = useInside();
@@ -40,7 +46,7 @@ export function Accounts() {
     );
   }
   return (
-    <Page title="Accounts and services" intro={<p>{plural(rows.length, 'account')}. {count('action') ? `${count('action')} ${count('action') === 1 ? 'needs' : 'need'} action.` : 'None need action.'}</p>} tabs={<Tabs label="Accounts" items={TABS} />}
+    <Page title="Accounts and services" intro={<p>{plural(rows.length, 'account')}. {inShort(count('action'), count('confirm'))}</p>} tabs={<Tabs label="Accounts" items={TABS} />}
       actions={can.manage && <><Go to="/app/accounts/add">Add accounts</Go>{count('confirm') > 0 && <Go look="plain" to="/app/accounts/check">Fill in missing details</Go>}</>}>
       {rows.length > 8 && (
         <div className="filters no-print">
@@ -85,7 +91,7 @@ export function Projects() {
           <li key={p.id}>
             <h2 className="own">{p.name}</h2>
             <p>{PROJECT_KINDS[p.kind]}{p.url && <>, <Away href={p.url}>{p.url.replace('https://', '')}</Away></>}</p>
-            {p.description && <p className="typed">{p.description}</p>}
+            {p.description && <Typed text={p.description} />}
             <p className="quiet">{accounts.length ? <>Uses {accounts.map((a, i) => <span key={a.id}>{i > 0 && ', '}<Link to={`/app/accounts/${a.id}`}>{a.name}</Link></span>)}</> : 'No accounts linked yet. Open an account and choose this project.'}</p>
             {can.manage && (
               <div className="row">

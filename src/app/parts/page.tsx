@@ -86,8 +86,21 @@ export const Away = ({ href, children }: { href: string; children: ReactNode }) 
   <a href={href} target="_blank" rel="noopener noreferrer" className="away">{children}<span className="sr"> (opens in a new tab)</span><Icon name="out" size={14} /></a>
 );
 
-/** Text that somebody typed over several lines, shown the way they wrote it. */
-export const Typed = ({ text }: { text: string }) => <p className="typed">{text}</p>;
+/** What somebody typed, word for word and line by line. Lines that start with a dash become a list. */
+export function Typed({ text }: { text: string }) {
+  const parts: { list: boolean; lines: string[] }[] = [];
+  for (const line of text.split('\n')) {
+    const list = line.startsWith('- ');
+    if (parts.at(-1)?.list !== list) parts.push({ list, lines: [] });
+    parts.at(-1)!.lines.push(list ? line.slice(2) : line);
+  }
+  return (
+    <div className="typed">{parts.map(({ list, lines }, i) => {
+      const words = lines.join('\n').trim();
+      return list ? <ul key={i} className="plain-list">{lines.map((l, n) => <li key={n}>{l}</li>)}</ul> : words && <p key={i}>{words}</p>;
+    })}</div>
+  );
+}
 
 export const Loading = ({ what = 'Loading' }: { what?: string }) => <p className="loading" role="status">{what}…</p>;
 

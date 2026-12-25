@@ -1,6 +1,6 @@
 import { and, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
-import { dayOf } from '../../shared/dates.ts';
+import { dayOf, formatDay } from '../../shared/dates.ts';
 import type { AuditAction, Workspace } from '../../shared/model.ts';
 import * as t from '../db/schema.ts';
 import { newId } from './crypto.ts';
@@ -11,6 +11,8 @@ import { forContributor, loadWorkspace, refreshForToday, syncTasks } from './wor
 export type Statement = BatchItem<'sqlite'>;
 
 export const actorName = (c: Ctx) => c.get('user').name || c.get('user').email;
+/** Adds a note under the ones already there, saying who wrote it and when. */
+export const addNote = (c: Ctx, notes: string, note: string) => (note ? [notes, `${formatDay(dayOf())}, ${actorName(c)}: ${note}`].filter(Boolean).join('\n\n') : notes);
 
 export const audit = (c: Ctx, action: AuditAction, subject = '', options: { businessId?: string | null; staff?: boolean } = {}): Statement =>
   c.get('db').insert(t.auditLog).values({

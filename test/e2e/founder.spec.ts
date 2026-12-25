@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { dayOf } from '../../src/shared/dates.ts';
-import { expect, founder, press, said, test } from './helpers.ts';
+import { as, CONTEXT, expect, founder, press, said, test } from './helpers.ts';
 
 const today = dayOf();
 
@@ -180,4 +180,85 @@ test('the assistant answers the common questions from the records, without AI', 
     await expect(page.locator('.unfolded')).toBeVisible();
   }
   await expect(page.getByText('Typed questions aren’t switched on yet.')).toBeVisible();
+});
+
+test('accounts are grouped into projects, with evidence kept beside them', async ({ page, context }) => {
+  const f = await founder(context);
+  const { id } = await f.inside('POST', '/assets', { serviceId: 'supabase', name: 'Supabase', category: 'database', owner: 'business' });
+  await page.goto('/app/accounts/projects');
+  await press(page, 'Add a project');
+  await page.getByLabel('Name', { exact: true }).fill('Bookings app');
+  await page.getByLabel('Web address').fill('https://bookings.example.com');
+  await press(page, 'Add project');
+  await said(page, 'Project added');
+  await page.goto(`/app/accounts/${id}/edit`);
+  await page.getByLabel('Project').selectOption('Bookings app');
+  await press(page, 'Save');
+  await said(page, 'Saved');
+  await page.goto('/app/accounts/projects');
+  await expect(page.getByText('Uses Supabase')).toBeVisible();
+
+  await page.getByRole('link', { name: 'Supabase' }).click();
+  await expect(page.getByText('Stated by you')).toBeVisible();
+  await press(page, 'Add evidence');
+  await page.getByLabel('What did you see?').fill('Signed in and saw the company as the account holder.');
+  await page.getByRole('dialog').getByRole('button', { name: 'Add evidence' }).click();
+  await said(page, 'Evidence added');
+  await expect(page.getByText('Evidence recorded')).toBeVisible();
+  await press(page, 'Remove this evidence');
+  await press(page, 'Remove evidence');
+  await said(page, 'Evidence removed');
+  await expect(page.getByText('Stated by you')).toBeVisible();
+
+  await page.goto('/app/accounts/projects');
+  await press(page, 'Remove Bookings app');
+  await press(page, 'Remove project');
+  await said(page, 'Project removed');
+  expect((await f.workspace()).assets).toMatchObject([{ name: 'Supabase', projectId: null }]);
+});
+
+test('two-step sign-in is recorded once it’s on, and so is the password manager', async ({ page, context }) => {
+  const f = await founder(context);
+  await f.inside('POST', '/assets', { serviceId: 'github', name: 'GitHub', category: 'code', owner: 'business', twoStep: 'off', recovery: 'not_ready', criticality: 'essential' });
+  await page.goto('/app/protection');
+  await page.getByRole('link', { name: /GitHub/ }).first().click();
+  await expect(page.getByRole('heading', { name: 'Protect GitHub' })).toBeVisible();
+  await page.getByRole('group', { name: 'Is two-step sign-in on now?' }).getByRole('radio', { name: 'Yes' }).check();
+  await page.getByRole('group', { name: 'Could you get back in without your phone?' }).getByRole('radio', { name: 'Yes' }).check();
+  await press(page, 'Save');
+  await said(page, 'Saved');
+  await page.waitForURL(/\/app\/protection$/);
+  expect((await f.workspace()).assets).toMatchObject([{ twoStep: 'on', recovery: 'ready' }]);
+
+  await page.goto('/app/credentials/vault');
+  await press(page, 'We use Bitwarden');
+  await said(page, 'Bitwarden added to your register');
+  await expect(page.getByText('You keep passwords in Bitwarden.')).toBeVisible();
+});
+
+test('somebody with two businesses sees one at a time', async ({ page, context }) => {
+  const f = await founder(context, { name: 'Harbour & Pine' });
+  await f.inside('POST', '/assets', { name: 'Harbour’s own domain', category: 'domain' });
+  await f.send('POST', '/businesses', { name: 'Second Venture', yourName: 'Tolu Adebayo', context: CONTEXT, answers: {}, emailReminders: false });
+  await page.goto('/app/accounts');
+  const which = page.getByRole('combobox', { name: 'Business' });
+  await which.selectOption('Second Venture');
+  await expect(page.getByText('Your register is empty')).toBeVisible();
+  await page.reload();
+  await expect(which.locator('option:checked')).toHaveText('Second Venture');
+  await which.selectOption('Harbour & Pine');
+  await expect(page.getByRole('link', { name: 'Harbour’s own domain' })).toBeVisible();
+  await expect(page.getByText('1 account. 1 has details to confirm.')).toBeVisible();
+});
+
+test('coming back from the payment page waits for the bank, then opens what was bought', async ({ page, context, another }) => {
+  const f = await founder(context);
+  const { orderId } = await f.inside<{ orderId: string }>('POST', '/orders', { item: 'essentials' });
+  await page.goto(`/app/settings/billing?paid=${orderId}`);
+  await expect(page.getByText('We’re waiting for the bank to confirm your payment.')).toBeVisible();
+  // Nothing in the address counts as payment. Only our own server can say that it arrived.
+  expect((await f.workspace()).business.plan).toBe('free');
+  await as(await another('admin'))('POST', `/staff/orders/${orderId}/paid`);
+  await expect(page.getByText('We’ve received your payment. Thank you.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Founder Essentials', level: 3 })).toBeVisible();
 });

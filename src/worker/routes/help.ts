@@ -5,7 +5,7 @@ import { FINDING_MOVES, FINDING_STATUS, messageInput, REQUEST_KINDS, requestInpu
 import * as t from '../db/schema.ts';
 import { newId } from '../lib/crypto.ts';
 import { type App, body, type Ctx, iso, managers, notFound, only, owners, Problem, requireRecent } from '../lib/http.ts';
-import { actorName, audit, commit, mustBelong, notify } from '../lib/write.ts';
+import { actorName, addNote, audit, commit, mustBelong, notify } from '../lib/write.ts';
 import { placeOrder, tellStaff } from './billing.ts';
 import { assignable } from './tasks.ts';
 
@@ -69,9 +69,8 @@ export const findings = new Hono<App>().use(only('owner', 'admin', 'contributor'
     if (!move) throw new Problem(409, 'wrong_step', 'That isn’t the next step for this finding.');
     if (move.managersOnly && c.get('role') === 'contributor') throw new Problem(403, 'not_allowed', 'An owner or administrator needs to decide this.');
     if (move.needs === 'note' && input.note.length < 10) throw new Problem(422, 'invalid', 'Say why you are accepting this risk, for the record.', { fields: { note: 'Say why you are accepting this risk, for the record.' } });
-    const note = input.note ? `${row.verification ? `${row.verification}\n\n` : ''}${iso().slice(0, 10)}, ${actorName(c)}: ${input.note}` : row.verification;
     const res = await commit(c, [
-      c.get('db').update(t.findings).set({ status: input.to, verification: note, updatedAt: iso() }).where(and(eq(t.findings.id, row.id), eq(t.findings.status, row.status))),
+      c.get('db').update(t.findings).set({ status: input.to, verification: addNote(c, row.verification, input.note), updatedAt: iso() }).where(and(eq(t.findings.id, row.id), eq(t.findings.status, row.status))),
       audit(c, 'finding.update', `${row.title} (${FINDING_STATUS[input.to]})`),
     ]);
     c.executionCtx.waitUntil(tellStaff(c.env, c.get('db'), 'A customer has updated something', 'A piece of review work has moved to its next step.', row.requestId ? `/app/staff/requests/${row.requestId}` : '/app/staff'));

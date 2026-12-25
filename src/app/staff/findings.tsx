@@ -69,7 +69,7 @@ function Reader({ d, f }: { d: Detail; f: StaffFinding }) {
       <Sect title="What’s wrong"><Typed text={f.description} /><Facts items={[['It affects', f.service]]} /></Sect>
       <Sect title="How we know"><Typed text={f.evidence} /></Sect>
       <Sect title="What to do about it"><Typed text={f.recommendation} /><Facts items={[['How much work', f.effort]]} /></Sect>
-      <Sect title="What has been checked">{f.verification ? <Typed text={f.verification} /> : <p className="quiet">Nothing recorded yet.</p>}</Sect>
+      <Sect title="Checks and decisions">{f.verification ? <Typed text={f.verification} /> : <p className="quiet">Nothing recorded yet.</p>}</Sect>
       <Sect title="What this doesn’t cover"><Typed text={f.limitations} /></Sect>
     </Page>
   );

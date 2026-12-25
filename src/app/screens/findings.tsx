@@ -91,7 +91,7 @@ export function OneFinding() {
           })}</ol>
         )}
       </Sect>
-      <Sect title="What has been checked">{f.verification ? <Typed text={f.verification} /> : <p className="quiet">Nothing yet. Notes from each check will be kept here.</p>}</Sect>
+      <Sect title="Checks and decisions">{f.verification ? <Typed text={f.verification} /> : <p className="quiet">Nothing yet. What we test and what you decide is kept here, with the date.</p>}</Sect>
       <Sect title="What this doesn’t cover"><Typed text={f.limitations} /><p className="quiet">Last updated {formatDay(f.updatedAt)}.</p></Sect>
     </Page>
   );

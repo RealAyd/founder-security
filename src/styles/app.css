@@ -57,11 +57,11 @@
 /* ---------- Pages ---------- */
 .page { display: grid; gap: 2rem; align-content: start; max-width: 74rem; padding: clamp(1.6rem, 1rem + 2vw, 2.9rem) var(--gutter) 6rem; }
 .page-head { display: grid; gap: 0.75rem; justify-items: start; }
-.page-head h1 { max-width: 30ch; font-size: clamp(1.75rem, 1.4rem + 1.3vw, 2.3rem); line-height: 1.15; overflow-wrap: anywhere; }
+.page-head h1 { font-size: clamp(1.75rem, 1.4rem + 1.3vw, 2.3rem); line-height: 1.15; overflow-wrap: anywhere; }
 .page-head h1.is-own { font: 700 clamp(1.65rem, 1.35rem + 1.2vw, 2.1rem)/1.2 var(--sans); letter-spacing: -0.012em; }
-/* An even second line would leave a gap between the title and the status beside it. */
-.page-title h1 { text-wrap: wrap; }
-.page-title { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.4rem; }
+/* The status follows the title's last word, wherever the title happens to wrap. */
+.page-title { max-width: 52rem; }
+.page-title h1 { display: inline; margin-right: clamp(0.8rem, 2vw, 1.4rem); }
 .page-head .lead { display: grid; gap: 0.5rem; max-width: 64ch; font-size: 1.125rem; }
 .page-head .row { margin-top: 0.5rem; }
 .back { display: inline-flex; align-items: center; gap: 0.3rem; min-height: 1.75rem; font-weight: 550; text-decoration: none; }
@@ -86,7 +86,9 @@
 .empty h2, .empty h3 { font: 700 1.125rem/1.35 var(--sans); letter-spacing: normal; }
 .empty p { max-width: 62ch; }
 .empty .row { margin-top: 0.5rem; }
-.typed { white-space: pre-line; overflow-wrap: anywhere; }
+.typed { display: grid; gap: 0.4rem; overflow-wrap: anywhere; }
+.typed p { white-space: pre-line; }
+.typed ul + p { margin-top: 0.7rem; }
 .away { display: inline-flex; align-items: baseline; gap: 0.35rem; }
 .away .icon { align-self: center; }
 .late { color: var(--attention); font-weight: 600; }
@@ -208,7 +210,8 @@
 }
 
 @media print {
-  .side, .top, .tabs, .said { display: none !important; }
+  .side, .top, .tabs, .said, .button, .link { display: none !important; }
+  .band { padding: 0 0 1.5rem; color: inherit; }
   .app { display: block; }
   .page { padding: 0; max-width: none; }
 }
