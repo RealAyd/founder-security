@@ -75,6 +75,7 @@ export function sampleWorkspace(): Workspace {
     approvals: [],
     findings: [finding],
     requests: [{ id: id('req', 1), kind: 'review', projectId: id('prj', 1), scopes: ['signin', 'permissions', 'database'], details: '', timing: '', status: 'active', scopeText: '', reviewer: '', quotePence: 49900, authorisedAt: '2026-11-12T09:00:00.000Z', paidAt: '2026-11-12T09:00:00.000Z', createdAt: '2026-11-08T09:00:00.000Z', messages: [] }],
+    websites: [], problems: [],
   };
   ws.tasks = deriveTasks(ws, SAMPLE_DAY).map((d, i): Task => ({
     ...d, id: id('tsk', i + 1), ruleKey: d.key, kind: 'rule', status: 'open', assigneeId: null, createdAt: '2026-11-03T09:00:00.000Z', closedAt: null, closedBy: null, closedNote: '',

@@ -3,6 +3,7 @@ import type { Asset, Person } from '../../src/shared/model.ts';
 import { planOffboarding } from '../../src/shared/offboarding.ts';
 import { scenarioStates } from '../../src/shared/recovery.ts';
 import { areaStates, assetState, credentialDone, deriveTasks, known, reviewDue, reviewState, stageLabel, stagesFor, suggestAction } from '../../src/shared/tasks.ts';
+import type { SiteProblem, Website } from '../../src/shared/watch/types.ts';
 import { emptyWorkspace, id, sampleWorkspace, today } from './helpers.ts';
 
 const base = sampleWorkspace().assets[0]!;
@@ -144,6 +145,39 @@ describe('area states', () => {
   });
   it('marks an area with an urgent task as requiring attention', () => {
     expect(areaStates(sampleWorkspace(), today).find((a) => a.area === 'ownership')!.status).toBe('attention');
+  });
+});
+
+describe('what we saw on a website', () => {
+  const website = (n: number, host: string, domain = host): Website => ({ id: id('web', n), host, domain, borrowed: false, code: 'fs-1', proof: 'dns', provedAt: null, steps: { front: { at: '2026-12-01T09:00:00.000Z', outcome: 'done', notes: [] } }, found: [], addresses: [], facts: {}, watch: true, createdAt: '2026-12-01T09:00:00.000Z' });
+  const problem = (n: number, site: Website, rule: SiteProblem['rule'], severity: SiteProblem['severity'], more: Partial<SiteProblem> = {}): SiteProblem => ({ id: id('prb', n), websiteId: site.id, rule, key: '', severity, place: '', more: [], firstSeenAt: '2026-12-01T09:00:00.000Z', lastSeenAt: '2026-12-01T09:00:00.000Z', fixedAt: null, acceptedAt: null, acceptedBy: null, acceptedNote: '', ...more });
+  const shop = website(1, 'shop.co.uk');
+
+  it('is a job if it matters, most serious first, and says which website', () => {
+    const ws = { ...emptyWorkspace(), websites: [shop], problems: [problem(1, shop, 'no-dmarc', 'medium'), problem(2, shop, 'open-file', 'critical', { key: '/.env', place: '/.env', more: ['settings'] }), problem(3, shop, 'no-security-txt', 'low')] };
+    const jobs = deriveTasks(ws, today);
+    expect(jobs.map((j) => j.key)).toEqual([`problem:${id('prb', 2)}`, `problem:${id('prb', 1)}`]);
+    expect(jobs[0]).toMatchObject({ resolve: null, link: `/app/websites/${shop.id}#${id('prb', 2)}`, why: expect.stringMatching(/^On shop\.co\.uk\. /) });
+    expect(jobs[0]!.steps.length).toBeGreaterThan(0);
+  });
+  it('stops being a job once it’s put right, or somebody decides to leave it', () => {
+    const ws = { ...emptyWorkspace(), websites: [shop], problems: [problem(1, shop, 'no-dmarc', 'medium', { fixedAt: '2026-12-02T09:00:00.000Z' }), problem(2, shop, 'no-https', 'high', { acceptedAt: '2026-12-02T09:00:00.000Z' })] };
+    expect(deriveTasks(ws, today)).toEqual([]);
+  });
+  it('is one job for one domain, even if the first website’s copy was left as it is', () => {
+    const app = website(2, 'app.shop.co.uk', 'shop.co.uk');
+    const other = website(3, 'other.co.uk');
+    const problems = [problem(1, shop, 'no-dmarc', 'medium'), problem(2, app, 'no-dmarc', 'medium'), problem(3, other, 'no-dmarc', 'medium')];
+    const ws = { ...emptyWorkspace(), websites: [shop, app, other], problems };
+    expect(deriveTasks(ws, today).map((j) => j.key).sort()).toEqual([`problem:${id('prb', 1)}`, `problem:${id('prb', 3)}`]);
+    problems[0]!.acceptedAt = '2026-12-02T09:00:00.000Z';
+    expect(deriveTasks(ws, today).map((j) => j.key)).toEqual([`problem:${id('prb', 3)}`]);
+  });
+  it('never counts as a review, however little is wrong', () => {
+    const ws = { ...emptyWorkspace(), websites: [shop] };
+    expect(areaStates(ws, today).find((a) => a.area === 'application')).toMatchObject({ status: 'unverified', note: 'Checked from outside, but not independently reviewed.' });
+    const open = { ...ws, tasks: [{ ...sampleWorkspace().tasks[0]!, area: 'application' as const, status: 'open' as const, priority: 97 }] };
+    expect(areaStates(open, today).find((a) => a.area === 'application')).toMatchObject({ status: 'attention' });
   });
 });
 

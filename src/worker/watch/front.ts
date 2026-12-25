@@ -32,7 +32,7 @@ export async function front(out: Outside, site: Site, today = dayOf()): Promise<
     if (why === 'refused' || why === 'spent') return n.missed('This address leads somewhere we don’t go, such as a private network.', true).result();
     if (why === 'certificate') n.problem('bad-certificate');
     else if (plain.reply && plain.reply.url.protocol === 'http:' && !plain.left) n.looked('site-down').problem('no-https');
-    else if (plain.left) return movedTo(n, plain.left).result();
+    else if (plain.left) return movedTo(n, site, plain.left).result();
     // The name leads nowhere. The check on the domain says so, and once is enough.
     else if (why === 'address') return n.missed('There’s nothing at this address to look at.', true).result();
     else return n.problem('site-down').result();
@@ -40,7 +40,9 @@ export async function front(out: Outside, site: Site, today = dayOf()): Promise<
     return n.result();
   }
   n.looked('site-down', 'bad-certificate', 'no-https');
-  if (seen.left) return movedTo(n, seen.left).result();
+  if (seen.left) return movedTo(n, site, seen.left).result();
+  n.facts.movedTo = '';
+  n.looked('sent-away');
 
   const { reply } = seen;
   n.found(fromHeaders(reply.headers), fromHosts([reply.url.hostname, ...(await out.name(reply.url.hostname, 'A')).alias]));
@@ -65,7 +67,13 @@ export async function front(out: Outside, site: Site, today = dayOf()): Promise<
   return n.result();
 }
 
-const movedTo = (n: Notes, to: URL) => { n.facts.movedTo = to.hostname; return n.missed(`This address sends people to ${to.hostname}. Check that one too.`, true); };
+function movedTo(n: Notes, site: Site, to: URL) {
+  n.facts.movedTo = to.hostname;
+  n.looked('sent-away').missed(`This address sends people to ${to.hostname}. Check that one too.`, true);
+  const before = site.before?.movedTo;
+  if (before !== undefined && before !== to.hostname) n.problem('sent-away', { place: to.hostname, more: before ? [before] : [] });
+  return n;
+}
 
 const STARTING_PAGES = /^(?:welcome to (?:nginx|openresty|caddy)|apache\d? .*default page|(?:apache )?http server test page|test page for the |iis windows|domain default page|default web site page|index of \/|it works!?$|default parallels|future home of something|web server's default page)/i;
 const SAMPLE_TITLES = new Set([

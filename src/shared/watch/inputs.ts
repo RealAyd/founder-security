@@ -13,6 +13,13 @@ export const websiteAddress = z.string().max(500, 'That’s too long to be a web
 export const VISITOR = /^[0-9a-v]{24}$/;
 export const newVisitor = () => [...crypto.getRandomValues(new Uint8Array(24))].map((b) => (b % 32).toString(32)).join('');
 
+/** Adding a website inside the app. Somebody who already put their code up for a free check brings the word it came from, and doesn't have to do it again. */
+export const websiteInput = z.object({ address: websiteAddress, visitor: z.string().regex(VISITOR, 'Reload the page and try again.').optional() });
+export const lookInput = z.object({ step: z.enum(STEP_IDS as [StepId, ...StepId[]]) });
+export const watchInput = z.object({ watch: z.boolean() });
+/** `place` is what they were looking at when they decided. If it's changed since, they're asked to look again. */
+export const leaveInput = z.object({ note: z.string().trim().max(400).default(''), place: z.string().max(200) });
+
 export const websiteProofInput = z.object({ address: websiteAddress, visitor: z.string().regex(VISITOR, 'Reload the page and try again.') });
 export const websiteStepInput = websiteProofInput.extend({
   step: z.enum(STEP_IDS as [StepId, ...StepId[]]),

@@ -5,7 +5,7 @@ import type { AuditAction, Workspace } from '../../shared/model.ts';
 import { PLANS, ROOM_FOR } from '../../shared/plans.ts';
 import * as t from '../db/schema.ts';
 import { newId } from './crypto.ts';
-import { type Ctx, type Db, Problem, turnedDown } from './http.ts';
+import { type Ctx, type Db, iso, MINUTE, Problem, turnedDown } from './http.ts';
 import { within } from './limits.ts';
 import { type Mail, tryMail } from './mail.ts';
 import { claimDay, forContributor, loadWorkspace, refreshForToday, syncTasks } from './workspace.ts';
@@ -29,26 +29,34 @@ export const entry = (db: Db, businessId: string | null, by: By, action: AuditAc
 export const audit = (c: Ctx, action: AuditAction, subject = '', options: { businessId?: string | null; staff?: boolean; onlyIf?: SQL } = {}): Statement =>
   entry(c.get('db'), options.businessId === undefined ? (c.get('business')?.id ?? null) : options.businessId, { actorId: c.get('user').id, actor: actorName(c), staff: options.staff ?? false }, action, subject, options.onlyIf);
 
+/** For something people do over and over, such as each part of one check. It's one line in the record, not seven. */
+export const auditOnce = (c: Ctx, action: AuditAction, subject: string, minutes: number): Statement => {
+  const [bid, me, line] = [c.get('business').id, c.get('user').id, subject.slice(0, 200)];
+  const a = t.auditLog;
+  return c.get('db').insert(a).select(sql`select ${newId('log')}, ${bid}, ${me}, ${actorName(c)}, 0, ${action}, ${line}, ${iso()} where not exists
+    (select 1 from ${a} where ${a.businessId} = ${bid} and ${a.at} > ${iso(Date.now() - minutes * MINUTE)} and ${a.actorId} = ${me} and ${a.action} = ${action} and ${a.subject} = ${line})`);
+};
+
 /** For `onlyIf`: the row is still there, and still at the step it was at when somebody decided what to do with it. */
 export const still = (table: typeof t.requests | typeof t.findings | typeof t.orders | typeof t.enquiries | typeof t.incidents | typeof t.approvals, id: string, status?: string) =>
   sql`exists (select 1 from ${table} where ${table.id} = ${id}${status === undefined ? sql`` : sql` and ${table.status} = ${status}`})`;
 export const changedSince = () => new Problem(409, 'changed', 'This changed while you had it open. Reload the page, then try again.');
 
-const ROOM = { assets: 'accounts', people: 'people', projects: 'projects', credentials: 'credentials', backups: 'backups', emergency_contacts: 'emergency contacts', service_requests: 'requests', approvals: 'requests for approval' };
+const ROOM = { assets: 'accounts', people: 'people', projects: 'projects', credentials: 'credentials', backups: 'backups', emergency_contacts: 'emergency contacts', service_requests: 'requests', approvals: 'requests for approval', websites: 'websites' };
 /**
  * Whether one more fits, counted as it is saved, so that several sent at the same moment can't slip past.
  * The entry that carries `onlyIf` goes after whatever is being added.
  */
 export function room(c: Ctx, table: keyof typeof ROOM): { onlyIf: SQL; refusal: Problem } {
   const { id, plan } = c.get('business');
-  const byPlan = table === 'assets' || table === 'people';
+  const byPlan = table === 'assets' || table === 'people' || table === 'websites';
   const most = byPlan ? PLANS[plan][table] : ROOM_FOR;
   // Somebody who has left stays on the list as history, and doesn't count.
   const counted = table === 'people' ? sql`status <> 'left'` : sql`true`;
   return {
     onlyIf: sql`(select count(*) from ${sql.raw(table)} where business_id = ${id} and ${counted}) <= ${most}`,
     refusal: byPlan && plan === 'free'
-      ? new Problem(403, 'plan_limit', `The free plan covers ${most} ${ROOM[table]}. Founder Essentials covers as many as you’re likely to need.`)
+      ? new Problem(403, 'plan_limit', table === 'websites' ? `The free plan covers one website. Founder Essentials covers ${PLANS.essentials.websites}.` : `The free plan covers ${most} ${ROOM[table]}. Founder Essentials covers as many as you’re likely to need.`)
       : new Problem(403, 'full', `You’ve reached the limit of ${most} ${ROOM[table]}. Contact us if you need more.`),
   };
 }

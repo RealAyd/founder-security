@@ -1,6 +1,6 @@
 import type { StepResult } from '../../shared/watch/types.ts';
 import { each, type Outside, readJson } from './outside.ts';
-import { Notes, type Site } from './site.ts';
+import { again, Notes, type Site } from './site.ts';
 
 /** Words that usually mean information about people, or a way in. Reading a table's name is as close as we get to what's in it. */
 const ABOUT_PEOPLE = new Set(`user profile customer client account member order booking payment invoice subscription message chat conversation contact lead address phone email student pupil patient parent child children
@@ -19,11 +19,16 @@ const LIKELY = ['users', 'customers', 'orders', 'messages', 'profiles'];
  */
 export async function data(out: Outside, site: Site): Promise<StepResult> {
   const n = new Notes('data');
-  const { supabase = null, firebase = null } = site.leads ?? {};
-  if (!supabase && !firebase) return n.note('We didn’t see a Supabase or Firebase database in your website’s code, so there was nothing to ask. If your information is kept somewhere else, we can’t see it from outside.').result();
+  if (!site.leads) return n.missed('We couldn’t read your website’s code, and that’s how we find out which database it uses.', true).result();
+  const { supabase, firebase, whole } = site.leads;
+  if (!supabase && !firebase) {
+    return (whole
+      ? n.note('We didn’t see a Supabase or Firebase database in your website’s code, so there was nothing to ask. If your information is kept somewhere else, we can’t see it from outside.')
+      : n.missed('We didn’t see a Supabase or Firebase database in the code we read, but there’s more code that we didn’t reach.')).result();
+  }
 
-  if (supabase) await askSupabase(n, out, supabase);
-  if (firebase) await askFirebase(n, out, firebase);
+  if (supabase) await askSupabase(n, out, { ...supabase, tables: [...new Set([...again(site, 'table-open'), ...supabase.tables])] });
+  if (firebase) await askFirebase(n, out, { ...firebase, collections: [...new Set([...again(site, 'collection-open'), ...firebase.collections])] });
   n.note('We don’t check stored files, such as pictures and documents your customers upload. Look at who can open those yourself.');
   return n.result();
 }

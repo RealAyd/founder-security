@@ -3,6 +3,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { routePath } from 'hono/route';
 import { PAGE_HEADERS } from '../shared/headers.ts';
 import { everyMorning } from './daily.ts';
+import { doRounds } from './watch/rounds.ts';
 import type { AppEnv } from './env.ts';
 import { frontDoor } from './lib/door.ts';
 import { type App, encrypted, member, openDatabase, Problem, sameOriginOnly, securityHeaders, signedIn } from './lib/http.ts';
@@ -19,6 +20,7 @@ import { staffRoutes } from './routes/staff.ts';
 import { askOwner, taskRoutes } from './routes/tasks.ts';
 import { invites, members, offboardings, offboardingStart, reviews } from './routes/team.ts';
 import { websiteCheck } from './routes/website-check.ts';
+import { problems, websites } from './routes/websites.ts';
 
 /** Everything about one business. Nothing below runs until `member` has checked that the caller belongs to it. */
 const inside = new Hono<App>()
@@ -33,6 +35,8 @@ const inside = new Hono<App>()
   .route('/approvals', approvals)
   .route('/requests', requests)
   .route('/findings', findings)
+  .route('/websites', websites)
+  .route('/problems', problems)
   .route('/orders', billing)
   .route('/assistant', assistant)
   .route('/', business)
@@ -90,7 +94,8 @@ app.get('/app', serveApp).get('/app/*', serveApp);
 
 export default {
   fetch: app.fetch,
-  async scheduled(_event, env) {
-    await everyMorning(env);
+  /** Two timetables: the daily watch runs every minute, and everything else each morning. */
+  async scheduled(event, env) {
+    await (event.cron === '* * * * *' ? doRounds(env) : everyMorning(env));
   },
 } satisfies ExportedHandler<AppEnv>;

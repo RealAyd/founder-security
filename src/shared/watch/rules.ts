@@ -163,6 +163,12 @@ export const RULES = {
     why: () => 'We tried your home page and nothing answered.',
     fix: () => ['Try it yourself, on a phone that isn’t on your wifi.', 'Sign in to your hosting and look for a message, such as an unpaid bill or a failed update.', 'If you changed something today, put it back.'],
   }),
+  'sent-away': rule({
+    step: 'front', group: 'open', severity: 'critical', area: 'ownership', effort: 'minutes',
+    title: (p, host) => `${host} now sends people to ${p.place}`,
+    why: (p) => `${nth(p, 0) ? `It used to send them to ${nth(p, 0)}` : 'It used to show them your own website'}. If you didn’t change it, somebody else is choosing where your visitors end up. That’s what a break-in often looks like.`,
+    fix: () => ['If this was you or your developer, tell us below and we’ll remember it.', 'If it wasn’t, sign in to your hosting, change your password and publish your last good copy.', 'Then check your domain’s records still point at your own hosting.'],
+  }),
   'page-error': rule({
     step: 'front', group: 'broken', severity: 'high', area: 'continuity', effort: 'hours',
     title: () => 'Your home page shows an error',
@@ -385,6 +391,12 @@ export const RULES = {
     why: () => 'Test copies and admin pages are usually less protected than the real thing, and often use real customer information.',
     fix: () => ['If you don’t need it, take it down and delete its record.', 'If you do, put a password in front of it.', 'Check it doesn’t use your live database.'],
   }),
+  'new-address': rule({
+    step: 'addresses', group: 'open', severity: 'low', area: 'ownership', effort: 'minutes',
+    title: (p) => `${p.place} is new`,
+    why: () => 'It wasn’t there when we first looked. It’s usually something you or your developer has just set up. If nobody did, somebody else can change your domain’s records.',
+    fix: () => ['If this was you or your developer, tell us below and we’ll remember it.', 'If it wasn’t, sign in where your domain’s records are kept, change your password and delete the record.'],
+  }),
   'dead-addresses': rule({
     step: 'addresses', group: 'broken', severity: 'low', area: 'ownership', effort: 'minutes',
     title: (p) => `${plural(p.more.length, 'address', 'addresses')} under your domain ${p.more.length === 1 ? 'doesn’t' : 'don’t'} open`,
@@ -409,7 +421,9 @@ export const isRule = (id: string): id is RuleId => Object.hasOwn(RULES, id);
 export const ruleOf = (p: Pick<Problem, 'rule'>): Rule => RULES[p.rule];
 
 /** Something that has to be answered with "that was us", not fixed. */
-export const ASKS_WHO: RuleId[] = ['nameservers-changed', 'mail-changed'];
+export const ASKS_WHO: RuleId[] = ['nameservers-changed', 'mail-changed', 'sent-away', 'new-address'];
+/** Things that can put themselves right in a few minutes. Seen once by the daily watch, they're looked at again before anybody is told. */
+export const CAN_PASS: RuleId[] = ['no-address', 'mail-dead', 'site-down', 'page-error', 'bad-certificate', 'sent-away'];
 
 export const wordsFor = (p: Problem, host: string) => {
   const r = ruleOf(p);

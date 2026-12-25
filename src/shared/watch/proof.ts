@@ -21,6 +21,7 @@ const CLUES = {
   turned_away: 'Your website turned our checker away, so we couldn’t read your home page.',
   moved: 'This address only sends people somewhere else. Check the address your website really lives at.',
   silent: 'Your website didn’t answer us, so we couldn’t read your home page.',
+  unread: 'We couldn’t read your domain’s records just now. Wait a few minutes, then try again.',
 } as const;
 export type Clue = keyof typeof CLUES;
 /** An address that belongs to somebody else has no records of its own to use instead. */

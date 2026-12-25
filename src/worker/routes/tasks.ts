@@ -20,6 +20,9 @@ async function task(c: Ctx): Promise<Task> {
   return row;
 }
 
+/** Something we saw on a website. The website's own page is where it's checked again, or left as it is. */
+const isProblem = (row: Task) => row.ruleKey?.startsWith('problem:') ?? false;
+
 /** Completing a task updates the record behind it. The change is worked out here, never taken from the browser. */
 function apply(c: Ctx, resolve: Resolve): Statement {
   const db = c.get('db');
@@ -98,7 +101,7 @@ export const taskRoutes = new Hono<App>()
 
     const ws = await load(c);
     const rule = deriveTasks(ws, dayOf()).find((d) => d.key === row.ruleKey);
-    if (rule && !rule.resolve) throw new Problem(409, 'finish_elsewhere', 'This one is finished by updating the record it is about.', { link: rule.link });
+    if (rule && !rule.resolve) throw new Problem(409, 'finish_elsewhere', isProblem(row) ? 'We tick this off ourselves, once we can see it’s been put right. Open the website and check again.' : 'This one is finished by updating the record it is about.', { link: rule.link });
     const backed: Statement[] = record.length && row.assetId ? [db.update(t.assets).set({ verification: 'evidenced' }).where(and(eq(t.assets.id, row.assetId), eq(t.assets.businessId, bid), eq(t.assets.verification, 'stated')))] : [];
     return commit(c, [...(rule?.resolve ? [apply(c, rule.resolve)] : []), ...record, ...backed, audit(c, 'task.done', row.title)], { notes: { [row.id]: evidence?.note ?? row.closedNote } });
   })
@@ -106,6 +109,7 @@ export const taskRoutes = new Hono<App>()
   .post('/:id/dismiss', managers, async (c) => {
     const row = await task(c);
     if (row.status === 'done') throw new Problem(409, 'already_done', 'This task is already done.');
+    if (isProblem(row)) throw new Problem(409, 'finish_elsewhere', 'Open the website to say why you’re leaving this as it is.', { link: row.link });
     const { note } = await body(c, z.object({ note: z.string().trim().min(3, 'Say why it isn’t needed, so you remember later.').max(400) }));
     return commit(c, [c.get('db').update(t.tasks).set({ status: 'dismissed', closedAt: iso(), closedBy: actorName(c), closedNote: note }).where(mine(c, row.id)), audit(c, 'task.dismiss', row.title)]);
   })

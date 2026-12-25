@@ -57,10 +57,16 @@ const bodies = (i: Ids): Record<string, unknown> => ({
   'POST /findings/:id/move': { to: 'accepted', note: 'I accept this on their behalf' },
   'POST /findings/:id/assign': { assigneeId: null },
   'POST /orders': { item: 'essentials' },
+  'POST /websites': { address: 'example.com' },
+  'POST /websites/:id/proof': {},
+  'POST /websites/:id/check': { step: 'records' },
+  'PATCH /websites/:id': { watch: false },
+  'POST /problems/:id/leave': { note: 'We know about this', place: '' },
+  'POST /problems/:id/reopen': {},
   'POST /assistant': { messages: [{ role: 'user', text: 'What do they have?' }] },
 });
 
-const TABLE_FOR: Record<string, string> = { projects: 'projects', people: 'people', assets: 'assets', access: 'asset_access', credentials: 'credentials', evidence: 'evidence', backups: 'backups', contacts: 'emergency_contacts', tasks: 'tasks', offboardings: 'offboardings', invites: 'invites', requests: 'service_requests', findings: 'findings', orders: 'orders', approvals: 'approvals', members: 'user' };
+const TABLE_FOR: Record<string, string> = { websites: 'websites', problems: 'site_problems', projects: 'projects', people: 'people', assets: 'assets', access: 'asset_access', credentials: 'credentials', evidence: 'evidence', backups: 'backups', contacts: 'emergency_contacts', tasks: 'tasks', offboardings: 'offboardings', invites: 'invites', requests: 'service_requests', findings: 'findings', orders: 'orders', approvals: 'approvals', members: 'user' };
 function address(path: string, bid: string, i: Ids) {
   const local = path.replace('/api/b/:bid', '') || '/';
   const group = local.split('/')[1]!;
@@ -68,7 +74,7 @@ function address(path: string, bid: string, i: Ids) {
   return { local, url: `/api/b/${bid}${filled === '/' ? '' : filled}` };
 }
 
-const TABLES = ['businesses', 'memberships', 'invites', 'projects', 'people', 'assets', 'asset_access', 'access_decisions', 'evidence', 'credentials', 'facts', 'backups', 'emergency_contacts', 'tasks', 'offboardings', 'offboarding_steps', 'service_requests', 'request_messages', 'findings', 'orders', 'approvals', 'notifications', 'audit_log', 'support_grants', 'assistant_usage'];
+const TABLES = ['websites', 'site_problems', 'businesses', 'memberships', 'invites', 'projects', 'people', 'assets', 'asset_access', 'access_decisions', 'evidence', 'credentials', 'facts', 'backups', 'emergency_contacts', 'tasks', 'offboardings', 'offboarding_steps', 'service_requests', 'request_messages', 'findings', 'orders', 'approvals', 'notifications', 'audit_log', 'support_grants', 'assistant_usage'];
 const snapshot = async (bid: string) => Object.fromEntries(await Promise.all(TABLES.map(async (table) => [table, await rows(`select * from ${table} where ${table === 'businesses' ? 'id' : 'business_id'} = ? order by rowid`, bid)])));
 
 /** A business with at least one of everything. */
@@ -91,6 +97,8 @@ async function full(name: string, email?: string): Promise<{ who: Founder; ids: 
   await must(b.post(`${at}/orders`, { item: 'secure' }).then(async (r) => (r.status === 409 ? (await db.prepare(`insert into orders (id, business_id, item, pence, method, ordered_by) values (?, ?, 'secure', 24900, 'invoice', 'usr')`).bind(`ord_${bid.slice(4)}`, bid).run(), { ...r, status: 200 }) : r)));
   await db.prepare(`insert into findings (id, business_id, request_id, title, description, service, evidence, impact, recommendation, effort, severity, limitations, written_by, published_at) values (?, ?, ?, 'T', 'D', 'S', 'E', 'I', 'R', 'E', 'high', 'L', 'someone', '2026-12-01T00:00:00.000Z')`).bind(`fnd_${bid.slice(4)}`, bid, requests).run();
   await db.prepare(`insert into approvals (id, business_id, kind, details, asked_by_id, asked_by, approver_id, approver) select ?, business_id, 'domain', 'Move the domain', 'usr_gone', 'Somebody', user_id, 'Ngozi' from memberships where business_id = ?`).bind(`apr_${bid.slice(4)}`, bid).run();
+  await db.prepare(`insert into websites (id, business_id, host, domain, code, proof, due_at) values (?, ?, 'shop.example.net', 'example.net', 'fs-0123', 'dns', '2027-01-01')`).bind(`web_${bid.slice(4)}`, bid).run();
+  await db.prepare(`insert into site_problems (id, business_id, website_id, rule, severity, first_seen_at, last_seen_at) values (?, ?, ?, 'no-dmarc', 'medium', '2026-12-01', '2026-12-01')`).bind(`prb_${bid.slice(4)}`, bid, `web_${bid.slice(4)}`).run();
   await must(b.post(`${at}/support-access`, { days: 1 }));
   const found: Ids = {};
   for (const table of TABLES.filter((t) => !['businesses', 'memberships', 'facts', 'assistant_usage'].includes(t))) found[table] = String((await rows<{ id: string }>(`select id from ${table} where business_id = ? limit 1`, bid))[0]?.id ?? '');
@@ -109,7 +117,7 @@ beforeAll(async () => {
 
 describe('one customer can never reach another', () => {
   it('knows about every route', () => {
-    expect(ROUTES.length).toBeGreaterThan(55);
+    expect(ROUTES.length).toBeGreaterThan(62);
     const known = bodies(ids);
     const missing = ROUTES.filter((r) => r.method !== 'GET' && r.method !== 'DELETE').map((r) => `${r.method} ${r.path.replace('/api/b/:bid', '') || '/'}`)
       .filter((k) => !(k in known) && !/\/(done|reopen|reviewed|removed|complete|withdraw|pay|cancel|read)$/.test(k));
@@ -138,7 +146,7 @@ describe('one customer can never reach another', () => {
 
   it('refuses another customer’s record ids inside your own business', async () => {
     const before = await snapshot(victim.bid);
-    const secrets = ['Victim', 'Booking app', 'Sam', 'Mail key', 'Host support', '020 7946', 'Screenshot kept', victim.browser.email];
+    const secrets = ['Victim', 'shop.example.net', 'Booking app', 'Sam', 'Mail key', 'Host support', '020 7946', 'Screenshot kept', victim.browser.email];
     for (const route of ROUTES) {
       const { local, url } = address(route.path, outsider.bid, ids);
       const namesARecord = local.includes(':') || JSON.stringify(bodies(ids)[`${route.method} ${local}`] ?? {}).includes('_');
@@ -197,7 +205,7 @@ describe('roles', () => {
     expect(await snapshot(victim.bid)).toEqual(before);
 
     const empty = (await must(helper.get(`${victim.at}/workspace`))).data;
-    for (const list of ['people', 'assets', 'access', 'credentials', 'backups', 'contacts', 'tasks', 'findings', 'requests', 'invites', 'decisions', 'approvals', 'evidence', 'projects', 'offboardings']) expect(empty[list], list).toEqual([]);
+    for (const list of ['people', 'assets', 'access', 'credentials', 'backups', 'contacts', 'tasks', 'findings', 'requests', 'invites', 'decisions', 'approvals', 'evidence', 'projects', 'offboardings', 'websites', 'problems']) expect(empty[list], list).toEqual([]);
 
     // Now give them one task about one account.
     const me = empty.me.userId;

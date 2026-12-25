@@ -12,7 +12,13 @@ import { home, isPage, sameSite, type Site, turnedAway } from './site.ts';
  */
 export const proofCode = async (env: AppEnv, host: string, who: string) => `fs-${(await fingerprint(env, 'website-proof', `${host}\n${who}`)).slice(0, 20)}`;
 
-export type Looked = { proof: 'dns' | 'page' | null; /** The likeliest reason, when it wasn't there. */ clue: Clue };
+export type Looked = {
+  proof: 'dns' | 'page' | null;
+  /** The likeliest reason, when it wasn't there. */
+  clue: Clue;
+  /** We could look everywhere it might be, and it's not there. Without this, it may only be that we couldn't look. */
+  gone: boolean;
+};
 
 /**
  * Looks for the code in the three places it can be. `family` holds the codes of the same business's other
@@ -20,28 +26,31 @@ export type Looked = { proof: 'dns' | 'page' | null; /** The likeliest reason, w
  */
 export async function findProof(out: Outside, site: Pick<Site, 'host' | 'domain' | 'borrowed'>, code: string, family: string[] = []): Promise<Looked> {
   const wanted = [code, ...family].map(recordValue);
+  const there = (proof: 'dns' | 'page'): Looked => ({ proof, clue: 'nothing', gone: false });
   let clue: Clue = 'nothing';
+  let sure = true;
   if (!site.borrowed) {
-    const { answers } = await out.name(`${RECORD}.${site.domain}`, 'TXT');
-    if (answers.some((a) => wanted.includes(a.trim()))) return { proof: 'dns', clue };
-    if (answers.length) clue = 'other_code';
+    const { answers, known } = await out.name(`${RECORD}.${site.domain}`, 'TXT');
+    if (answers.some((a) => wanted.includes(a.trim()))) return there('dns');
+    clue = answers.length ? 'other_code' : known ? 'nothing' : 'unread';
+    sure = known;
   }
   const stay = sameSite(site.host);
   const file = await out.visit(`https://${site.host}${FILE}`, { stay, read: 400 });
   if (file.reply?.status === 200 && !file.left && !isPage(file.reply)) {
-    if (file.reply.body.split(/\s+/).includes(code)) return { proof: 'page', clue };
+    if (file.reply.body.split(/\s+/).includes(code)) return there('page');
     clue = 'other_code';
   }
   const front = await home(out, { ...site, mark: async () => '' }, 60_000);
-  const nothing = (why: Clue): Looked => ({ proof: null, clue: clue === 'nothing' ? why : clue });
-  if (front.left) return nothing('moved');
+  const nothing = (why: Clue, read = false): Looked => ({ proof: null, clue: clue === 'nothing' ? why : clue, gone: sure && read });
+  if (front.left) return nothing('moved', true);
   if (!front.reply) return nothing('silent');
   if (turnedAway(front.reply)) return nothing('turned_away');
   if (front.reply.status !== 200) return nothing('silent');
   // Only the part of the page its owner writes. Further down there can be things that visitors have posted.
   const head = front.reply.body.split(/<\/head\s*>|<body[\s>]/i)[0]!;
   const tags = readPage(head).tags.filter((t) => t.name === 'meta' && t.at.name === TAG);
-  if (tags.some((t) => t.at.content === code)) return { proof: 'page', clue };
+  if (tags.some((t) => t.at.content === code)) return there('page');
   if (tags.length) clue = 'other_code';
-  return nothing(front.reply.body.includes(code) ? 'too_low' : 'nothing');
+  return nothing(front.reply.body.includes(code) ? 'too_low' : 'nothing', true);
 }

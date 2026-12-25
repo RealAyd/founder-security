@@ -109,7 +109,7 @@ describe('the home page', () => {
 
 describe('what needs proof', () => {
   it('does nothing at all without it', async () => {
-    for (const step of ['doors', 'scripts', 'data', 'addresses', 'links'] as const) expect(await run('example.com', step)).toEqual({ refused: 'not_proved' });
+    for (const step of ['doors', 'scripts', 'data', 'addresses', 'links'] as const) expect(await run('example.com', step)).toEqual({ refused: 'not_proved', clue: 'nothing', gone: true });
     expect(asked.some((a) => /\.env|supabase|certspotter/.test(a.url))).toBe(false);
   });
   it('takes the code from the domain’s records, a file or the top of the home page', async () => {
@@ -127,7 +127,15 @@ describe('what needs proof', () => {
   it('doesn’t take it from further down the page, where a visitor could have written it', async () => {
     const page = internet.pages['www.example.org/'] as { body: string };
     page.body = page.body.replace('<a href', `<meta name="founder-security" content="${CODE}"><a href`);
-    expect(await run('example.org', 'links')).toEqual({ refused: 'not_proved' });
+    expect(await run('example.org', 'links')).toEqual({ refused: 'not_proved', clue: 'too_low', gone: true });
+  });
+  it('knows the difference between a code that’s gone and not being able to look', async () => {
+    const usual = fetch;
+    const broken = (match: RegExp) => vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => (match.test(input) ? new Response('', { status: 503 }) : usual(input, init)));
+    broken(/_founder-security/);
+    expect(await run('example.org', 'links')).toEqual({ refused: 'not_proved', clue: 'unread', gone: false });
+    broken(/example\.org\/$/);
+    expect(await run('example.org', 'links')).toMatchObject({ refused: 'not_proved', gone: false });
   });
   it('needs the whole domain to be proved before looking under it', async () => {
     internet.pages['staging.example.com/.well-known/founder-security.txt'] = { type: 'text/plain', body: CODE };
@@ -186,7 +194,7 @@ describe('the code sent to visitors', () => {
 });
 
 describe('the database', () => {
-  const leads = { supabase: { host: `${PROJECT}.supabase.co`, key: FAKE.anon, tables: ['profiles', 'products', 'orders', 'secrets_vault'] }, firebase: null };
+  const leads = { supabase: { host: `${PROJECT}.supabase.co`, key: FAKE.anon, tables: ['profiles', 'products', 'orders', 'secrets_vault'] }, firebase: null, whole: true };
   it('tells a stranger’s yes from a no, and never asks for the records', async () => {
     prove('example.com');
     const r = await look('example.com', 'data', { leads });
@@ -201,9 +209,20 @@ describe('the database', () => {
     internet.pages['little-shop.firebaseio.com/.json'] = { type: 'application/json', body: '{"customers":true}' };
     internet.pages['firestore.googleapis.com/v1/projects/little-shop/databases/(default)/documents/users'] = { status: 403 };
     internet.pages['firestore.googleapis.com/v1/projects/little-shop/databases/(default)/documents/orders'] = { type: 'application/json', body: '{"documents":[{"fields":"private"}]}' };
-    const r = await look('example.com', 'data', { leads: { supabase: null, firebase: { project: 'little-shop', key: 'k', database: 'little-shop.firebaseio.com', collections: ['orders', 'recipes'] } } });
+    const r = await look('example.com', 'data', { leads: { supabase: null, firebase: { project: 'little-shop', key: 'k', database: 'little-shop.firebaseio.com', collections: ['orders', 'recipes'] }, whole: true } });
     expect(rules(r)).toEqual(['collection-open', 'database-open']);
     expect(JSON.stringify(r)).not.toContain('private"');
+  });
+  it('doesn’t say there’s nothing wrong when it couldn’t find out where the data is', async () => {
+    prove('example.org');
+    expect(await look('example.org', 'data')).toMatchObject({ outcome: 'couldnt', checked: [] });
+    expect(await look('example.org', 'data', { leads: { supabase: null, firebase: null, whole: false } })).toMatchObject({ outcome: 'partly', checked: [] });
+    expect(await look('example.org', 'data', { leads: { supabase: null, firebase: null, whole: true } })).toMatchObject({ outcome: 'done', checked: [] });
+  });
+  it('asks again about a table that was open, even when the code has stopped mentioning it', async () => {
+    prove('example.com');
+    const r = await look('example.com', 'data', { leads: { ...leads, supabase: { ...leads.supabase, tables: [] } }, again: [{ rule: 'table-open', key: 'profiles' }] });
+    expect(find(r, 'table-open', 'profiles')).toBeTruthy();
   });
 });
 
@@ -217,6 +236,34 @@ describe('other addresses', () => {
     ]);
     expect(find(r, 'abandoned-address', 'shop.example.com')?.more).toEqual(['Microsoft Azure']);
     expect(rules(r)).toEqual(['abandoned-address', 'abandoned-address', 'dead-addresses', 'test-open']);
+  });
+  it('notices one that wasn’t there before, and looks again at one that’s left the list', async () => {
+    prove('example.com');
+    const { names } = (await look('example.com', 'addresses')).facts;
+    expect(names).toEqual(['staging.example.com', 'app.example.com', 'shop.example.com', 'blog.example.com', 'old.example.com']);
+    const before = { names: names!.filter((n) => n !== 'app.example.com') };
+    expect((await look('example.com', 'addresses', { before })).problems.filter((p) => p.rule === 'new-address').map((p) => p.key)).toEqual(['app.example.com']);
+
+    internet.pages['api.certspotter.com/v1/issuances'] = { type: 'application/json', body: '[]' };
+    const again = [{ rule: 'abandoned-address', key: 'shop.example.com' }] as const;
+    expect(find(await look('example.com', 'addresses', { again: [...again] }), 'abandoned-address', 'shop.example.com')).toBeTruthy();
+    delete internet.names['CNAME shop.example.com'];
+    const after = await look('example.com', 'addresses', { again: [...again] });
+    expect(find(after, 'abandoned-address', 'shop.example.com')).toBeUndefined();
+    expect(after.checked).toContain('abandoned-address:shop.example.com');
+  });
+  it('reads a long list page by page, and says when there was more', async () => {
+    prove('example.com');
+    const page = (more: boolean) => ({ url }: { url: URL }) => {
+      const at = Number(url.searchParams.get('after') ?? 0) + 1;
+      return { type: 'application/json', headers: { link: `<https://api.certspotter.com/next>; rel="next"; results="${more || at < 2}"` }, body: JSON.stringify([{ id: String(at), dns_names: [`page${at}.example.com`] }]) };
+    };
+    internet.pages['api.certspotter.com/v1/issuances'] = page(false);
+    expect((await look('example.com', 'addresses')).facts.names).toEqual(['page1.example.com', 'page2.example.com']);
+    internet.pages['api.certspotter.com/v1/issuances'] = page(true);
+    const r = await look('example.com', 'addresses');
+    expect(r).toMatchObject({ outcome: 'partly', facts: {} });
+    expect(r.notes.join()).toContain('more certificates than we read');
   });
 });
 
@@ -238,7 +285,7 @@ describe('every step', () => {
     prove('example.com');
     internet.names = { ...internet.names, ...Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`A s${i}.example.com`, ['203.0.114.99']])) };
     internet.pages['api.certspotter.com/v1/issuances'] = { type: 'application/json', body: JSON.stringify([{ dns_names: Array.from({ length: 40 }, (_, i) => `s${i}.example.com`) }]) };
-    const leads = { supabase: { host: `${PROJECT}.supabase.co`, key: FAKE.anon, tables: Array.from({ length: 60 }, (_, i) => `user_table_${i}`) }, firebase: null };
+    const leads = { supabase: { host: `${PROJECT}.supabase.co`, key: FAKE.anon, tables: Array.from({ length: 60 }, (_, i) => `user_table_${i}`) }, firebase: null, whole: true };
     for (const step of ['records', 'front', 'doors', 'scripts', 'data', 'addresses', 'links'] as const) {
       asked = [];
       await look('example.com', step, { leads });

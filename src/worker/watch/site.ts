@@ -14,7 +14,10 @@ export type Site = {
   borrowed: string | null;
   /** What we saw last time, and the owner was happy with. */
   before?: Facts;
-  leads?: Leads;
+  /** What was wrong last time. An address or a table is looked at again even when nothing mentions it any more, or we'd never know it was put right. */
+  again?: Pick<Problem, 'rule' | 'key'>[];
+  /** Where the data is kept, from reading the code. Nothing, when the code couldn't be read. */
+  leads?: Leads | null;
   /** Turns a secret into a short mark, so we can tell next time whether it's the same one, without keeping it. */
   mark: (secret: string) => Promise<string>;
 };
@@ -34,6 +37,9 @@ export function siteFor(host: string): Place | null {
   const p = parse(host, { allowPrivateDomains: true });
   return p.domain ? { host, domain: p.domain, borrowed: p.isPrivate ? p.publicSuffix : null } : null;
 }
+
+/** The names and tables that had this wrong with them last time. */
+export const again = (site: Site, ...rules: RuleId[]) => (site.again ?? []).filter((p) => rules.includes(p.rule)).map((p) => p.key);
 
 export const domainOf = (host: string) => siteFor(plainHost(host))?.domain ?? host;
 

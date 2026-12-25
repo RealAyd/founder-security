@@ -34,5 +34,6 @@ export const websiteCheck = new Hono<App>()
     await limit(c, 'website-proved', host, 60, 60);
     const place = siteFor(host);
     if (!place) throw refusal('not_a_website');
-    return c.json(await findProof(new Outside(c.env), place, await proofCode(c.env, host, visitor)));
+    const { proof, clue } = await findProof(new Outside(c.env), place, await proofCode(c.env, host, visitor));
+    return c.json({ proof, clue });
   });

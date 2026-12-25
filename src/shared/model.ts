@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { CATEGORY_IDS } from './catalogue/categories.ts';
 import type { Answer, AreaId, Context, Effort } from './assessment/types.ts';
 import type { PlanId } from './plans.ts';
+import type { SiteProblem, Website } from './watch/types.ts';
 
 /* ---------- Labels: the one place each stored value gets its wording ---------- */
 
@@ -197,6 +198,9 @@ export const AUDIT = {
   'me.name': 'changed their name to', 'me.email': 'changed their email address from', 'me.passkey_add': 'added a passkey', 'me.passkey_remove': 'removed a passkey', 'me.passkey_only': 'set their account to passkeys only', 'me.codes_on': 'allowed emailed codes to sign them in again', 'me.recovery_new': 'made new recovery codes', 'me.recovery_used': 'signed in with a recovery code',
   'member.invite': 'invited', 'member.uninvite': 'cancelled the invitation for', 'member.join': 'joined as', 'member.role': 'changed the role of', 'member.remove': 'removed', 'member.leave': 'left the business',
   'request.create': 'asked for help with', 'request.message': 'sent a message about', 'request.authorise': 'approved the scope and price for', 'request.update': 'updated the request for', 'request.cancel': 'withdrew the request for',
+  'website.add': 'added the website', 'website.prove': 'showed that this website is theirs:', 'website.check': 'checked the website', 'website.watch': 'switched on the daily look at', 'website.unwatch': 'switched off the daily look at', 'website.delete': 'removed the website',
+  'website.worse': 'saw something new on', 'website.better': 'saw something put right on', 'website.stopped': 'couldn’t find the code any more on',
+  'problem.accept': 'set aside:', 'problem.known': 'said this was them:', 'problem.reopen': 'brought back:',
   'finding.publish': 'published a finding:', 'finding.update': 'updated a finding:', 'finding.withdraw': 'withdrew a finding:',
   'finding.draft': 'wrote a draft finding:', 'finding.edit': 'changed a draft finding:', 'finding.delete': 'deleted a draft finding:',
   'order.create': 'ordered', 'order.paid': 'recorded the payment for', 'order.cancel': 'cancelled the order for', 'order.refund': 'recorded a refund for', 'order.keep': 'deleted their business, and we have to keep this order:',
@@ -578,4 +582,7 @@ export type Workspace = {
   approvals: Approval[];
   findings: Finding[];
   requests: ServiceRequest[];
+  websites: Website[];
+  /** What's wrong with the websites, and what was put right in the last 90 days. */
+  problems: SiteProblem[];
 };

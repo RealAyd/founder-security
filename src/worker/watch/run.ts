@@ -1,8 +1,9 @@
 import { plainHost } from '../../shared/watch/address.ts';
-import { NO_LEADS, STEPS, type Facts, type Leads, type StepId, type StepResult } from '../../shared/watch/types.ts';
+import { STEPS, type Facts, type Leads, type Problem as SiteProblem, type StepId, type StepResult } from '../../shared/watch/types.ts';
 import type { AppEnv } from '../env.ts';
 import { fingerprint, sameText } from '../lib/crypto.ts';
 import { Problem } from '../lib/http.ts';
+import type { Clue } from '../../shared/watch/proof.ts';
 import { addresses } from './addresses.ts';
 import { data } from './data.ts';
 import { doors } from './doors.ts';
@@ -23,32 +24,34 @@ export type Request = {
   code: string;
   family?: string[];
   before?: Facts;
+  again?: Pick<SiteProblem, 'rule' | 'key'>[];
   leads?: Leads | null;
   /** Kept with the marks made of any secrets we see, so they mean nothing to anybody else. */
   salt: string;
 };
-export type Ran = { result: StepResult; proof: 'dns' | 'page' | null } | { refused: 'not_a_website' | 'not_proved' | 'whole_domain' };
+export type Ran = { result: StepResult; proof: 'dns' | 'page' | null } | { refused: 'not_a_website' | 'whole_domain' } | { refused: 'not_proved'; /** What stood in the way, and whether we're sure the code isn't there. */ clue: Clue; gone: boolean };
 
 /**
  * Runs one step against one website. Anything past what an ordinary visitor sees needs the owner's code to be
  * there at that moment, every time, so taking the code away is enough to stop us.
  */
-export async function runStep(env: AppEnv, { host, step, code, family = [], before, leads, salt }: Request, out = new Outside(env)): Promise<Ran> {
+export async function runStep(env: AppEnv, { host, step, code, family = [], before, again, leads = null, salt }: Request, out = new Outside(env)): Promise<Ran> {
   const place = siteFor(host);
   if (!place) return { refused: 'not_a_website' };
   let proof: 'dns' | 'page' | null = null;
   if (STEPS[step].proof) {
-    ({ proof } = await findProof(out, place, code, family));
-    if (!proof) return { refused: 'not_proved' };
+    const { clue, gone, ...looked } = await findProof(out, place, code, family);
+    if (!looked.proof) return { refused: 'not_proved', clue, gone };
+    proof = looked.proof;
     // Owning one page under a domain says nothing about the rest of it.
     if (step === 'addresses' && proof === 'page' && place.host !== place.domain) return { refused: 'whole_domain' };
   }
-  const site: Site = { ...place, before, leads: leads ?? NO_LEADS, mark: async (secret) => (await fingerprint(env, 'website-key', `${salt}\n${secret}`)).slice(0, 12) };
+  const site: Site = { ...place, before, again, leads, mark: async (secret) => (await fingerprint(env, 'website-key', `${salt}\n${secret}`)).slice(0, 12) };
   return { result: await RUN[step](out, site), proof };
 }
 
 /** Said the same way on the free page and in the app. */
-const REFUSED: Record<Extract<Ran, { refused: string }>['refused'], [status: 403 | 422, message: string]> = {
+export const REFUSED: Record<Extract<Ran, { refused: string }>['refused'], [status: 403 | 422, message: string]> = {
   not_a_website: [422, 'That’s only the ending that many addresses share. Enter the whole of yours, like example.co.uk.'],
   not_proved: [403, 'Your code isn’t on the website, so we stopped there. Put it back, then try again.'],
   whole_domain: [403, 'The line on your page only covers that page. To look for other addresses, use the record on your domain.'],

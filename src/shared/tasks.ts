@@ -4,6 +4,8 @@ import { AREA_IDS, type Answer, type AreaId, type Effort, type Status } from './
 import type { CategoryId } from './catalogue/categories.ts';
 import { serviceById } from './catalogue/services.ts';
 import { addDays, daysBetween, formatDay, listOf, plural } from './dates.ts';
+import { wordsFor } from './watch/rules.ts';
+import { needsDoing } from './watch/types.ts';
 import {
   CREDENTIAL_ACTIONS, OWNERS, type Access, type Asset, type Backup, type Credential, type CredentialStage, type Person, type Task, type Workspace,
 } from './model.ts';
@@ -370,6 +372,17 @@ function reviewTasks(ws: Workspace): Derived[] {
   ];
 }
 
+/** What we saw from outside that's worth somebody's time. The small things stay on the website's own page. */
+const problemTasks = (ws: Workspace): Derived[] => ws.problems.filter((p) => needsDoing(p) && p.severity !== 'low').flatMap((p) => {
+  const site = ws.websites.find((w) => w.id === p.websiteId);
+  if (!site) return [];
+  // Two websites on one domain share its records, so the same thing is seen twice. It's one job.
+  const already = ws.websites.slice(0, ws.websites.indexOf(site)).some((w) => w.domain === site.domain && ws.problems.some((q) => q.websiteId === w.id && q.rule === p.rule && q.key === p.key && q.place === p.place && !q.fixedAt));
+  if (already) return [];
+  const { title, why, fix, area, effort } = wordsFor(p, site.host);
+  return [{ key: `problem:${p.id}`, title, why: `On ${site.host}. ${why}`, steps: fix, area, effort, priority: SEVERITY_PRIORITY[p.severity], assetId: null, personId: null, dueOn: null, link: `/app/websites/${site.id}#${p.id}`, resolve: null }];
+});
+
 export function deriveTasks(ws: Workspace, today: string): Derived[] {
   return [
     ...ws.assets.flatMap((a) => assetTasks(a, ws, today)),
@@ -378,6 +391,7 @@ export function deriveTasks(ws: Workspace, today: string): Derived[] {
     ...credentialTasks(ws),
     ...ws.backups.flatMap((b) => backupTasks(b, today)),
     ...reviewTasks(ws),
+    ...problemTasks(ws),
   ].sort((a, b) => b.priority - a.priority || a.key.localeCompare(b.key));
 }
 
@@ -398,7 +412,8 @@ export function areaStates(ws: Workspace, today: string): AreaState[] {
     const urgent = mine.filter((t) => t.priority >= URGENT).length;
     const state = { area, open: mine.length, urgent };
     if (area === 'application' && !reviewed) {
-      return { ...state, status: 'unverified', note: mine.length ? `${plural(mine.length, 'open task')}. Not independently reviewed.` : 'Not independently reviewed.' };
+      const note = ws.websites.some((w) => w.steps.front) ? 'Checked from outside, but not independently reviewed.' : 'Not independently reviewed.';
+      return { ...state, status: urgent ? 'attention' : 'unverified', note: mine.length ? `${plural(mine.length, 'open task')}. ${note}` : note };
     }
     if (!answered.has(area) && !mine.length) return { ...state, status: 'not_asked', note: 'Nothing recorded yet.' };
     const status: Status = urgent ? 'attention' : mine.length ? 'improve' : 'good';

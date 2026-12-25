@@ -1,10 +1,11 @@
-import { and, asc, desc, eq, getTableColumns, inArray, isNotNull, lt, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, getTableColumns, gt, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { dayOf } from '../../shared/dates.ts';
 import type { Role, Task, Workspace } from '../../shared/model.ts';
 import { deriveTasks, type Derived } from '../../shared/tasks.ts';
+import { together } from '../../shared/watch/results.ts';
 import * as t from '../db/schema.ts';
 import { newId } from './crypto.ts';
-import { type Business, type Db, iso } from './http.ts';
+import { type Business, DAY, type Db, iso } from './http.ts';
 import type { Mail } from './mail.ts';
 
 /** Everything about one business, in one round trip to the database. */
@@ -12,8 +13,10 @@ export async function loadWorkspace(db: Db, business: Business, me: { userId: st
   const bid = business.id;
   const { writtenBy: _w, publishedBy: _p, createdAt: _c, businessId: _b, ...finding } = getTableColumns(t.findings);
   const { assignedTo: _a, authorisedBy: _u, businessId: _d, ...request } = getTableColumns(t.requests);
+  const { businessId: _e, leads: _l, known: _k, dueAt: _t, emailedAt: _m, ...website } = getTableColumns(t.websites);
+  const { businessId: _f, ...problem } = getTableColumns(t.siteProblems);
 
-  const [members, invites, projects, people, assets, access, facts, credentials, evidence, backups, contacts, tasks, offboardings, steps, decisions, approvals, findings, requests, messages] = await db.batch([
+  const [members, invites, projects, people, assets, access, facts, credentials, evidence, backups, contacts, tasks, offboardings, steps, decisions, approvals, findings, requests, messages, websites, problems] = await db.batch([
     db.select({ userId: t.users.id, name: t.users.name, email: t.users.email, role: t.memberships.role, personId: t.memberships.personId, joinedAt: t.memberships.createdAt })
       .from(t.memberships).innerJoin(t.users, eq(t.users.id, t.memberships.userId)).where(eq(t.memberships.businessId, bid)).orderBy(asc(t.memberships.createdAt)),
     db.select({ id: t.invites.id, email: t.invites.email, role: t.invites.role, personId: t.invites.personId, expiresAt: t.invites.expiresAt }).from(t.invites).where(eq(t.invites.businessId, bid)).orderBy(asc(t.invites.createdAt)),
@@ -34,6 +37,8 @@ export async function loadWorkspace(db: Db, business: Business, me: { userId: st
     db.select(finding).from(t.findings).where(and(eq(t.findings.businessId, bid), isNotNull(t.findings.publishedAt))).orderBy(desc(t.findings.updatedAt)),
     db.select(request).from(t.requests).where(eq(t.requests.businessId, bid)).orderBy(desc(t.requests.createdAt)),
     db.select().from(t.messages).where(eq(t.messages.businessId, bid)).orderBy(asc(t.messages.at)).limit(2000),
+    db.select(website).from(t.websites).where(eq(t.websites.businessId, bid)).orderBy(asc(t.websites.createdAt)),
+    db.select(problem).from(t.siteProblems).where(and(eq(t.siteProblems.businessId, bid), or(isNull(t.siteProblems.fixedAt), gt(t.siteProblems.fixedAt, iso(Date.now() - 90 * DAY))))).orderBy(asc(t.siteProblems.firstSeenAt)).limit(2000),
   ]);
 
   const { name, plan, context, assistantServices, createdAt } = business;
@@ -45,6 +50,8 @@ export async function loadWorkspace(db: Db, business: Business, me: { userId: st
     offboardings: offboardings.map((o) => ({ ...o, steps: steps.filter((s) => s.offboardingId === o.id) })),
     decisions, approvals, findings,
     requests: requests.map((r) => ({ ...r, messages: messages.filter((m) => m.requestId === r.id) })),
+    websites: websites.map((w) => ({ ...w, found: together(...Object.values(w.found)) })),
+    problems,
   };
 }
 
@@ -67,7 +74,7 @@ export function forContributor(ws: Workspace): Workspace {
     })),
     access: [], facts: {}, credentials: [],
     evidence: ws.evidence.filter((e) => tasks.some((x) => x.id === e.taskId)),
-    backups: [], contacts: [], tasks, offboardings: [], decisions: [], approvals: [], findings, requests: [],
+    backups: [], contacts: [], tasks, offboardings: [], decisions: [], approvals: [], findings, requests: [], websites: [], problems: [],
   };
 }
 

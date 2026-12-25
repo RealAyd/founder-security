@@ -63,6 +63,7 @@ async function tidyUp(db: Db, now: number) {
     db.delete(t.assistantUsage).where(lt(t.assistantUsage.day, dayOf(new Date(now - 60 * DAY)))),
     db.delete(t.notifications).where(lt(t.notifications.createdAt, iso(now - 180 * DAY))),
     db.delete(t.enquiries).where(lt(t.enquiries.createdAt, iso(now - 365 * DAY))),
+    db.delete(t.siteProblems).where(lt(t.siteProblems.fixedAt, iso(now - 180 * DAY))),
     // Work given to someone whose invitation ran out goes back to being nobody's.
     db.update(t.tasks).set({ assigneeId: null }).where(sql`${t.tasks.assigneeId} in (select id from invites where expires_at < ${at})`),
     db.update(t.findings).set({ assigneeId: null }).where(sql`${t.findings.assigneeId} in (select id from invites where expires_at < ${at})`),

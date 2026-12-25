@@ -3,9 +3,9 @@
  * test a different price or move a feature between plans.
  */
 export const PLANS = {
-  free: { label: 'Security Check', assets: 8, people: 2, reports: ['action-plan'] as string[], offboarding: false },
-  essentials: { label: 'Founder Essentials', assets: 500, people: 200, reports: ['*'] as string[], offboarding: true },
-  secure: { label: 'Founder Secure', assets: 500, people: 200, reports: ['*'] as string[], offboarding: true },
+  free: { label: 'Security Check', assets: 8, people: 2, websites: 1, reports: ['action-plan'] as string[], offboarding: false },
+  essentials: { label: 'Founder Essentials', assets: 500, people: 200, websites: 5, reports: ['*'] as string[], offboarding: true },
+  secure: { label: 'Founder Secure', assets: 500, people: 200, websites: 5, reports: ['*'] as string[], offboarding: true },
 } as const;
 export type PlanId = keyof typeof PLANS;
 export const PLAN_IDS = Object.keys(PLANS) as [PlanId, ...PlanId[]];

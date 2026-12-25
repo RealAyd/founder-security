@@ -15,7 +15,7 @@ export default defineConfig(({ mode }) => {
   const staging = mode === 'staging';
   // Named one by one, so that a build nobody has thought about is treated as a real one, and sends its emails instead of printing them.
   const local = mode === 'development' || mode === 'test' || mode === 'browser-tests';
-  const { address, databaseId, emailFrom, assistantModel } = settingsFor(mode ?? 'production');
+  const { address, databaseId, emailFrom, assistantModel, watchLooks } = settingsFor(mode ?? 'production');
   const host = local || !address ? '' : new URL(address).hostname;
 
   return {
@@ -49,13 +49,18 @@ export default defineConfig(({ mode }) => {
         APP_ORIGIN: bindings.text(local ? process.env.APP_ORIGIN ?? 'http://localhost:5173' : address),
         EMAIL_FROM: bindings.text(emailFrom),
         ASSISTANT_MODEL: bindings.text(assistantModel),
+        WATCH_LOOKS: bindings.text(String(watchLooks)),
         SESSION_SECRET: bindings.secret(),
         // Naming it here means the test copy can't be deployed without one.
         ...(staging ? { TEST_COPY_CODE: bindings.secret() } : {}),
         ...(local ? localSecrets(mode) : {}),
       },
-      // Every hour from 6:10 to 10:10 (UTC). Each run picks up where the last one stopped.
-      triggers: [triggers.scheduled({ schedule: '10 6-10 * * *' })],
+      triggers: [
+        // Every hour from 6:10 to 10:10 (UTC): dates, reminders and tidying up. Each run picks up where the last one stopped.
+        triggers.scheduled({ schedule: '10 6-10 * * *' }),
+        // Every minute: the daily watch looks at one thing on one website. Most runs find nothing due and stop at once.
+        triggers.scheduled({ schedule: '* * * * *' }),
+      ],
       observability: {
         enabled: true,
         redactQueryString: true,

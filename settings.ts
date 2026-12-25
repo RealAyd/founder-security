@@ -16,6 +16,11 @@ type Settings = {
   emailFrom: string;
   /** Which Claude model answers typed questions. Left empty, the assistant keeps to its built-in answers. */
   assistantModel: string;
+  /**
+   * How many looks the daily watch takes each minute. A website needs seven a day. Cloudflare's free plan has room for
+   * one a minute, which is about 200 websites. On the paid plan, 10 is comfortable.
+   */
+  watchLooks: number;
 };
 
 /** The copy your customers use. */
@@ -24,6 +29,7 @@ const live: Settings = {
   databaseId: '',
   emailFrom: '',
   assistantModel: '',
+  watchLooks: 1,
 };
 
 /**
@@ -38,6 +44,7 @@ function staging(): Settings {
     // Resend's own test address needs no domain, and only delivers to whoever owns the Resend account.
     emailFrom: 'Founder Security <onboarding@resend.dev>',
     assistantModel: '',
+    watchLooks: 1,
   };
 }
 

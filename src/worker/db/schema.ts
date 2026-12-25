@@ -4,6 +4,8 @@ import type { AreaId, Answer, Context, Effort } from '../../shared/assessment/ty
 import type { CategoryId } from '../../shared/catalogue/categories.ts';
 import type * as M from '../../shared/model.ts';
 import type { PlanId } from '../../shared/plans.ts';
+import type { RuleId } from '../../shared/watch/rules.ts';
+import type { Address, Facts, Found, Leads, Severity, StepId, StepRecord } from '../../shared/watch/types.ts';
 
 /**
  * Every table that belongs to a customer has a business_id, and every query for
@@ -16,6 +18,7 @@ const now = sql`(strftime('%Y-%m-%dT%H:%M:%fZ','now'))`;
 const createdAt = () => text('created_at').notNull().default(now);
 const flag = (name: string) => integer(name, { mode: 'boolean' }).notNull().default(false);
 const list = <T>(name: string) => text(name, { mode: 'json' }).$type<T[]>().notNull().default(sql`'[]'`);
+const object = <T>(name: string) => text(name, { mode: 'json' }).$type<T>().notNull().default(sql`'{}'`);
 
 /* ---------- People who sign in ---------- */
 
@@ -358,6 +361,55 @@ export const findings = sqliteTable('findings', {
   createdAt: createdAt(),
   updatedAt: text('updated_at').notNull().default(now),
 }, (t) => [index('findings_business').on(t.businessId), index('findings_request').on(t.requestId)]);
+
+/* ---------- Websites, and what we found on them ---------- */
+
+export const websites = sqliteTable('websites', {
+  id: id(), businessId: business(),
+  host: text().notNull(),
+  domain: text().notNull(),
+  borrowed: flag('borrowed'),
+  /** What the owner puts on the website to show it's theirs. Everybody can read it there, so it isn't a secret. */
+  code: text().notNull(),
+  proof: text().$type<'dns' | 'page'>(),
+  provedAt: text('proved_at'),
+  steps: object<Partial<Record<StepId, StepRecord>>>('steps'),
+  /** Kept apart by step, so that looking at one thing again can't wipe out what another found. */
+  found: object<Partial<Record<StepId, Found[]>>>('found'),
+  addresses: list<Address>('addresses'),
+  /** What we saw last time. */
+  facts: object<Omit<Facts, 'names'>>('facts'),
+  /** What the owner is happy with: who runs their records, where their email and their visitors go, and which addresses there are. */
+  known: object<Omit<Facts, 'registrar' | 'expiresOn'>>('known'),
+  /**
+   * Where the website keeps its data, passed from the step that reads its code to the one that asks the database, then
+   * cleared. The key in it is the one the website gives to every visitor. A secret one is never put here.
+   */
+  leads: text({ mode: 'json' }).$type<Leads>(),
+  watch: integer({ mode: 'boolean' }).notNull().default(true),
+  /** When the daily look should next visit. */
+  dueAt: text('due_at').notNull(),
+  /** When we last emailed about it. What's found over the next few hours is in the app, and doesn't need another. */
+  emailedAt: text('emailed_at').notNull().default(''),
+  createdAt: createdAt(),
+}, (t) => [uniqueIndex('websites_once').on(t.businessId, t.host), index('websites_due').on(t.watch, t.dueAt)]);
+
+/** One line for each thing that's wrong with a website. It stays after it's put right, so people can see what they've done. */
+export const siteProblems = sqliteTable('site_problems', {
+  id: id(), businessId: business(),
+  websiteId: text('website_id').notNull().references(() => websites.id, { onDelete: 'cascade' }),
+  rule: text().$type<RuleId>().notNull(),
+  key: text().notNull().default(''),
+  severity: text().$type<Severity>().notNull(),
+  place: text().notNull().default(''),
+  more: list<string>('more'),
+  firstSeenAt: text('first_seen_at').notNull(),
+  lastSeenAt: text('last_seen_at').notNull(),
+  fixedAt: text('fixed_at'),
+  acceptedAt: text('accepted_at'),
+  acceptedBy: text('accepted_by'),
+  acceptedNote: text('accepted_note').notNull().default(''),
+}, (t) => [uniqueIndex('site_problems_once').on(t.websiteId, t.rule, t.key), index('site_problems_business').on(t.businessId)]);
 
 export const orders = sqliteTable('orders', {
   id: id(), businessId: business(),

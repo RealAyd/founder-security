@@ -6,7 +6,7 @@ export const id = (prefix: string, n: number) => `${prefix}_${String(n).padStart
 
 export function emptyWorkspace(): Workspace {
   const ws = sampleWorkspace();
-  for (const key of ['projects', 'people', 'assets', 'access', 'credentials', 'evidence', 'backups', 'contacts', 'tasks', 'offboardings', 'decisions', 'approvals', 'findings', 'requests'] as const) ws[key] = [];
+  for (const key of ['projects', 'people', 'assets', 'access', 'credentials', 'evidence', 'backups', 'contacts', 'tasks', 'offboardings', 'decisions', 'approvals', 'findings', 'requests', 'websites', 'problems'] as const) ws[key] = [];
   ws.facts = {};
   return ws;
 }

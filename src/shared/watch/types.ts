@@ -87,16 +87,19 @@ export type Address = { name: string; state: keyof typeof ADDRESS_STATE };
 export type Leads = {
   supabase: { host: string; key: string; tables: string[] } | null;
   firebase: { project: string; key: string; database: string; collections: string[] } | null;
+  /** All of the code was read, so if there's no database in it, the website doesn't use one of these. */
+  whole: boolean;
 };
-export const NO_LEADS: Leads = { supabase: null, firebase: null };
 
 export type Facts = {
-  /** The website now lives at another address, and this one only sends people there. */
+  /** Where this address sends people, when it doesn't show them a website of its own. Empty when it does. */
   movedTo?: string;
   registrar?: string;
   expiresOn?: string;
   nameservers?: string[];
   mail?: string[];
+  /** Every name under the domain that has a certificate, when we could read the whole list. Only used to notice a new one. */
+  names?: string[];
 };
 
 export type StepResult = {
@@ -117,23 +120,36 @@ export type StepResult = {
 };
 
 /** What's kept about a step after it has run. */
-export type StepRecord = { at: string; outcome: StepResult['outcome']; notes: string[] };
+export type StepRecord = {
+  at: string;
+  outcome: StepResult['outcome'];
+  notes: string[];
+  /** Something looked wrong once that can right itself, such as a website not answering. We look again before we say so. */
+  unsure?: true;
+};
 
 export type Website = {
   id: string;
   host: string;
   /** The part that's registered and paid for: example.co.uk, for www.shop.example.co.uk. */
   domain: string;
+  /** The address belongs to somebody else, such as lovable.app, so it has no records of its own. */
+  borrowed: boolean;
+  /** What the owner puts on the website to show it's theirs. */
   code: string;
   proof: 'dns' | 'page' | null;
   provedAt: string | null;
   steps: Partial<Record<StepId, StepRecord>>;
   found: Found[];
   addresses: Address[];
-  facts: Facts;
+  facts: Omit<Facts, 'names'>;
+  /** Whether we look every day. */
   watch: boolean;
   createdAt: string;
 };
+/** All of them once the website is proved to be theirs. Until then, only what any visitor could see. */
+export const stepsFor = (w: Pick<Website, 'proof'>): StepId[] => (w.proof ? STEP_IDS : PUBLIC_STEPS);
+
 export type SiteProblem = Problem & {
   id: string;
   websiteId: string;
@@ -144,3 +160,5 @@ export type SiteProblem = Problem & {
   acceptedBy: string | null;
   acceptedNote: string;
 };
+/** Still there, and nobody has said to leave it. */
+export const needsDoing = (p: SiteProblem) => !p.fixedAt && !p.acceptedAt;

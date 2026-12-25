@@ -62,7 +62,7 @@ export async function scripts(out: Outside, site: Site): Promise<StepResult> {
   if (!files && !all.length) n.note('Your home page doesn’t send any code of its own, so there was only the page itself to read.');
 
   await seen.report(n, out, whole);
-  return n.result({ leads: seen.leads() });
+  return n.result({ leads: seen.leads(whole) });
 }
 
 class Reading {
@@ -121,11 +121,12 @@ class Reading {
     for (const l of LIBRARIES) { const version = l.inUrl?.exec(url)?.[1]; if (version) this.#versions.set(`${l.pkg}@${version}`, { library: l, version }); }
   }
 
-  leads(): Leads {
+  leads(whole: boolean): Leads {
     if (this.#supabase && !this.#supabase.key) this.#supabase.key = this.#publishable;
     return {
       supabase: this.#supabase?.key ? { ...this.#supabase, tables: [...this.#tables] } : null,
       firebase: this.#firebase ? { ...this.#firebase, collections: [...this.#collections] } : null,
+      whole,
     };
   }
 
