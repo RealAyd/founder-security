@@ -1,6 +1,7 @@
 import { runnerImport, type Plugin, type ViteDevServer } from 'vite';
+import { ADDRESS } from './address.ts';
 
-type Assets = { js: string[]; css: string[] };
+type Assets = { js: string[]; css: string[]; fonts: string[] };
 type Rendered = { path: string; file: string; html: string };
 type SiteModule = {
   renderSite: (options: { assets: Record<string, Assets>; origin: string; indexable: boolean }) => Rendered[];
@@ -16,7 +17,6 @@ const RENDERER = '/src/site/render.tsx';
 export function staticPages(entries: Record<string, string>): Plugin {
   let mode = 'production';
   const load = async () => (await runnerImport<SiteModule>(RENDERER)).module;
-  const origin = async () => process.env.APP_ORIGIN ?? (await runnerImport<{ brand: { origin: string } }>('/src/shared/brand.ts')).module.brand.origin;
 
   return {
     name: 'founder-security:static-pages',
@@ -27,17 +27,23 @@ export function staticPages(entries: Record<string, string>): Plugin {
 
     configureServer(server: ViteDevServer) {
       const assets = Object.fromEntries(
-        Object.entries(entries).map(([name, src]) => [name, { js: [`/${src}`], css: [] }]),
+        Object.entries(entries).map(([name, src]) => [name, { js: [`/${src}`], css: [], fonts: [] }]),
       );
       server.middlewares.use(async (req, res, next) => {
         if (req.method !== 'GET' || !req.headers.accept?.includes('text/html')) return next();
         const path = (req.url ?? '/').split('?')[0]!.replace(/(.)\/$/, '$1');
         try {
           const pages = (await load()).renderSite({ assets, origin: 'http://localhost:5173', indexable: false });
-          const page = pages.find((p) => p.path === (path === '/app' || path.startsWith('/app/') ? '/app-shell' : path));
-          if (!page) return next();
-          res.setHeader('content-type', 'text/html; charset=utf-8');
-          res.end(await server.transformIndexHtml(req.url ?? '/', page.html));
+          let page = pages.find((p) => p.path === (path === '/app' || path.startsWith('/app/') ? '/app-shell' : path));
+          if (!page) {
+            // Vite and the server answer for their own addresses. Anything else gets the same "not found" page as the live site.
+            if (/^\/(api|@|src|node_modules)(\/|[a-z-]*)/.test(path) || /\.\w+$/.test(path)) return next();
+            page = pages.find((p) => p.path === '/404')!;
+            res.statusCode = 404;
+          }
+          const html = page.file.endsWith('.html');
+          res.setHeader('content-type', html ? 'text/html; charset=utf-8' : 'text/plain; charset=utf-8');
+          res.end(html ? await server.transformIndexHtml(req.url ?? '/', page.html) : page.html);
         } catch (error) {
           next(error);
         }
@@ -49,6 +55,8 @@ export function staticPages(entries: Record<string, string>): Plugin {
       async handler(_options, bundle) {
         if (this.environment.name !== 'client') return;
         const assets: Record<string, Assets> = {};
+        // The two fonts every page starts with. Asking for them early stops the text jumping when they arrive.
+        const fonts = Object.keys(bundle).filter((f) => /(besley|public-sans)-latin-wght-normal-[^/]+\.woff2$/.test(f)).map((f) => `/${f}`);
         for (const chunk of Object.values(bundle)) {
           if (chunk.type !== 'chunk' || !chunk.isEntry) continue;
           const css = new Set<string>();
@@ -60,9 +68,9 @@ export function staticPages(entries: Record<string, string>): Plugin {
             for (const sheet of item.viteMetadata?.importedCss ?? []) css.add(`/${sheet}`);
           };
           collect(chunk.fileName);
-          assets[chunk.name] = { js: [`/${chunk.fileName}`], css: [...css] };
+          assets[chunk.name] = { js: [`/${chunk.fileName}`], css: [...css], fonts };
         }
-        const pages = (await load()).renderSite({ assets, origin: await origin(), indexable: mode === 'production' });
+        const pages = (await load()).renderSite({ assets, origin: process.env.APP_ORIGIN ?? ADDRESS, indexable: mode === 'production' });
         for (const page of pages) this.emitFile({ type: 'asset', fileName: page.file, source: page.html });
       },
     },

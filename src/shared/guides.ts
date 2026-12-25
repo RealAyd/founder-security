@@ -191,7 +191,7 @@ export const GUIDES: Guide[] = [
             'Stop it getting worse: switch off the affected feature or key. Do not delete anything yet.',
             'Write down what you saw and when. Memory is unreliable under stress.',
             'Work out whose information was affected.',
-            'In the UK, if people are likely to be at risk, tell the Information Commissioner’s Office within 72 hours of finding out. You do not need the full story before you report it.',
+            'In the UK, if people are likely to be at risk, tell the Information Commission (ICO) within 72 hours of finding out. You do not need the full story before you report it.',
             'Tell the people affected in plain language if the risk to them is high.',
           ] },
           { p: 'Keep a record of every personal data breach, including the ones you decide not to report.' },

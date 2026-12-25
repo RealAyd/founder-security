@@ -9,11 +9,19 @@ const entries = {
   app: 'src/app/main.tsx',
 };
 
+/** Named here so they're prepared before the first request. Discovering them one at a time restarts the server mid-start. */
+const serverPackages = [
+  '@anthropic-ai/sdk', '@simplewebauthn/server', '@simplewebauthn/server/helpers', 'drizzle-orm', 'drizzle-orm/batch', 'drizzle-orm/d1', 'drizzle-orm/sqlite-core',
+  'hono', 'hono/cookie', 'hono/route', 'zod',
+];
+const browserPackages = ['react', 'react-dom/client', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'zod', '@cantoo/pdf-lib', '@cantoo/fontkit'];
+
 export default defineConfig({
   plugins: [staticPages(entries), react(), cloudflare()],
   server: { port: 5173, strictPort: true },
   build: { target: 'es2023' },
   environments: {
-    client: { build: { rollupOptions: { input: entries } } },
+    client: { build: { rollupOptions: { input: entries } }, optimizeDeps: { include: browserPackages } },
+    ssr: { optimizeDeps: { include: serverPackages } },
   },
 });

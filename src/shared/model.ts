@@ -5,6 +5,9 @@ import type { PlanId } from './plans.ts';
 
 /* ---------- Labels: the one place each stored value gets its wording ---------- */
 
+// Our pages forbid turning text into code. Without this, zod tries to on every visit and the browser reports it.
+z.config({ jitless: true });
+
 export const ROLES = {
   owner: { label: 'Owner', can: 'Everything, including billing, support access and closing the account' },
   admin: { label: 'Administrator', can: 'Change everything except billing, support access and closing the account' },

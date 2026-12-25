@@ -1,6 +1,6 @@
 import { bindings, defineConfig, triggers } from 'cf/config';
 import * as entrypoint from './src/worker/index.ts' with { type: 'cf-worker' };
-import { brand } from './src/shared/brand.ts';
+import { ADDRESS } from './scripts/address.ts';
 import { LOCAL_DATABASE_ID } from './scripts/local-database-id.ts';
 
 /**
@@ -12,7 +12,7 @@ import { LOCAL_DATABASE_ID } from './scripts/local-database-id.ts';
 export default defineConfig(({ mode }) => {
   const staging = mode === 'staging';
   const local = mode !== 'production' && !staging;
-  const origin = process.env.APP_ORIGIN ?? (local ? 'http://localhost:5173' : brand.origin);
+  const origin = process.env.APP_ORIGIN ?? (local ? 'http://localhost:5173' : ADDRESS);
 
   return {
     worker: {

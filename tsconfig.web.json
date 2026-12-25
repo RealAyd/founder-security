@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.base.json",
   "compilerOptions": { "lib": ["es2024", "dom", "dom.iterable"], "types": ["vite/client", "node"] },
-  "include": ["src/site", "src/check", "src/app", "src/shared", "scripts", "test/unit", "test/e2e", "vite.config.ts", "vitest.config.ts", "playwright.config.ts", "drizzle.config.ts"]
+  "include": ["src/site", "src/check", "src/app", "src/shared", "src/ui", "scripts", "test/unit", "test/e2e", "vite.config.ts", "vitest.config.ts", "playwright.config.ts", "drizzle.config.ts"]
 }

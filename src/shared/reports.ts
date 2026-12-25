@@ -48,7 +48,7 @@ export function checkReport(check: Check, answers: Answers, ctx: Context, date =
     id: 'action-plan', title: 'Your security action plan', subject: check.name, date,
     summary: result.gaps.length ? `You answered ${plural(result.answered, 'question')} and we found ${plural(result.gaps.length, 'thing')} to act on.` : `You answered ${plural(result.answered, 'question')} and nothing in your answers needs action.`,
     sections: [
-      { title: 'Where you stand', blocks: [table([['Area', 34], ['Status', 24], ['What we based it on', 42]], result.areas.filter((a) => a.status !== 'not_asked').map((a) => [AREAS[a.area].label, STATUS[a.status].label, a.summary]), '')] },
+      { title: 'Where you stand', blocks: [table([['Area', 32], ['Status', 29], ['What we based it on', 39]], result.areas.filter((a) => a.status !== 'not_asked').map((a) => [AREAS[a.area].label, STATUS[a.status].label, a.summary]), '')] },
       ...(result.top.length ? [{ title: result.top.length === 1 ? 'Do this first' : `Do these ${result.top.length} first`, blocks: result.top.map(action) }] : []),
       ...(rest.length ? [{ title: 'Then work through these', blocks: rest.map(action) }] : []),
       ...(result.strengths.length ? [{ title: 'Already in place, from your answers', blocks: [{ type: 'list' as const, items: result.strengths.map((q) => q.ok) }] }] : []),
@@ -99,7 +99,7 @@ export function buildReport(id: ReportId, ws: Workspace, today = dayOf(), month 
         ...head,
         summary: open.length ? `There ${open.length === 1 ? 'is' : 'are'} ${plural(open.length, 'open task')}.` : 'There are no open tasks. Keep the register up to date and this plan will tell you when something changes.',
         sections: [
-          { title: 'Where you stand', blocks: [table([['Area', 34], ['Status', 26], ['Basis', 40]], areaStates(ws, today).map((s) => [AREAS[s.area].label, STATUS[s.status].label, s.note]), '')] },
+          { title: 'Where you stand', blocks: [table([['Area', 32], ['Status', 29], ['Basis', 39]], areaStates(ws, today).map((s) => [AREAS[s.area].label, STATUS[s.status].label, s.note]), '')] },
           ...(open.length ? [{ title: 'Do these first', blocks: actions(open.slice(0, 3)) }] : []),
           ...(open.length > 3 ? [{ title: 'Then work through these', blocks: actions(open.slice(3)) }] : []),
         ],
