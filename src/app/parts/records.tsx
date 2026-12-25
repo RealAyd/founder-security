@@ -1,7 +1,7 @@
 import { type ReactNode, useState } from 'react';
 import type { z } from 'zod';
 import { formatDay } from '../../shared/dates.ts';
-import type { Person, Workspace } from '../../shared/model.ts';
+import type { Workspace } from '../../shared/model.ts';
 import { Button } from './act.tsx';
 import { Dialog } from './dialog.tsx';
 import type { Options } from './form.tsx';
@@ -18,7 +18,6 @@ export const assigneeOptions = (ws: Workspace): Options => [
   ...ws.members.filter((m) => m.role !== 'viewer').map((m) => [m.userId, m.userId === ws.me.userId ? `${m.name || m.email} (you)` : m.name || m.email] as const),
   ...ws.invites.filter((i) => i.role !== 'viewer').map((i) => [i.id, `${i.email} (invited)`] as const),
 ];
-export const isFounder = (p: Person) => p.kind === 'founder';
 
 /** A button that opens a dialog, for forms short enough not to need a page of their own. */
 export function DialogButton({ label, title, look = 'plain', small, children }: { label: ReactNode; title: string; look?: 'main' | 'plain' | 'link'; small?: boolean; children: (close: () => void) => ReactNode }) {

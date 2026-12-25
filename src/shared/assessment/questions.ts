@@ -1,8 +1,7 @@
 import type { Context, Question } from './types.ts';
 
-export const hasDeveloper = (c: Context) => c.builtBy === 'developer' || c.people.includes('developer');
-export const hasCofounder = (c: Context) => c.builtBy === 'cofounder' || c.people.includes('cofounder');
-export const hasOthers = (c: Context) => c.people.length > 0 || c.builtBy === 'developer' || c.builtBy === 'cofounder';
+const hasCofounder = (c: Context) => c.builtBy === 'cofounder' || c.people.includes('cofounder');
+const hasOthers = (c: Context) => c.people.length > 0 || c.builtBy === 'developer' || c.builtBy === 'cofounder';
 
 /**
  * One bank of questions feeds the five public checks, the recovery review and
@@ -833,4 +832,3 @@ export type QuestionId = (typeof QUESTIONS)[number]['id'];
 const byId = new Map<string, Question>(QUESTIONS.map((q) => [q.id, q]));
 export const question = (id: QuestionId): Question => byId.get(id)!;
 export const findQuestion = (id: string): Question | undefined => byId.get(id);
-export const isQuestionId = (id: string): id is QuestionId => byId.has(id);

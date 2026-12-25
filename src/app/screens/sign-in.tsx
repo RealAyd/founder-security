@@ -12,7 +12,7 @@ import { passkeysWork, signWithPasskey } from '../passkeys.ts';
 import { type Me, openNext, queries, useMe } from '../session.tsx';
 
 /** Only ever goes to a page inside the app, whatever the address says. */
-export const safeNext = (next: string | null) => (next && /^\/app(?:[/?]|$)/.test(next) ? next : '/app');
+const safeNext = (next: string | null) => (next && /^\/app(?:[/?]|$)/.test(next) ? next : '/app');
 
 export function SignIn() {
   const [params] = useSearchParams();
@@ -31,7 +31,7 @@ export function SignIn() {
 const emailInput = z.object({ email });
 const recoveryInput = z.object({ email, code: z.string().trim().min(8, 'Enter one of your recovery codes.') });
 
-export function SignInForm({ done, hint }: { done: () => Promise<unknown>; hint?: string }) {
+function SignInForm({ done, hint }: { done: () => Promise<unknown>; hint?: string }) {
   const [at, setAt] = useState<'email' | 'code' | 'recovery'>('email');
   const form = useForm(emailInput, { email: '' }, async (v) => { await post('/auth/code', v); setAt('code'); });
   const recovery = useForm(recoveryInput, { email: '', code: '' }, async (v) => { await post('/auth/recovery', v, { mayContainCodes: true }); await done(); }, undefined, true);

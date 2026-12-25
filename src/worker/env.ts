@@ -15,4 +15,3 @@ export const features = (env: AppEnv) => ({
   cards: Boolean(env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET),
   assistant: Boolean(env.ANTHROPIC_API_KEY && env.ASSISTANT_MODEL),
 });
-export type Features = ReturnType<typeof features>;

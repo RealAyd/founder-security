@@ -82,7 +82,7 @@ export const SEEN_IN = {
   person: 'Someone who has since left',
 } as const;
 
-export const TASK_STATUS = {
+const TASK_STATUS = {
   open: 'To do',
   waiting: 'Waiting for confirmation',
   done: 'Done',
@@ -280,7 +280,7 @@ const id = z.string().regex(/^[a-z]{2,4}_[0-9a-z]{20}$/);
 const link = text(500).refine((u) => u === '' || /^https:\/\/[^\s@]+$/.test(u), 'Enter a web address that starts with https://');
 export const email = z.string().trim().toLowerCase().max(254).pipe(z.email('Enter an email address, like you@example.com.'));
 
-export const contextInput = z.object({
+const contextInput = z.object({
   builtBy: z.enum(['me', 'developer', 'cofounder', 'not_built']),
   people: z.array(z.enum(['cofounder', 'developer', 'employees'])).max(3),
   live: z.boolean(),

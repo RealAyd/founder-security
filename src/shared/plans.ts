@@ -65,5 +65,4 @@ export const OFFERS = {
     includes: ['All your client projects in one place', 'Client-ready reports', 'Clean handovers at the end of a contract'],
   },
 } as const satisfies Record<string, Offer>;
-export type OfferId = keyof typeof OFFERS;
 export const offer = (id: string): Offer | undefined => (OFFERS as Record<string, Offer>)[id];

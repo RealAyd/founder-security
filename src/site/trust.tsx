@@ -169,7 +169,7 @@ const Contact = () => <Address email={brand.email.contact} fallback={<a href="/c
 const COLLECT: { what: string; why: string; basis: string; keep: string }[] = [
   { what: 'Your answers to the free checks', why: 'To show you your results', basis: 'We don’t receive them', keep: 'They stay in your browser until you clear them' },
   { what: 'What you send through the contact form', why: 'To reply to you', basis: 'Our legitimate interest in answering you', keep: '12 months' },
-  { what: 'Your name, email address, passkeys and the devices you’re signed in on', why: 'To give you an account and keep it safe', basis: 'Our contract with you', keep: 'Until you delete your account' },
+  { what: 'Your name, email address, passkeys and the devices you’re signed in on', why: 'To give you an account and keep it safe', basis: 'Our contract with you', keep: 'Until you delete your account. A business keeps your name in its own record of what you did there' },
   { what: 'What you record about your business', why: 'To give you your register, plan and reports', basis: 'Our contract with you', keep: 'Until you delete the business' },
   { what: 'Requests for help, messages and review findings', why: 'To do the work you’ve asked for', basis: 'Our contract with you', keep: 'Until you delete the business' },
   { what: 'What you’ve bought and when', why: 'To give you what you paid for and keep proper accounts', basis: 'Our contract with you, and tax law', keep: 'Usually six years, in our accounts and with our payment provider' },

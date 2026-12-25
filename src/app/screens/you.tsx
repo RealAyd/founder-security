@@ -181,7 +181,7 @@ export function DeleteAccount() {
   if (!me) return null;
   return (
     <Sect title="Delete your account">
-      <p>This removes your sign-in, your passkeys and your place in every team. It doesn’t delete a business. If you’re a business’s only owner, make somebody else an owner or delete the business first.</p>
+      <p>This removes your sign-in, your passkeys and your place in every team. It doesn’t delete a business, and each business’s record still shows your name beside what you did there. If you’re a business’s only owner, make somebody else an owner or delete the business first.</p>
       <div className="row"><DialogButton small label="Delete my account" title="Delete your account?">{(close) => <DeleteMe address={me.user.email} close={close} />}</DialogButton></div>
     </Sect>
   );

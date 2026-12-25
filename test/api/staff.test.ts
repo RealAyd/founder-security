@@ -104,6 +104,8 @@ describe('looking inside a customer’s workspace', () => {
   it('needs the customer’s permission, ends when they say, and always shows in their record', async () => {
     const who = await founder({ name: 'Private Ltd', plan: 'essentials' });
     await must(who.browser.post(`${who.at}/people`, { name: 'Confidential Sam', kind: 'developer' }));
+    const partner = await join(who, 'admin');
+    await must(partner.post(`${who.at}/approvals`, { kind: 'payments', details: 'Between the two of us', approverId: (await who.workspace()).me.userId }));
     const support = await staffMember('support');
     const path = `/api/staff/customers/${who.bid}/workspace`;
     expect((await support.get(path)).data.error.code).toBe('no_permission');
@@ -112,7 +114,9 @@ describe('looking inside a customer’s workspace', () => {
     expect(JSON.stringify(card)).not.toContain('Confidential Sam');
 
     await must(who.browser.post(`${who.at}/support-access`, { days: 1, reason: 'Help with my plan' }));
-    expect(JSON.stringify((await must(support.get(path))).data)).toContain('Confidential Sam');
+    const shown = JSON.stringify((await must(support.get(path))).data);
+    expect(shown).toContain('Confidential Sam');
+    expect(shown).not.toContain('Between the two of us');
     const seen = (await must(who.browser.get(`${who.at}/record`))).data.entries.find((e: { action: string }) => e.action === 'support.view');
     expect(seen).toMatchObject({ staff: true });
 

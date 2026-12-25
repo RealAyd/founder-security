@@ -57,7 +57,23 @@ Your computer doesn't send emails, so sign-in codes appear in the terminal inste
 Two more change what you can sell:
 
 - **Your reviewers.** Add real people to `team` in `src/shared/brand.ts`, with links to their qualifications. Until then the team page says nobody is listed, and application reviews can't be quoted.
-- **Prices.** They're all in `src/shared/plans.ts`. Decide whether they include VAT before you take a payment.
+- **Prices.** They're all in `src/shared/plans.ts`, with what the free plan allows: 8 accounts, 2 people and the action plan. Decide whether prices include VAT before you take a payment, and whether somebody who's bought Founder Essentials should pay the full £249 for Founder Secure, as they do now.
+
+### Promises to check
+
+The pages promise these things on your behalf. They're a sensible start, but you haven't agreed to them yet. Keep them, or change the words in `src/site/trust.tsx`, before you launch.
+
+| Promise | Page |
+| --- | --- |
+| Refund a plan in full within 14 days, less a fair amount if you've already held the guided session | Terms |
+| Give customers at least 30 days to take a copy of everything if you ever stop running the service | Terms |
+| Use the law of England and Wales | Terms |
+| Answer a privacy request within one month, and confirm a complaint within 30 days | Privacy |
+| Keep payment records, usually for six years, and delete enquiries after 12 months (that part happens by itself) | Privacy |
+| Reply within three working days when somebody reports a security problem, take no legal action if they acted in good faith, and pay no rewards. They're asked to give you 90 days before they publish it. | Report a security problem |
+| Tell customers what happened if something goes wrong, and tell the ICO within 72 hours if personal information is at risk | How we protect you |
+
+One thing is missing on purpose. The terms don't yet limit what you're responsible for when the customer is a business. Ask your solicitor for the wording.
 
 ## Putting it live for the first time
 

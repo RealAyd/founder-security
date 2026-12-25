@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { type Answers, cleanAnswers } from '../../shared/assessment/engine.ts';
 import { question, type QuestionId } from '../../shared/assessment/questions.ts';
 import { formatDay, pounds } from '../../shared/dates.ts';
-import { businessInput, personName, ROLES } from '../../shared/model.ts';
+import { businessInput, factInput, personName, ROLES } from '../../shared/model.ts';
 import { BUSINESSES_EACH } from '../../shared/plans.ts';
 import * as t from '../db/schema.ts';
 import { features } from '../env.ts';
@@ -147,7 +147,7 @@ export const business = new Hono<App>()
     const id = c.req.param('question');
     const answers = cleanAnswers({ [id]: 'yes' });
     if (!(id in answers)) throw notFound('That question');
-    const input = await body(c, z.object({ answer: z.enum(['yes', 'no', 'unsure']), note: z.string().trim().max(400).default('') }));
+    const input = await body(c, factInput);
     const values = { ...input, confirmedAt: iso() };
     return commit(c, [
       c.get('db').insert(t.facts).values({ businessId: c.get('business').id, questionId: id, ...values }).onConflictDoUpdate({ target: [t.facts.businessId, t.facts.questionId], set: values }),

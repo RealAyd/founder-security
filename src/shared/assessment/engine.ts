@@ -4,7 +4,7 @@ import { AREA_IDS, AREAS, type Answer, type AreaId, type Context, type Gap, type
 export type Answers = Partial<Record<QuestionId, Answer>>;
 
 /** At or above this, a confirmed gap can cost the business its accounts, money or customer data. */
-export const SERIOUS = 80;
+const SERIOUS = 80;
 /** "Not sure" is worth acting on, but slightly behind something we know is wrong. */
 const UNSURE_FACTOR = 0.86;
 

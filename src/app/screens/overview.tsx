@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { AREAS, STATUS } from '../../shared/assessment/types.ts';
 import { formatDay, plural, relativeDay } from '../../shared/dates.ts';
@@ -11,6 +11,9 @@ import { Empty, Go, Sect, usePageHead } from '../parts/page.tsx';
 import { TaskLines } from '../parts/task.tsx';
 import { passkeysWork } from '../passkeys.ts';
 import { keysSeen, useInside } from '../session.tsx';
+
+/** On a narrow tag, a web address breaks at a dot rather than in the middle of a word. */
+const atDots = (name: string) => name.split(/(?=[.@]\w)/).map((part, i) => <Fragment key={part + i}>{i > 0 && <wbr />}{part}</Fragment>);
 
 export function Overview() {
   const { ws, me, today, can } = useInside();
@@ -34,7 +37,7 @@ export function Overview() {
           <Rack moved={moved} slots={keys.map((k) => ({
             id: k.id, label: k.label, state: k.state,
             children: k.asset
-              ? <><Link className="tag-link" to={`/app/accounts/${k.asset.id}`}>{k.asset.name}</Link><span className="tag-who">{k.state === 'held' ? k.holder : k.state === 'away' ? `With ${k.holder}` : k.holder}{k.more > 0 && `, and ${k.more} more`}</span></>
+              ? <><Link className="tag-link" to={`/app/accounts/${k.asset.id}`}>{atDots(k.asset.name)}</Link><span className="tag-who">{k.state === 'held' ? k.holder : k.state === 'away' ? `With ${k.holder}` : k.holder}{k.more > 0 && `, and ${k.more} more`}</span></>
               : can.manage ? <Link className="tag-link" to={`/app/accounts/add?kind=${k.id}`}>Add yours</Link> : <span className="tag-who">Not added yet</span>,
           }))} />
         </div>

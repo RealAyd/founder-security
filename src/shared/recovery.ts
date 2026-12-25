@@ -6,7 +6,7 @@ import { known, type Known } from './tasks.ts';
 export type Scenario = { id: 'phone' | 'laptop' | 'cofounder'; title: string; test: string; questions: QuestionId[] };
 
 /** Could the business keep going if you lost your phone, your laptop or your technical co-founder tomorrow? */
-export const SCENARIOS: Scenario[] = [
+const SCENARIOS: Scenario[] = [
   { id: 'phone', title: 'You lose your phone', test: 'Could you still sign in to everything tomorrow morning?', questions: ['phone-loss', 'recovery-setup', 'email-recovery', 'second-person'] },
   { id: 'laptop', title: 'Your laptop is lost or stolen', test: 'Could you carry on from another computer, knowing nobody can read the old one?', questions: ['laptop-protected', 'code-offsite', 'password-manager', 'backups', 'tested-restore'] },
   { id: 'cofounder', title: 'Your technical co-founder or developer is gone', test: 'Could you keep the application running and find someone else to work on it?', questions: ['code-control', 'hosting-control', 'database-access', 'domain-recovery-contact', 'release-alone', 'cofounder-leaves', 'payments-emergency', 'handover-doc', 'recovery-plan'] },

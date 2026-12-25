@@ -21,7 +21,7 @@ import { useInside } from '../session.tsx';
 const REGISTER = { to: '/app/accounts', label: 'Accounts and services' };
 
 /** The provider's own instructions, never ours: their screens change, and theirs are the ones that get updated. */
-export function OfficialHelp({ service }: { service: Service }) {
+function OfficialHelp({ service }: { service: Service }) {
   const links = [
     [service.secure, 'Turn on two-step sign-in'], [service.recovery, 'Get back in after losing a phone'],
     [service.people, 'See and remove people'], [service.transfer, 'Move the account to someone else'],

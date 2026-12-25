@@ -72,18 +72,12 @@ export const staffRoutes = new Hono<App>().use(signedIn, staffOnly)
   .get('/', async (c) => {
     const db = c.get('db');
     const count = sql<number>`count(*)`;
-    const [requests, unpublished, enquiries, invoices, incidents, customers] = await db.batch([
-      db.select({ status: t.requests.status, n: count }).from(t.requests).groupBy(t.requests.status),
-      db.select({ n: count }).from(t.findings).where(isNull(t.findings.publishedAt)),
+    const [enquiries, invoices, incidents] = await db.batch([
       db.select({ n: count }).from(t.enquiries).where(eq(t.enquiries.status, 'new')),
       db.select({ n: count }).from(t.orders).where(and(eq(t.orders.status, 'pending'), eq(t.orders.method, 'invoice'))),
       db.select({ n: count }).from(t.incidents).where(sql`${t.incidents.status} != 'resolved'`),
-      db.select({ n: count }).from(t.businesses),
     ]);
-    return c.json({
-      role: c.get('staffRole'), requests: Object.fromEntries(requests.map((r) => [r.status, r.n])),
-      toCheck: unpublished[0]!.n, enquiries: enquiries[0]!.n, invoices: invoices[0]!.n, incidents: incidents[0]!.n, customers: customers[0]!.n,
-    });
+    return c.json({ role: c.get('staffRole'), enquiries: enquiries[0]!.n, invoices: invoices[0]!.n, incidents: incidents[0]!.n });
   })
 
   /* ---------- The queue, scopes and messages ---------- */
