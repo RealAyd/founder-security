@@ -6,7 +6,7 @@ import * as t from '../../src/worker/db/schema.ts';
 import { hmac } from '../../src/worker/lib/crypto.ts';
 import { readStripeEvent } from '../../src/worker/lib/stripe.ts';
 import { markPaid } from '../../src/worker/routes/billing.ts';
-import { Browser, db, emailsTo, founder, must, rows, staffMember } from './world.ts';
+import { Browser, db, emailsTo, founder, must, rows, settle, staffMember } from './world.ts';
 
 const SECRET = 'whsec_test_only';
 const turnCardsOn = () => Object.assign(env, { STRIPE_SECRET_KEY: 'test-only', STRIPE_WEBHOOK_SECRET: SECRET });
@@ -179,12 +179,64 @@ describe('paying by invoice', () => {
     const orders = [(await must(b.post(`${at}/requests/req_twice/pay`))).data.orderId, (await must(b.post(`${at}/requests/req_twice/pay`))).data.orderId];
     for (const { stripe_session } of await rows<{ stripe_session: string }>('select stripe_session from orders where business_id = ?', bid)) await must(tell(paidEvent(stripe_session, 10000)));
     const paid = async () => (await rows(`select paid_at is not null as yes from service_requests where id = 'req_twice'`))[0]!.yes;
+    const status = async () => (await rows(`select status from service_requests where id = 'req_twice'`))[0]!.status;
     const admin = await staffMember('admin');
     expect(await paid()).toBe(1);
     await must(admin.post(`/api/staff/orders/${orders[0]}/refunded`));
-    expect(await paid()).toBe(1);
+    expect([await paid(), await status()]).toEqual([1, 'authorised']);
     await must(admin.post(`/api/staff/orders/${orders[1]}/refunded`));
-    expect(await paid()).toBe(0);
+    expect([await paid(), await status()]).toEqual([0, 'closed']);
+  });
+
+  it('doesn’t ask again for money that has gone back, or let go of work that’s been paid for', async () => {
+    const { browser: b, at, bid, workspace } = await founder();
+    const [support, reviewer, admin] = [await staffMember('support'), await staffMember('reviewer'), await staffMember('admin')];
+    const agreed = (id: string) => db.prepare(`insert into service_requests (id, business_id, kind, status, details, scope_text, quote_pence, reviewer, authorised_at) values (?, ?, 'remediation', 'authorised', 'Fix it', 'All of it', 10000, 'Sam', '2026-01-06T09:00:00.000Z')`).bind(id, bid).run();
+    const move = (id: string, to: string) => reviewer.post(`/api/staff/requests/${id}/move`, { to });
+    const state = async (id: string) => { const r = (await workspace()).requests.find((x) => x.id === id)!; return [r.status, r.paidAt !== null]; };
+    const pay = async (id: string) => (await must(b.post(`${at}/requests/${id}/pay`))).data.orderId as string;
+
+    // Paid, then refunded before we start: it's over.
+    await agreed('req_early');
+    const early = await pay('req_early');
+    await must(support.post(`/api/staff/orders/${early}/paid`));
+    expect((await move('req_early', 'closed')).data.error.code).toBe('wrong_step');
+    await must(admin.post(`/api/staff/orders/${early}/refunded`));
+    expect(await state('req_early')).toEqual(['closed', false]);
+    expect((await b.post(`${at}/requests/req_early/pay`)).data.error.code).toBe('not_ready');
+
+    // Refunded part-way: we say when it ends, and nobody is asked to pay again.
+    await agreed('req_partway');
+    const partway = await pay('req_partway');
+    await must(support.post(`/api/staff/orders/${partway}/paid`));
+    await must(move('req_partway', 'active'));
+    await must(admin.post(`/api/staff/orders/${partway}/refunded`));
+    expect(await state('req_partway')).toEqual(['active', false]);
+    expect((await b.post(`${at}/requests/req_partway/pay`)).data.error.code).toBe('not_ready');
+    await must(move('req_partway', 'closed'));
+
+    // Never paid: closing it cancels the invoice, so a payment can't be recorded against it afterwards.
+    await agreed('req_unpaid');
+    const unpaid = await pay('req_unpaid');
+    await must(move('req_unpaid', 'closed'));
+    expect(await rows('select status from orders where id = ?', unpaid)).toEqual([{ status: 'cancelled' }]);
+    expect((await support.post(`/api/staff/orders/${unpaid}/paid`)).status).toBe(409);
+    expect(await state('req_unpaid')).toEqual(['closed', false]);
+  });
+
+  it('tells us when somebody pays by card for work we’ve just closed', async () => {
+    turnCardsOn();
+    vi.stubGlobal('fetch', async () => Response.json({ id: `cs_test_${crypto.randomUUID()}`, url: 'https://checkout.stripe.com/x' }));
+    const { browser: b, at, bid } = await founder();
+    const [support, reviewer] = [await staffMember('support'), await staffMember('reviewer')];
+    await db.prepare(`insert into service_requests (id, business_id, kind, status, details, scope_text, quote_pence, reviewer, authorised_at) values ('req_crossed', ?, 'remediation', 'authorised', 'Fix it', 'All of it', 10000, 'Sam', '2026-01-06T09:00:00.000Z')`).bind(bid).run();
+    await must(b.post(`${at}/requests/req_crossed/pay`));
+    await must(reviewer.post('/api/staff/requests/req_crossed/move', { to: 'closed' }));
+    const [order] = await rows<{ stripe_session: string }>(`select stripe_session from orders where request_id = 'req_crossed'`);
+    vi.unstubAllGlobals();
+    await must(tell(paidEvent(order!.stripe_session, 10000)));
+    await settle();
+    expect(emailsTo(support.email).at(-1)!.subject).toBe('A payment came in for work we’ve closed');
   });
 
   it('gives one invoice for each thing, even when it’s asked for twice at once', async () => {

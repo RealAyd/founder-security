@@ -52,7 +52,7 @@ export const requests = new Hono<App>().use(managers)
   })
   .post('/:id/pay', owners, async (c) => {
     const row = await request(c);
-    if (!row.authorisedAt || !row.quotePence || row.paidAt) throw new Problem(409, 'not_ready', 'There is nothing to pay for this request.');
+    if (row.status !== 'authorised' || !row.quotePence || row.paidAt) throw new Problem(409, 'not_ready', 'There is nothing to pay for this request.');
     return c.json(await placeOrder(c, { item: row.kind, pence: row.quotePence, requestId: row.id, back: `/app/help/${row.id}` }));
   })
   .post('/:id/withdraw', async (c) => {

@@ -108,12 +108,11 @@ export function OneRequest() {
   const [tone, words] = state(r);
   const findings = ws.findings.filter((f) => f.requestId === r.id);
   const agreed = r.authorisedAt !== null;
-  const owed = agreed && Boolean(r.quotePence) && !r.paidAt;
   return (
     <Page title={REQUEST_KINDS[r.kind]} back={{ to: '/app/help', label: 'Professional help' }} status={<StatusLabel tone={tone}>{words}</StatusLabel>} intro={<p>{awaitsPayment(r) ? 'You’ve approved the work. It starts once we’ve received your payment, or your request for an invoice.' : NEXT[r.status]}</p>}>
       <PaidNote />
       {r.status === 'quoted' && <Sect title="Scope and price" note="Read all of it. This is what you’re agreeing to, and what we’ll be held to."><Quote request={r} /></Sect>}
-      {owed && <Sect title="Payment"><Payment request={r} /></Sect>}
+      {agreed && Boolean(r.quotePence) && !r.paidAt && <Payment request={r} />}
       {(findings.length > 0 || r.status === 'active' || r.status === 'delivered') && r.kind === 'review' && (
         <Sect title="Findings" note={findings.length > 0 && 'Each one has the evidence, what it means and what to do about it.'}>
           {findings.length ? <FindingsTable findings={findings} /> : <p className="quiet">{r.status === 'active' ? 'Nothing to show yet.' : 'No findings were reported. That covers only what’s in the scope below, on the day it was looked at.'}</p>}
@@ -169,16 +168,17 @@ function Quote({ request: r }: { request: ServiceRequest }) {
   );
 }
 
+/** We ask for payment before we start, and not again. After that, all that can still be owed is an invoice they've asked for. */
 function Payment({ request: r }: { request: ServiceRequest }) {
   const { can, me } = useInside();
   const orders = useOrders();
   const invoice = orders.data?.find((o) => o.requestId === r.id && o.status === 'pending' && o.method === 'invoice');
-  if (invoice) return <InvoiceNote order={invoice} />;
-  return (
-    <>
+  if (invoice) return <Sect title="Payment"><InvoiceNote order={invoice} /></Sect>;
+  return awaitsPayment(r) && (
+    <Sect title="Payment">
       <p><strong>{price(r)}</strong>, paid once. {me.features.cards ? 'You’ll pay on Stripe’s own page, so we never see your card number.' : 'We’ll send an invoice to your email address.'}</p>
       {can.own ? <div className="row"><PayButton path={`/requests/${r.id}/pay`} /></div> : <p className="quiet">An owner of the business can pay for this.</p>}
-    </>
+    </Sect>
   );
 }
 

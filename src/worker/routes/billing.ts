@@ -65,10 +65,9 @@ export function markRefunded(db: Db, order: Order, by: By): Promise<boolean> {
     entry(db, businessId, by, 'order.refund', orderName(order), still(t.orders, id, 'paid')),
     db.update(t.orders).set({ status: 'refunded' }).where(eq(t.orders.id, id)),
     ...(grants ? [db.update(t.businesses).set({ plan: sql`case ${sql.join(stillPaid, sql` `)} else 'free' end` }).where(eq(t.businesses.id, businessId))] : []),
-    // Another payment for the same work might still stand.
-    ...(requestId ? [db.update(t.requests).set({ paidAt: null }).where(and(eq(t.requests.id, requestId), sql`not exists (select 1 from orders where request_id = ${requestId} and status = 'paid')`))] : []),
-    // The session that came with the plan goes with it, unless we've already started.
-    ...(grants && requestId ? [db.update(t.requests).set({ status: 'closed' }).where(and(eq(t.requests.id, requestId), inArray(t.requests.status, ['requested', 'scoping', 'quoted', 'authorised'])))] : []),
+    // Unless another payment for the same work still stands, it isn't paid for. If we haven't started it, it isn't going ahead either.
+    ...(requestId ? [db.update(t.requests).set({ paidAt: null, status: sql`case when status in ('requested', 'scoping', 'quoted', 'authorised') then 'closed' else status end` })
+      .where(and(eq(t.requests.id, requestId), sql`not exists (select 1 from orders where request_id = ${requestId} and status = 'paid')`))] : []),
   ]);
 }
 
@@ -138,7 +137,13 @@ export const stripeWebhook = new Hono<App>().post('/', async (c) => {
       console.error(JSON.stringify({ event: 'payment_mismatch', order: order.id }));
       throw new Problem(409, 'mismatch', 'The amount does not match the order.');
     }
-    if (await markPaid(db, order, { actorId: null, actor: 'Stripe', staff: false })) c.executionCtx.waitUntil(emailStaff(c.env, db, ['support'], 'A payment was received', `${orderName(order)} has been paid for.`, '/app/staff/orders'));
+    if (await markPaid(db, order, { actorId: null, actor: 'Stripe', staff: false })) {
+      const [work] = await db.select({ status: t.requests.status }).from(t.requests).where(eq(t.requests.id, order.requestId ?? '')).limit(1);
+      // They can have the payment page open while we close the request.
+      const [subject, line] = work?.status === 'closed' ? ['A payment came in for work we’ve closed', `${orderName(order)} was paid for after the request was closed. Refund it in Stripe, and then record the refund.`]
+        : ['A payment was received', `${orderName(order)} has been paid for.`];
+      c.executionCtx.waitUntil(emailStaff(c.env, db, ['support'], subject, line, '/app/staff/orders'));
+    }
   }
   return c.json({ received: true });
 });

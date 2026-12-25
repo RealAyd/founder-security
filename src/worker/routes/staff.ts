@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { team as reviewers } from '../../shared/brand.ts';
 import { listOf } from '../../shared/dates.ts';
 import {
-  email, FINDING_MOVES, FINDING_STATUS, findingInput, incidentInput, messageInput, REQUEST_KINDS, REQUEST_MOVES, REQUEST_STATUS, requestUpdate, STAFF_ROLES, type StaffRole,
+  email, FINDING_MOVES, FINDING_STATUS, findingInput, incidentInput, messageInput, REQUEST_KINDS, REQUEST_STATUS, requestMoves, requestUpdate, STAFF_ROLES, type StaffRole,
 } from '../../shared/model.ts';
 import * as t from '../db/schema.ts';
 import { newId } from '../lib/crypto.ts';
@@ -133,7 +133,7 @@ export const staffRoutes = new Hono<App>().use(signedIn, staffOnly)
   .post('/requests/:id/move', staffRole('reviewer'), async (c) => {
     const row = await request(c);
     const { to } = await body(c, z.object({ to: z.enum(Object.keys(REQUEST_STATUS) as [keyof typeof REQUEST_STATUS]) }));
-    if (!REQUEST_MOVES[row.status].includes(to)) throw new Problem(409, 'wrong_step', 'That isn’t the next step for this request.');
+    if (!requestMoves(row).includes(to)) throw new Problem(409, 'wrong_step', 'That isn’t the next step for this request.');
     if (to === 'quoted') {
       const missing = [row.scopeText.length < 40 && 'what will and won’t be looked at', row.quotePence === null && 'a price', !row.reviewer && 'who will do the work'].filter((x) => x !== false);
       if (missing.length) throw new Problem(422, 'invalid', `Save ${listOf(missing)} before you send the quote.`);
@@ -148,9 +148,11 @@ export const staffRoutes = new Hono<App>().use(signedIn, staffOnly)
     // Going back to the scope means the customer has to approve it again.
     const values = { status: to, ...(to === 'scoping' ? { authorisedAt: null, authorisedBy: null } : {}) };
     return change(c, row.businessId, [
-      // Including the scope and price that were just checked, in case somebody is saving new ones right now.
-      audit(c, 'request.update', `${REQUEST_KINDS[row.kind]} (${REQUEST_STATUS[to]})`, { ...forCustomer(row.businessId), onlyIf: sql`exists (select 1 from service_requests where id = ${row.id} and status = ${row.status} and scope_text = ${row.scopeText} and quote_pence is ${row.quotePence} and reviewer = ${row.reviewer})` }),
+      // Including the scope, price and payment that were just checked, in case one of them is changing right now.
+      audit(c, 'request.update', `${REQUEST_KINDS[row.kind]} (${REQUEST_STATUS[to]})`, { ...forCustomer(row.businessId), onlyIf: sql`exists (select 1 from service_requests where id = ${row.id} and status = ${row.status} and scope_text = ${row.scopeText} and quote_pence is ${row.quotePence} and paid_at is ${row.paidAt} and reviewer = ${row.reviewer})` }),
       db.update(t.requests).set(values).where(eq(t.requests.id, row.id)),
+      // Nobody pays for work that was called off.
+      ...(to === 'closed' && row.status !== 'delivered' ? [db.update(t.orders).set({ status: 'cancelled' }).where(invoiced(row.id))] : []),
     ], { title: to === 'quoted' ? 'A quote is ready for you to read' : `Your request is now: ${REQUEST_STATUS[to]}`, link: `/app/help/${row.id}` });
   })
   .post('/requests/:id/messages', async (c) => {

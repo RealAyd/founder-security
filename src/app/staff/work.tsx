@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { z } from 'zod';
 import { formatDay, plural, pounds } from '../../shared/dates.ts';
-import { type Finding, FINDING_MOVES, type Message, messageInput, PROJECT_KINDS, REQUEST_KINDS, REQUEST_MOVES, requestUpdate, SCOPE_COVERS, SCOPES, type ServiceRequest, SEVERITIES, type StaffRole } from '../../shared/model.ts';
+import { type Finding, FINDING_MOVES, type Message, messageInput, PROJECT_KINDS, REQUEST_KINDS, requestMoves, requestUpdate, SCOPE_COVERS, SCOPES, type ServiceRequest, SEVERITIES, type StaffRole } from '../../shared/model.ts';
 import { OFFERS, type PlanId } from '../../shared/plans.ts';
 import { StatusLabel } from '../../ui/icons.tsx';
 import { SEVERITY_TONE } from '../../ui/tones.ts';
@@ -90,7 +90,7 @@ function JobPage({ d }: { d: Detail }) {
     <Page title={REQUEST_KINDS[r.kind]} back={{ to: '/app/staff/requests', label: 'Work' }}
       status={<StatusLabel tone={next.turn === 'us' ? 'improve' : next.turn === 'them' ? 'unverified' : 'not_asked'}>{REQUEST_STEP[r.status]}</StatusLabel>}
       intro={<p>For {can.support ? <Link to={`/app/staff/customers/${business.id}`}>{business.name}</Link> : <strong>{business.name}</strong>}.{next.turn !== 'nobody' && ` Next: ${next.words.charAt(0).toLowerCase()}${next.words.slice(1)}.`}</p>}
-      actions={can.review && REQUEST_MOVES[r.status].length > 0 && <Moves d={d} ours={next.turn === 'us'} />}>
+      actions={can.review && requestMoves(r).length > 0 && <Moves d={d} ours={next.turn === 'us'} />}>
       <Sect title="What they asked for">
         <Facts items={[
           ['Details', <Typed key="d" text={r.details} />],
@@ -136,11 +136,12 @@ function stepWords(d: Detail, to: ServiceRequest['status']): Step {
   if (to === 'active' && status === 'delivered') return { label: 'Reopen the work', title: 'Reopen the work?', about: 'They’ll see that it’s in progress again.', confirm: 'Reopen it', done: 'Reopened' };
   if (to === 'active') return { label: 'Start the work', title: 'Start the work?', about: 'Only look at what’s in the scope. If you find you need to go further, stop, and agree a new scope first.', confirm: 'Start', done: 'Started' };
   if (to === 'delivered') return { label: 'Mark as delivered', title: 'Is everything finished?', about: left ? `${left === 1 ? 'One finding is still a draft' : `${left} findings are still drafts`}, and the customer can’t see drafts. Have somebody check and publish them first, or delete them.` : 'They’ll be told that the work is finished and ready to read.', confirm: 'Mark as delivered', done: 'Delivered' };
-  return { label: status === 'delivered' ? 'Close it' : 'Close without doing it', title: 'Close this request?', about: status === 'delivered' ? 'It stays there for them to read, but nobody can add to it.' : 'They won’t be able to reply here any more. Send a message first to say why.', confirm: 'Close it', done: 'Closed', ending: true };
+  if (status === 'delivered') return { label: 'Close it', title: 'Close this request?', about: 'It stays there for them to read, but nobody can add to it.', confirm: 'Close it', done: 'Closed', ending: true };
+  return { label: status === 'active' ? 'Stop and close it' : 'Close without doing it', title: 'Close this request?', about: `They won’t be able to reply here any more. Send a message first to say why.${d.invoiced ? ' The invoice they asked for will be cancelled too.' : ''}`, confirm: 'Close it', done: 'Closed', ending: true };
 }
 function Moves({ d, ours }: { d: Detail; ours: boolean }) {
   const { change } = useDesk();
-  return <>{REQUEST_MOVES[d.request.status].map((to, i) => {
+  return <>{requestMoves(d.request).map((to, i) => {
     const w = stepWords(d, to);
     return <AskFirst key={to} look={i ? 'link' : ours ? 'main' : 'plain'} safe={!w.ending} label={w.label} title={w.title} confirm={w.confirm} done={w.done} work={() => change('POST', `/requests/${d.request.id}/move`, { to })}><p>{w.about}</p></AskFirst>;
   })}</>;

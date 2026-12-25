@@ -71,6 +71,50 @@ test('from asking for help to finished work, with nothing started before it’s 
   await expect(page.getByText('The work is finished.')).toBeVisible();
 });
 
+test('work that’s called off or refunded doesn’t ask for money again', async ({ page, context, another }) => {
+  test.slow();
+  const f = await founder(context);
+  const [reviewer, admin] = [as(await another('reviewer')), as(await another('admin'))];
+  const agreed = async () => {
+    const { id } = await f.inside('POST', '/requests', { kind: 'handover', details: 'Please help us move the domain.' });
+    await reviewer('POST', `/staff/requests/${id}/move`, { to: 'scoping' });
+    await reviewer('PUT', `/staff/requests/${id}`, { scopeText: SCOPE, quotePence: 18000, reviewer: REVIEWER, assignedTo: null });
+    await reviewer('POST', `/staff/requests/${id}/move`, { to: 'quoted' });
+    await f.inside('POST', `/requests/${id}/authorise`, { scopeText: SCOPE, quotePence: 18000, permission: true });
+    return id;
+  };
+  const over = async (id: string) => {
+    await page.goto(`/app/help/${id}`);
+    await expect(page.getByText('This request is closed.')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'What you agreed' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Payment', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Ask for an invoice' })).toHaveCount(0);
+  };
+
+  // They change their mind before paying, and we close it for them.
+  const first = await agreed();
+  await f.inside('POST', `/requests/${first}/pay`);
+  const staff = await (await another('reviewer')).newPage();
+  await staff.goto(`/app/staff/requests/${first}`);
+  await press(staff, 'Close without doing it');
+  await expect(staff.getByText('The invoice they asked for will be cancelled too.')).toBeVisible();
+  await press(staff, 'Close it');
+  await said(staff, 'Closed');
+  await over(first);
+  await page.goto('/app/settings/billing');
+  await expect(page.getByText('Cancelled', { exact: true })).toBeVisible();
+
+  // They pay, and then ask for their money back. While we have it, there's no way to close the work.
+  const second = await agreed();
+  const { orderId } = await f.inside<{ orderId: string }>('POST', `/requests/${second}/pay`);
+  await admin('POST', `/staff/orders/${orderId}/paid`);
+  await staff.goto(`/app/staff/requests/${second}`);
+  await expect(staff.getByRole('button', { name: 'Start the work' })).toBeVisible();
+  await expect(staff.getByRole('button', { name: 'Close without doing it' })).toHaveCount(0);
+  await admin('POST', `/staff/orders/${orderId}/refunded`);
+  await over(second);
+});
+
 test('a finding is checked by a second person, and its fix is checked twice', async ({ page, context, another }) => {
   test.slow();
   const f = await founder(context);

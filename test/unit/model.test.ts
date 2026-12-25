@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { businessInput, day, evidenceInput, FINDING_FLOW, FINDING_MOVES, FINDING_STATUS, FINDING_STEPS, findingTurn, personName, proofInput, REQUEST_MOVES, requestInput } from '../../src/shared/model.ts';
+import { businessInput, day, evidenceInput, FINDING_FLOW, FINDING_MOVES, FINDING_STATUS, FINDING_STEPS, findingTurn, personName, proofInput, REQUEST_MOVES, requestInput, requestMoves } from '../../src/shared/model.ts';
 
 type Status = keyof typeof FINDING_STATUS;
 
@@ -15,6 +15,15 @@ describe('asking for professional help', () => {
     const into = (to: string) => Object.entries(REQUEST_MOVES).filter(([, next]) => (next as string[]).includes(to)).map(([from]) => from);
     expect(into('authorised')).toEqual([]);
     expect(into('active').sort()).toEqual(['authorised', 'delivered']);
+  });
+  it('can’t be called off while we’re holding money for it', () => {
+    const next = (status: 'authorised' | 'active' | 'delivered', paidAt: string | null, quotePence = 49900) => requestMoves({ status, paidAt, quotePence });
+    const day = '2026-12-01T09:00:00.000Z';
+    expect([next('authorised', null), next('active', null)]).toEqual([['active', 'closed'], ['delivered', 'closed']]);
+    expect([next('authorised', day), next('active', day)]).toEqual([['active'], ['delivered']]);
+    expect(next('delivered', day)).toContain('closed');
+    // The session that comes with a plan has no price of its own.
+    expect(next('authorised', day, 0)).toContain('closed');
   });
 });
 

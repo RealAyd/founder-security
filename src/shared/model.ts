@@ -244,11 +244,14 @@ export const REQUEST_MOVES: Record<keyof typeof REQUEST_STATUS, (keyof typeof RE
   requested: ['scoping', 'closed'],
   scoping: ['quoted', 'closed'],
   quoted: ['scoping', 'closed'],
-  authorised: ['active'],
-  active: ['delivered'],
+  authorised: ['active', 'closed'],
+  active: ['delivered', 'closed'],
   delivered: ['active', 'closed'],
   closed: [],
 };
+/** What can happen to this one next. If we're holding money for work that isn't finished, it goes back before the work is called off. */
+export const requestMoves = (r: { status: keyof typeof REQUEST_STATUS; quotePence: number | null; paidAt: string | null }) =>
+  REQUEST_MOVES[r.status].filter((to) => to !== 'closed' || r.status === 'delivered' || !r.quotePence || !r.paidAt);
 
 const keys = <T extends Record<string, unknown>>(o: T) => Object.keys(o) as [keyof T & string, ...(keyof T & string)[]];
 const oneOf = <T extends Record<string, unknown>>(o: T) => z.enum(keys(o));
