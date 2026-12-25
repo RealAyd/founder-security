@@ -33,7 +33,7 @@ export function Notifications() {
             <span className="quiet"><When at={n.createdAt} /></span>
           </li>
         ))}</ul>
-      ) : <Empty title="Nothing new">{can.read ? 'We’ll tell you here when a date is coming up, somebody finishes a task, or there’s news about a request.' : 'We’ll tell you here when somebody gives you something to do.'}</Empty>}
+      ) : <Empty title="Nothing new">{can.read ? 'We’ll tell you here when a date is coming up, something changes on your website, somebody finishes a task, or there’s news about a request.' : 'We’ll tell you here when somebody gives you something to do.'}</Empty>}
       {data.notifications.length > 0 && <p className="quiet">We keep these for six months.</p>}
     </Page>
   );

@@ -37,6 +37,8 @@ describe('reports', () => {
     expect(sites(today.slice(0, 7))?.blocks[0]).toMatchObject({ rows: [['example.com', '2', '2', '1']] });
     expect(sites('2020-01')).toBeUndefined();
     expect(JSON.stringify(buildReport('progress', ws, today))).not.toContain('We do not monitor your systems');
+    // The ones that take in what we saw say so. The register is still only what somebody typed.
+    for (const [id, both] of [['progress', true], ['action-plan', true], ['ownership', false]] as const) expect(buildReport(id, ws, today).footer.includes('what we could see of your websites')).toBe(both);
   });
   it('stops a name from running as a formula in a spreadsheet', () => {
     const ws = sampleWorkspace();

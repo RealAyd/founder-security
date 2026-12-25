@@ -36,7 +36,10 @@ export const REPORTS = {
 export type ReportId = keyof typeof REPORTS;
 export const isReportId = (id: string): id is ReportId => id in REPORTS;
 
-const STATED = 'This report is based on what your team has recorded. It is not a technical security assessment, and it does not show that any system is secure.';
+const LIMITS = 'It is not a technical security assessment, and it does not show that any system is secure.';
+const STATED = `This report is based on what your team has recorded. ${LIMITS}`;
+/** For the reports that take in what we saw on their websites as well. */
+const AND_SEEN = `This report is based on what your team has recorded, and on what we could see of your websites from outside. ${LIMITS}`;
 const table = (columns: [string, number][], rows: string[][], empty: string): Block => ({ type: 'table', columns: columns.map(([label, width]) => ({ label, width })), rows, empty });
 
 /* ---------- From the public checks, without an account ---------- */
@@ -87,7 +90,7 @@ export function toCsv(rows: readonly (readonly string[])[]): string {
 }
 
 export function buildReport(id: ReportId, ws: Workspace, today = dayOf(), month = today.slice(0, 7)): Report {
-  const head = { id, title: REPORTS[id].title, subject: ws.business.name, date: today, footer: STATED };
+  const head = { id, title: REPORTS[id].title, subject: ws.business.name, date: today, footer: ws.websites.length && (id === 'action-plan' || id === 'progress') ? AND_SEEN : STATED };
   const open = openTasks(ws);
   const actions = (list: typeof open): Block[] => list.map((t) => ({
     type: 'action', title: t.title, steps: t.steps, why: t.why,
@@ -204,7 +207,7 @@ export function buildReport(id: ReportId, ws: Workspace, today = dayOf(), month 
           { title: 'Still unresolved from before', blocks: [list(names(older), 'Nothing is carried over from earlier months.')] },
           ...(dismissed.length ? [{ title: 'Set aside as not needed', blocks: [list(dismissed.map((t) => `${t.title}${t.closedNote ? `: ${t.closedNote}` : ''}`), '')] }] : []),
           ...(ws.findings.length ? [{ title: 'Review findings', blocks: [table([['Finding', 52], ['Severity', 18], ['Status', 30]], ws.findings.map((f) => [f.title, SEVERITIES[f.severity], FINDING_STATUS[f.status]]), '')] }] : []),
-          { title: 'Needs independent confirmation', blocks: [list(stated.map((a) => `${a.name}: what is recorded has not been backed up with evidence.`), 'Every account has supporting evidence or confirmation.')] },
+          { title: 'Needs independent confirmation', blocks: [list(stated.map((a) => `${a.name}: what is recorded has not been backed up with evidence.`), ws.assets.length ? 'Every account has supporting evidence or confirmation.' : 'No accounts recorded yet.')] },
           { title: 'What could not be assessed', blocks: [{ type: 'list', items: [
             ws.requests.some((r) => r.kind === 'review' && r.status === 'delivered') ? 'Anything outside the agreed scope of your application review.' : 'Whether your application is secure. That needs a technical review.',
             ...(unanswered ? [`${plural(unanswered, 'recovery question')} you have not answered yet.`] : []),
