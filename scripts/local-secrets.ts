@@ -1,7 +1,7 @@
 import { bindings } from 'cf/config';
 import { existsSync, readFileSync } from 'node:fs';
 
-const OPTIONAL = ['RESEND_API_KEY', 'STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET', 'ANTHROPIC_API_KEY', 'STAFF_EMAILS'];
+const OPTIONAL = ['RESEND_API_KEY', 'STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET', 'ANTHROPIC_API_KEY', 'STAFF_EMAILS', 'HIBP_API_KEY', 'CERTSPOTTER_API_KEY', 'OUTSIDE'];
 
 /**
  * The development server only hands over secrets that have been declared, and a

@@ -8,6 +8,12 @@ export type AppEnv = Env & {
   STRIPE_WEBHOOK_SECRET?: string;
   ANTHROPIC_API_KEY?: string;
   STAFF_EMAILS?: string;
+  /** Have I Been Pwned: which companies that were hacked had somebody's email address. */
+  HIBP_API_KEY?: string;
+  /** Cert Spotter: the public list of certificates, which is how we find a domain's other addresses. Works without one, a few times an hour. */
+  CERTSPOTTER_API_KEY?: string;
+  /** Only read on a developer's own computer: a pretend internet for the website check to look at. */
+  OUTSIDE?: string;
 };
 
 export const isLocal = (env: AppEnv) => env.APP_ENV === 'development';
@@ -16,4 +22,5 @@ export const isTestCopy = (env: AppEnv) => env.APP_ENV === 'staging';
 export const features = (env: AppEnv) => ({
   cards: Boolean(env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET),
   assistant: Boolean(env.ANTHROPIC_API_KEY && env.ASSISTANT_MODEL),
+  leaks: Boolean(env.HIBP_API_KEY),
 });

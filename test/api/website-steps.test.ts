@@ -1,0 +1,250 @@
+import { env } from 'cloudflare:workers';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { StepId, StepResult } from '../../src/shared/watch/types.ts';
+import type { AppEnv } from '../../src/worker/env.ts';
+import { Outside } from '../../src/worker/watch/outside.ts';
+import { proofCode } from '../../src/worker/watch/proof.ts';
+import { type Ran, runStep } from '../../src/worker/watch/run.ts';
+import { answer, type Asked, FAKE, type Internet, pretendInternet, PROJECT, toResponse } from '../internet.ts';
+
+let internet: Internet;
+let asked: Asked[];
+
+beforeEach(() => {
+  internet = pretendInternet();
+  asked = [];
+  vi.stubGlobal('fetch', async (input: string, init: RequestInit = {}) => {
+    const method = init.method ?? 'GET';
+    return toResponse(answer(internet, { url: new URL(input), method, headers: new Headers(init.headers), body: String(init.body ?? '') }, asked), method);
+  });
+});
+afterEach(() => { vi.unstubAllGlobals(); });
+
+const CODE = 'fs-0123456789abcdef0123';
+const prove = (domain: string) => { internet.names[`TXT _founder-security.${domain}`] = [`founder-security=${CODE}`]; };
+const run = (host: string, step: StepId, more: Partial<Parameters<typeof runStep>[1]> = {}): Promise<Ran> => runStep(env as AppEnv, { host, step, code: CODE, salt: 'test', ...more });
+async function look(host: string, step: StepId, more: Partial<Parameters<typeof runStep>[1]> = {}): Promise<StepResult> {
+  const ran = await run(host, step, more);
+  if ('refused' in ran) throw new Error(ran.refused);
+  return ran.result;
+}
+const rules = (r: StepResult) => r.problems.map((p) => p.rule).toSorted();
+const find = (r: StepResult, rule: string, key = '') => r.problems.find((p) => p.rule === rule && (!key || p.key === key));
+
+describe('the public records', () => {
+  it('says when a domain is about to run out, and what anyone could do with its email', async () => {
+    const r = await look('example.com', 'records');
+    expect(rules(r)).toEqual(['domain-expiry', 'domain-unlocked', 'no-dmarc', 'spf-open']);
+    expect(find(r, 'domain-expiry')).toMatchObject({ severity: 'high', more: ['Namecheap', 'soon'] });
+    expect(r.facts).toMatchObject({ registrar: 'Namecheap', nameservers: ['dns1.registrar-servers.com', 'dns2.registrar-servers.com'], mail: ['smtp.google.com'] });
+    expect(r.found.map((f) => f.name)).toEqual(expect.arrayContaining(['Namecheap', 'Google Workspace', 'Stripe', 'Resend']));
+  });
+  it('finds nothing wrong when nothing is', async () => {
+    const r = await look('example.org', 'records');
+    expect(r).toMatchObject({ outcome: 'done', problems: [], notes: [] });
+    expect(r.checked).toEqual(expect.arrayContaining(['domain-expiry', 'no-dmarc', 'spf-open', 'mail-dead', 'no-address']));
+  });
+  it('notices when somebody else starts running the records or the email', async () => {
+    const r = await look('example.org', 'records', { before: { nameservers: ['old.ns.cloudflare.com'], mail: ['smtp.google.com'] } });
+    expect(rules(r)).toEqual(['nameservers-changed']);
+    expect(find(r, 'nameservers-changed')).toMatchObject({ place: 'ada.ns.cloudflare.com, bob.ns.cloudflare.com', more: ['old.ns.cloudflare.com'] });
+  });
+  it('says when the email can’t arrive, and when the name leads nowhere', async () => {
+    internet.names['MX example.org'] = ['1 mail.gone.example.edu.'];
+    delete internet.names['A example.org'];
+    expect(rules(await look('example.org', 'records'))).toEqual(['mail-dead', 'no-address']);
+  });
+  it('doesn’t ask about records that belong to the company that lent the address', async () => {
+    const r = await look('tidy-tiger.lovable.app', 'records');
+    expect(rules(r)).toEqual(['borrowed-address']);
+    expect(asked.some((a) => a.url.includes('rdap') || a.url.includes('_dmarc'))).toBe(false);
+  });
+  it('doesn’t call something fixed when it couldn’t look', async () => {
+    internet.pages['rdap.publicinterestregistry.org/rdap/domain/example.org'] = { status: 500 };
+    const r = await look('example.org', 'records');
+    expect(r.outcome).toBe('partly');
+    expect(r.checked).not.toContain('domain-expiry');
+  });
+});
+
+describe('the home page', () => {
+  it('finds what was never finished and what is out of date', async () => {
+    const r = await look('example.com', 'front');
+    expect(rules(r)).toEqual(['hidden-from-search', 'http-open', 'local-links', 'missing-protections', 'mixed-content', 'old-php', 'old-wordpress', 'placeholder', 'weak-cookies']);
+    expect(find(r, 'weak-cookies')?.more).toEqual(['session_id']);
+    expect(find(r, 'old-wordpress')).toMatchObject({ place: '6.4.2', more: ['6.4.15'] });
+    expect(r.found.map((f) => f.name)).toEqual(expect.arrayContaining(['WordPress', 'Stripe', 'Instagram']));
+  });
+  it('finds nothing wrong when nothing is, following it to www', async () => {
+    expect(await look('example.org', 'front')).toMatchObject({ outcome: 'done', problems: [], notes: [] });
+  });
+  it('tells a website that’s down from one that’s unprotected, and from one whose certificate has run out', async () => {
+    expect(rules(await look('down.example.edu', 'front'))).toEqual(['site-down']);
+    expect(rules(await look('plain.example.edu', 'front'))).toContain('no-https');
+    expect(rules(await look('expired.example.edu', 'front'))).toContain('bad-certificate');
+  });
+  it('says so when it’s turned away, instead of saying all is well', async () => {
+    expect(await look('guarded.example.edu', 'front')).toMatchObject({ outcome: 'couldnt', problems: [] });
+  });
+  it('stays away from a website that asks it to', async () => {
+    const r = await look('private.example.edu', 'front');
+    expect(r.outcome).toBe('couldnt');
+    expect(asked.some((a) => a.url === 'https://private.example.edu/')).toBe(false);
+  });
+  it('doesn’t follow somebody to a different website', async () => {
+    const r = await look('example.net', 'front');
+    expect(r.facts.movedTo).toBe('example.org');
+    expect(asked.some((a) => a.url.includes('example.org'))).toBe(false);
+  });
+  it('never opens an address inside a private network', async () => {
+    const r = await look('inside.example.edu', 'front');
+    expect(r).toMatchObject({ outcome: 'couldnt', problems: [] });
+    expect(asked.some((a) => a.url.includes('//inside.example.edu'))).toBe(false);
+  });
+});
+
+describe('what needs proof', () => {
+  it('does nothing at all without it', async () => {
+    for (const step of ['doors', 'scripts', 'data', 'addresses', 'links'] as const) expect(await run('example.com', step)).toEqual({ refused: 'not_proved' });
+    expect(asked.some((a) => /\.env|supabase|certspotter/.test(a.url))).toBe(false);
+  });
+  it('takes the code from the domain’s records, a file or the top of the home page', async () => {
+    prove('example.org');
+    expect(await run('example.org', 'links')).toMatchObject({ proof: 'dns' });
+    internet = pretendInternet();
+    internet.pages['www.example.org/.well-known/founder-security.txt'] = { type: 'text/plain', body: `${CODE}\n` };
+    internet.pages['example.org/.well-known/founder-security.txt'] = { status: 301, headers: { location: 'https://www.example.org/.well-known/founder-security.txt' } };
+    expect(await run('example.org', 'links')).toMatchObject({ proof: 'page' });
+    internet = pretendInternet();
+    const page = internet.pages['www.example.org/'] as { body: string };
+    page.body = page.body.replace('<title>', `<meta name="founder-security" content="${CODE}"><title>`);
+    expect(await run('example.org', 'links')).toMatchObject({ proof: 'page' });
+  });
+  it('doesn’t take it from further down the page, where a visitor could have written it', async () => {
+    const page = internet.pages['www.example.org/'] as { body: string };
+    page.body = page.body.replace('<a href', `<meta name="founder-security" content="${CODE}"><a href`);
+    expect(await run('example.org', 'links')).toEqual({ refused: 'not_proved' });
+  });
+  it('needs the whole domain to be proved before looking under it', async () => {
+    internet.pages['staging.example.com/.well-known/founder-security.txt'] = { type: 'text/plain', body: CODE };
+    expect(await run('staging.example.com', 'addresses')).toEqual({ refused: 'whole_domain' });
+    expect(await run('staging.example.com', 'links')).toMatchObject({ proof: 'page' });
+  });
+  it('gives everybody a different code for the same website', async () => {
+    const codes = await Promise.all([proofCode(env as AppEnv, 'example.com', 'a'), proofCode(env as AppEnv, 'example.com', 'b'), proofCode(env as AppEnv, 'example.org', 'a')]);
+    expect(new Set(codes).size).toBe(3);
+    expect(codes[0]).toMatch(/^fs-[0-9a-f]{20}$/);
+  });
+});
+
+describe('files left open', () => {
+  it('finds the ones that are really there', async () => {
+    prove('example.com');
+    const r = await look('example.com', 'doors');
+    expect(r.problems.map((p) => p.place || p.rule).toSorted()).toEqual(['/.env', '/.git/HEAD', '/backup.sql', '/phpinfo.php', '/uploads/', 'no-security-txt']);
+    expect(find(r, 'open-file', '/.env')).toMatchObject({ severity: 'critical', more: ['settings'] });
+    expect(JSON.stringify(r)).not.toContain('hunter22');
+  });
+  it('isn’t fooled by a website that answers everything with its home page', async () => {
+    prove('example.edu');
+    expect(rules(await look('spa.example.edu', 'doors'))).toEqual(['no-security-txt']);
+  });
+  it('finds nothing on a tidy website', async () => {
+    prove('example.org');
+    expect(await look('example.org', 'doors')).toMatchObject({ outcome: 'done', problems: [] });
+  });
+});
+
+describe('the code sent to visitors', () => {
+  it('finds secret keys, practice payments, old code and where the data is', async () => {
+    prove('example.com');
+    const r = await look('example.com', 'scripts');
+    expect(r.problems.filter((p) => p.rule === 'key-in-code').map((p) => p.more[0]).toSorted()).toEqual(['A Stripe secret key', 'A Supabase service key', 'An OpenAI key']);
+    expect(rules(r)).toEqual(expect.arrayContaining(['check-key', 'old-code', 'source-maps', 'test-payments']));
+    expect(find(r, 'old-code', 'next')).toMatchObject({ severity: 'critical', more: ['15.0.0', '15.0.5', '1'] });
+    expect(find(r, 'old-code', 'jquery')).toMatchObject({ severity: 'low', more: ['1.12.4', '3.5.0', '2'] });
+    expect(r.leads?.supabase).toEqual({ host: `${PROJECT}.supabase.co`, key: FAKE.anon, tables: ['profiles', 'products', 'orders', 'secrets_vault'] });
+  });
+  it('never hands back the key itself, and marks it differently for everybody', async () => {
+    prove('example.com');
+    const [one, two] = [await look('example.com', 'scripts', { salt: 'one' }), await look('example.com', 'scripts', { salt: 'two' })];
+    for (const secret of [FAKE.stripe.slice(8, 40), FAKE.openai.slice(8, 40), FAKE.service]) expect(JSON.stringify(one)).not.toContain(secret);
+    const marks = (r: StepResult) => r.problems.filter((p) => p.rule === 'key-in-code').map((p) => p.key);
+    expect(marks(one).some((m) => marks(two).includes(m))).toBe(false);
+  });
+  it('doesn’t say a key has gone when it only read part of the code', async () => {
+    prove('example.org');
+    internet.pages['www.example.org/app.js'] = { type: 'text/javascript', body: 'a'.repeat(1_200_000) };
+    const r = await look('example.org', 'scripts');
+    expect(r).toMatchObject({ outcome: 'partly', problems: [] });
+    expect(r.checked).not.toContain('key-in-code');
+  });
+});
+
+describe('the database', () => {
+  const leads = { supabase: { host: `${PROJECT}.supabase.co`, key: FAKE.anon, tables: ['profiles', 'products', 'orders', 'secrets_vault'] }, firebase: null };
+  it('tells a stranger’s yes from a no, and never asks for the records', async () => {
+    prove('example.com');
+    const r = await look('example.com', 'data', { leads });
+    expect(find(r, 'table-open')).toMatchObject({ key: 'profiles', severity: 'critical' });
+    expect(find(r, 'tables-public')).toMatchObject({ more: ['products'], severity: 'low' });
+    expect(rules(r)).toEqual(['signup-unconfirmed', 'table-open', 'tables-public']);
+    expect(r.checked).toEqual(expect.arrayContaining(['table-open:orders', 'table-open:secrets_vault']));
+    expect(asked.filter((a) => a.url.includes('/rest/v1/')).every((a) => a.method === 'HEAD')).toBe(true);
+  });
+  it('reads only Firebase’s yes or no', async () => {
+    prove('example.com');
+    internet.pages['little-shop.firebaseio.com/.json'] = { type: 'application/json', body: '{"customers":true}' };
+    internet.pages['firestore.googleapis.com/v1/projects/little-shop/databases/(default)/documents/users'] = { status: 403 };
+    internet.pages['firestore.googleapis.com/v1/projects/little-shop/databases/(default)/documents/orders'] = { type: 'application/json', body: '{"documents":[{"fields":"private"}]}' };
+    const r = await look('example.com', 'data', { leads: { supabase: null, firebase: { project: 'little-shop', key: 'k', database: 'little-shop.firebaseio.com', collections: ['orders', 'recipes'] } } });
+    expect(rules(r)).toEqual(['collection-open', 'database-open']);
+    expect(JSON.stringify(r)).not.toContain('private"');
+  });
+});
+
+describe('other addresses', () => {
+  it('finds the test copy, the ones that are gone, and says what each one shows', async () => {
+    prove('example.com');
+    const r = await look('example.com', 'addresses');
+    expect(r.addresses).toEqual([
+      { name: 'admin.example.com', state: 'closed' }, { name: 'app.example.com', state: 'closed' }, { name: 'blog.example.com', state: 'abandoned' },
+      { name: 'old.example.com', state: 'dead' }, { name: 'shop.example.com', state: 'abandoned' }, { name: 'staging.example.com', state: 'open' },
+    ]);
+    expect(find(r, 'abandoned-address', 'shop.example.com')?.more).toEqual(['Microsoft Azure']);
+    expect(rules(r)).toEqual(['abandoned-address', 'abandoned-address', 'dead-addresses', 'test-open']);
+  });
+});
+
+describe('pages and links', () => {
+  it('finds the ones that don’t open, and doesn’t sign anybody out', async () => {
+    prove('example.com');
+    const r = await look('example.com', 'links');
+    expect(find(r, 'dead-links')?.more).toEqual(['/gone', '/missing.png']);
+    expect(asked.some((a) => a.url.includes('log-out'))).toBe(false);
+  });
+  it('says when it can’t tell', async () => {
+    prove('example.edu');
+    expect(await look('spa.example.edu', 'links')).toMatchObject({ outcome: 'partly', problems: [], checked: [] });
+  });
+});
+
+describe('every step', () => {
+  it('stays inside what one run may ask for, only ever reads, and says who it is', async () => {
+    prove('example.com');
+    internet.names = { ...internet.names, ...Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`A s${i}.example.com`, ['203.0.114.99']])) };
+    internet.pages['api.certspotter.com/v1/issuances'] = { type: 'application/json', body: JSON.stringify([{ dns_names: Array.from({ length: 40 }, (_, i) => `s${i}.example.com`) }]) };
+    const leads = { supabase: { host: `${PROJECT}.supabase.co`, key: FAKE.anon, tables: Array.from({ length: 60 }, (_, i) => `user_table_${i}`) }, firebase: null };
+    for (const step of ['records', 'front', 'doors', 'scripts', 'data', 'addresses', 'links'] as const) {
+      asked = [];
+      await look('example.com', step, { leads });
+      expect(asked.length, step).toBeLessThanOrEqual(44);
+      expect(asked.every((a) => a.method === 'GET' || a.method === 'HEAD' || a.url === 'https://api.osv.dev/v1/query'), step).toBe(true);
+    }
+  });
+  it('refuses anything that isn’t an ordinary address on the public internet', async () => {
+    const out = new Outside(env as AppEnv);
+    for (const bad of ['http://127.0.0.1/', 'http://localhost/', 'http://[::1]/', 'https://example.com:8443/', 'https://user:pass@example.com/', 'ftp://example.com/', 'http://printer.local/', 'http://2130706433/']) expect(await out.ask(bad), bad).toEqual({ why: 'refused' });
+    expect(asked).toEqual([]);
+  });
+});
