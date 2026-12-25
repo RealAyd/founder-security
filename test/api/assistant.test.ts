@@ -72,6 +72,28 @@ describe('what the AI model is told', () => {
     expect(JSON.stringify(sent[0]!.body).match(PRIVATE)).toBeNull();
   });
 
+  it('hears that a website has something to put right, and that a company was hacked, and never which or what', async () => {
+    reply(() => streamed(answer(['Fine.'])));
+    const who = await named();
+    const at = new Date().toISOString();
+    await db.batch([
+      db.prepare(`insert into websites (id, business_id, host, domain, code, due_at) values (?, ?, 'shop.crumpet.example', 'crumpet.example', 'fs-crumpet', ?)`).bind(`web_${who.bid}`, who.bid, at),
+      db.prepare(`insert into site_problems (id, business_id, website_id, rule, key, severity, place, more, first_seen_at, last_seen_at) values (?, ?, ?, 'open-file', '/crumpet.env', 'critical', '/crumpet.env', '["CRUMPET_KEY"]', ?, ?)`).bind(`prb_${who.bid}`, who.bid, `web_${who.bid}`, at, at),
+      db.prepare(`update assets set hacked = ? where business_id = ?`).bind(JSON.stringify({ name: 'Toast', title: 'Toast Hosting', domain: 'toast.example', on: '2026-11-20', kinds: ['Passwords'], sure: true }), who.bid),
+    ]);
+    // Saving anything brings the action plan up to date.
+    await must(who.browser.post(`${who.at}/contacts`, { name: 'Somebody else', purpose: 'Site down', reach: '020 7946 0999' }));
+    expect((await who.workspace()).tasks.map((t) => t.title)).toEqual(expect.arrayContaining([expect.stringContaining('/crumpet.env'), 'Act on the break-in at Toast Hosting']));
+
+    await ask(who, 'What should I do first?');
+    const text = JSON.stringify(sent[0]!.body);
+    expect(text).toContain('Things it saw that nobody has dealt with yet: 1.');
+    expect(text).toContain('put right something our checker saw on one of their websites');
+    expect(text).toContain('act on a reported break-in at the provider for [A1]');
+    expect(text).not.toMatch(/crumpet|toast|open-file|\.env/i);
+    expect(text.match(PRIVATE)).toBeNull();
+  });
+
   it('gives the model no tools, and keeps the fixed instructions apart from what people type', async () => {
     reply(() => streamed(answer(['No.'])));
     const who = await founder();
